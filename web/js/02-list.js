@@ -99,7 +99,7 @@ function renderSide(){
 
 // ---- cards, rows and tiles ----
 function faviconHtml(l, cls){
-  return l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : "";
+  return l.icon ? '<img class="fb" decoding="sync" src="' + esc(l.icon) + '" alt="" referrerpolicy="no-referrer">' : "";
 }
 function flagsHtml(l){
   let f = "";
@@ -116,9 +116,9 @@ function cardHtml(l){
   const fold = l.folder ? '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' : "";
   return '<article class="card' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '">' +
     '<div class="prev" style="--h:' + h + '"><div class="ph"><span>' + esc(letter(l)) + '</span></div>' +
-    ((l.pic || l.img) ? '<img class="pv fb" src="' + esc(l.pic || l.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : "") +
+    ((l.pic || l.img) ? '<img class="pv fb" loading="lazy" src="' + esc(l.pic || l.img) + '" alt="" referrerpolicy="no-referrer">' : "") +
     '<div class="flags">' + flagsHtml(l) + '</div>' +
-    '<div class="fav"><b>' + esc(letter(l)) + '</b>' + (l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;background:#fff;width:100%;height:100%;padding:5px">' : "") + '</div>' +
+    '<div class="fav"><b>' + esc(letter(l)) + '</b>' + (l.icon ? '<img class="fb" decoding="sync" src="' + esc(l.icon) + '" alt="" referrerpolicy="no-referrer" style="position:absolute;background:#fff;width:100%;height:100%;padding:5px">' : "") + '</div>' +
     '<button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>' +
     '<div class="cbody"><div class="ttl">' + esc(l.title || d) + '</div>' +
     '<div class="meta"><span class="dm">' + esc(d) + '</span>' + fold + '</div>' +
@@ -129,7 +129,7 @@ function rowHtml(l){
   const d = domain(l.url), h = linkHue(l);
   const st = isDead(l) ? '<span class="dotst bad" title="Dead"></span>' : isMoved(l) ? '<span class="dotst moved" title="Moved"></span>' : (l.st ? '<span class="dotst ok" title="Working"></span>' : "");
   return '<div class="row' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '" style="--h:' + h + '">' +
-    '<div class="ric"><b>' + esc(letter(l)) + '</b>' + (l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute">' : "") + '</div>' +
+    '<div class="ric"><b>' + esc(letter(l)) + '</b>' + (l.icon ? '<img class="fb" decoding="sync" src="' + esc(l.icon) + '" alt="" referrerpolicy="no-referrer" style="position:absolute">' : "") + '</div>' +
     '<div class="rb"><div class="ttl">' + esc(l.title || d) + '</div><div class="meta"><span class="dm">' + esc(d) + '</span>' +
     (l.folder ? '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' : "") +
     (l.tags.length ? '<span class="dot"></span><span class="dm">' + esc(l.tags.slice(0, 3).join(", ")) + '</span>' : "") + '</div></div>' +
@@ -139,9 +139,10 @@ function rowHtml(l){
 function tileHtml(l){
   const d = domain(l.url);
   return '<div class="tile' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '" style="--h:' + linkHue(l) + '" role="button" tabindex="0"><div class="ic' + ((l.ico || l.pic || l.img || l.icon) ? " hasimg" : "") + '"><span class="ltr">' + esc(letter(l)) + '</span>' +
-    (l.ico ? '<img class="fb" src="' + esc(l.ico) + '" alt="" style="position:absolute;background:var(--surface);width:100%;height:100%;object-fit:contain;padding:8px">' : (l.pic || l.img) ? '<img class="fb" src="' + esc(l.pic || l.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' : l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;background:var(--surface);width:100%;height:100%;padding:11px">' : "") + '</div><span class="nm">' + esc(l.title || d) + '</span><button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
+    (l.ico ? '<img class="fb" decoding="sync" src="' + esc(l.ico) + '" alt="" style="position:absolute;background:var(--surface);width:100%;height:100%;object-fit:contain;padding:8px">' : (l.pic || l.img) ? '<img class="fb" decoding="sync" src="' + esc(l.pic || l.img) + '" alt="" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' : l.icon ? '<img class="fb" decoding="sync" src="' + esc(l.icon) + '" alt="" referrerpolicy="no-referrer" style="position:absolute;background:var(--surface);width:100%;height:100%;padding:11px">' : "") + '</div><span class="nm">' + esc(l.title || d) + '</span><button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
 }
 
+let lastPinSig = "";
 function renderMain(){
   const list = visibleLinks();
   const total = db.links.filter(l => !isPrivLink(l)).length;
@@ -169,7 +170,13 @@ function renderMain(){
     if (rest.length > shown) h += '<button class="btn more-btn" data-act="showMore">Show ' + Math.min(120, rest.length - shown) + ' more</button>';
   }
   const top = $("content").scrollTop;
+  // the Pinned row is kept as it is when nothing in it changed, so its icons don't flash when the layout is switched
+  const oldStrip = $("pinStrip"), pm = h.match(/<div class="strip[^"]*" id="pinStrip">[\s\S]*?<\/div><div class="sec-t">/);
+  const pinSig = pm ? pm[0] + "|" + reordering : "";
+  const keepStrip = oldStrip && pinSig && pinSig === lastPinSig ? oldStrip : null;
   $("content").innerHTML = h;
+  if (keepStrip) { const ns = $("pinStrip"); if (ns) ns.replaceWith(keepStrip); }
+  lastPinSig = pinSig;
   $("content").scrollTop = top;
   document.body.classList.toggle("reordering", reordering);
   if (reordering) document.querySelectorAll("#items > [data-id], #pinStrip > [data-id]").forEach(el => el.insertAdjacentHTML("afterbegin", '<span class="grip" aria-label="Drag to move">' + GRIP + '</span>'));

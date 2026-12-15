@@ -221,6 +221,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         address.textSize = 15f
         address.setPadding(dp(14), 0, dp(14), 0)
         addrBox.addView(address, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addrBox.bringChildToFront(engBtn)   // it sits on top of the field, so taps reach it
+        val editCb = object : android.view.ActionMode.Callback {
+            override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean { address.post { showEditMenu() }; return false }
+            override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false
+            override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem) = false
+            override fun onDestroyActionMode(mode: android.view.ActionMode) { }
+        }
+        address.customSelectionActionModeCallback = editCb
+        address.customInsertionActionModeCallback = editCb
         address.ellipsize = TextUtils.TruncateAt.END
         address.hint = "Search or type an address"
         address.setSelectAllOnFocus(true)
@@ -901,6 +910,23 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     private fun curEngine(): Eng = engines.firstOrNull { it.url == act.searchUrl } ?: engines[0]
 
+    // Paste, copy and so on in the app's own menu instead of Android's floating bar
+    private fun showEditMenu() {
+        val cm = act.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val clip = try { cm.primaryClip?.getItemAt(0)?.coerceToText(act)?.toString() ?: "" } catch (e: Exception) { "" }
+        val a = minOf(address.selectionStart, address.selectionEnd).coerceAtLeast(0)
+        val b = maxOf(address.selectionStart, address.selectionEnd).coerceAtLeast(0)
+        val items = ArrayList<MItem>()
+        if (b > a) {
+            val sel = address.text.substring(a, b)
+            items.add(MItem("Cut") { cm.setPrimaryClip(android.content.ClipData.newPlainText("", sel)); address.text.delete(a, b) })
+            items.add(MItem("Copy") { cm.setPrimaryClip(android.content.ClipData.newPlainText("", sel)) })
+        }
+        items.add(MItem("Paste", null, clip.isNotEmpty()) { address.text.replace(a, b, clip) })
+        if (address.text.isNotEmpty()) items.add(MItem("Select all") { address.selectAll() })
+        showThemedMenu(address, false, items, null, false, true)
+    }
+
     private fun showEngineMenu() {
         val cur = curEngine()
         showThemedMenu(engBtn, false, engines.map { e -> MItem(e.name, e.key == cur.key) { act.chooseEngine(e.key, e.url); updateNav() } }, "Search with")
@@ -949,10 +975,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     /** One row of the app's own menus. */
-    private class MItem(val label: String, val on: Boolean? = null, val enabled: Boolean = true, val run: () -> Unit)
+    private class MItem(val label: String, val on: Boolean? = null, val enabled: Boolean = true, val sub: String? = null, val run: () -> Unit)
 
     /** A menu in the app's colours, so it matches the light and dark switch (the stock popup can't be themed). */
-    private fun showThemedMenu(anchor: View, endAlign: Boolean, items: List<MItem>, title: String? = null, center: Boolean = false) {
+    private fun showThemedMenu(anchor: View, endAlign: Boolean, items: List<MItem>, title: String? = null, center: Boolean = false, keepFocus: Boolean = false) {
         val col = LinearLayout(context)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(0, dp(6), 0, dp(6))
@@ -977,7 +1003,17 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             tv.text = it0.label
             tv.textSize = 16f
             tv.setTextColor(if (it0.enabled) inkC else (mutedC and 0x00FFFFFF) or 0x80000000.toInt())
-            row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (it0.sub != null) {
+                val stack = LinearLayout(context)
+                stack.orientation = LinearLayout.VERTICAL
+                stack.addView(tv)
+                val st = android.widget.TextView(context)
+                st.text = it0.sub
+                st.textSize = 12.5f
+                st.setTextColor(mutedC)
+                stack.addView(st)
+                row.addView(stack, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            } else row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             if (it0.on != null) {
                 val box = android.widget.TextView(context)
                 box.gravity = Gravity.CENTER
@@ -993,7 +1029,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             }
             row.isEnabled = it0.enabled
             if (it0.enabled) row.setOnClickListener { pw?.dismiss(); it0.run() }
-            col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+            col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (it0.sub != null) 52 else 40)))
         }
         val scroll = android.widget.ScrollView(context)
         scroll.addView(col)
@@ -1011,7 +1047,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val w = minOf(maxOf(dp(230), sw / 4), sw - dp(24))
         frame.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(sh - dp(48), View.MeasureSpec.AT_MOST))
         val h = frame.measuredHeight
-        val p = android.widget.PopupWindow(frame, w, h, true)
+        val p = android.widget.PopupWindow(frame, w, h, !keepFocus)
         p.isOutsideTouchable = true
         p.setBackgroundDrawable(null)
         p.elevation = dp(8).toFloat()
@@ -1052,7 +1088,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (adsOn) {
             val ph = AdEngine.hostOf(url)
             val off = ph.isNotEmpty() && siteOff(ph)
-            items.add(MItem(if (off || t.blocked == 0) "Block ads on this site" else "Block ads on this site (" + t.blocked + " blocked)", !off, hasPage && ph.isNotEmpty()) { toggleSite(ph); t.web.reload() })
+            items.add(MItem("Block ads on this site", !off, hasPage && ph.isNotEmpty(), if (off || t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { toggleSite(ph); t.web.reload() })
         }
         items.add(MItem("Close this tab") { closeTab(t) })
         items.add(MItem("Close all tabs") { closeAll() })
