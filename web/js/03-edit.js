@@ -83,6 +83,8 @@ function openEditor(link, pre){
     picPrev.style.backgroundImage = 'url("' + st.im.src + '")';
     picPrev.style.backgroundSize = (st.iw * st.k * w) + "px " + (st.ih * st.k * w) + "px";
     picPrev.style.backgroundPosition = (st.x * w) + "px " + (st.y * w) + "px";
+    // until it is zoomed in, a finger on the picture still scrolls the form
+    picPrev.classList.toggle("zm", st.k > Math.max(w / st.iw, boxSize().h / st.ih) / w * 1.03);
   }
   function saveSt(){
     const { w, h } = boxSize(), W = 720, H = Math.max(1, Math.round(W * h / w)), c = document.createElement("canvas");
@@ -111,14 +113,38 @@ function openEditor(link, pre){
     paintCover();
     picPrev.classList.toggle("has", !!d.pic); q("#ePicDel").hidden = !d.pic; q("#ePicHint").hidden = !d.pic;
     q("#ePicPickT").textContent = d.pic ? "Change photo" : "Choose photo";
-    if (!d.pic) { st = null; picPrev.style.backgroundImage = ""; picPrev.style.backgroundSize = ""; picPrev.style.backgroundPosition = ""; }
+    if (!d.pic) { st = null; picPrev.classList.remove("zm"); picPrev.style.backgroundImage = ""; picPrev.style.backgroundSize = ""; picPrev.style.backgroundPosition = ""; }
     else if (!st) loadSt(d.pic, false);
   }
   drawPic();
   titleIn.addEventListener("input", paintCover); urlIn.addEventListener("input", paintCover);
   q("#ePicPick").onclick = () => picIn.click();
-  picPrev.onclick = () => { if (!d.pic) picIn.click(); };
-  q("#ePicDel").onclick = () => { d.pic = ""; drawPic(); };
+  // With no picture of your own, the page picture is fetched in the background so it can be moved and zoomed straight away.
+  // Nothing is saved until you actually move or zoom it.
+  let pgp = null, preBusy = false, fresh = false;
+  async function loadPre(){
+    pgp = null; picPrev.classList.remove("pg");
+    const src = link && link.img;
+    if (d.pic || !src || !NATIVE) return;
+    preBusy = true;
+    const r = await ask("fetchImage", [src], null, 30000);
+    preBusy = false;
+    if (!r || !r.data || d.pic) return;
+    const im = new Image();
+    im.onload = () => { pgp = { im, iw: im.naturalWidth || 1, ih: im.naturalHeight || 1 }; if (!d.pic) picPrev.classList.add("pg"); };
+    im.src = r.data;
+  }
+  function activate(){
+    if (d.pic) return !!st;
+    if (!pgp) return false;
+    const { w, h } = boxSize(), k = Math.max(w / pgp.iw, h / pgp.ih) / w;
+    st = { im: pgp.im, iw: pgp.iw, ih: pgp.ih, k, x: (1 - pgp.iw * k) / 2, y: (h / w - pgp.ih * k) / 2 };
+    d.pic = pgp.im.src; fresh = true; drawPic(); paintSt();
+    return true;
+  }
+  loadPre();
+  picPrev.onclick = () => { if (d.pic || pgp || preBusy) return; picIn.click(); };
+  q("#ePicDel").onclick = () => { d.pic = ""; drawPic(); loadPre(); };
   // Fetches the page's own picture again (a link's picture is only read when it is first saved).
   if (q("#ePicGet")) q("#ePicGet").onclick = async () => {
     const b = q("#ePicGet"), u = cleanUrl(urlIn.value) || link.url, t = q("#ePicGet span");
@@ -129,12 +155,7 @@ function openEditor(link, pre){
     if (!r || r.err || !r.img) { toast("No picture found on that page"); return; }
     if (!byId(link.id)) return;
     link.img = String(r.img); persist(); render(); paintCover();
-    // load it into the move and zoom box so it can be placed like your own photo
-    b.disabled = true; t.textContent = "Loading…";
-    const im = await ask("fetchImage", [link.img], null, 30000);
-    b.disabled = false; t.textContent = "Page picture";
-    if (im && im.data) { st = null; loadSt(im.data, true); toast("Page picture loaded. Drag to move, pinch to zoom"); }
-    else toast("Picture updated");
+    await loadPre(); toast("Page picture updated. Drag or pinch it to place it");
   };
   picIn.onchange = () => {
     const f = picIn.files && picIn.files[0]; picIn.value = ""; if (!f) return;
@@ -149,7 +170,7 @@ function openEditor(link, pre){
       st.k *= ratio; st.x = px - ix * st.k; st.y = py - iy * st.k;
     };
     picPrev.addEventListener("pointerdown", e => {
-      if (!st || !d.pic) return;
+      if (!activate()) return;
       ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { picPrev.setPointerCapture(e.pointerId); } catch (x) {}
       moved = false; e.preventDefault();
     });
@@ -160,10 +181,16 @@ function openEditor(link, pre){
       st.x += (after.x - before.x) / w; st.y += (after.y - before.y) / w;
       moved = true; paintSt();
     });
-    const up = e => { if (!ptr.delete(e.pointerId)) return; if (!ptr.size && moved && st) { saveSt(); moved = false; } };
+    const up = e => {
+      if (!ptr.delete(e.pointerId)) return;
+      if (ptr.size || !st) return;
+      if (moved) { saveSt(); moved = false; }
+      else if (fresh) { d.pic = ""; st = null; drawPic(); }   // only touched, nothing moved, so nothing is kept
+      fresh = false;
+    };
     picPrev.addEventListener("pointerup", up); picPrev.addEventListener("pointercancel", up);
     picPrev.addEventListener("wheel", e => {
-      if (!st || !d.pic) return; e.preventDefault();
+      if (!activate()) return; fresh = false; e.preventDefault();
       zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); paintSt();
       clearTimeout(wheelT); wheelT = setTimeout(() => { if (st) saveSt(); }, 250);
     }, { passive: false });

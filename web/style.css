@@ -66,8 +66,8 @@ body.selecting #fab { display: none; }
 .side-h button { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); }
 .side-h button svg { width: 18px; height: 18px; }
 .side-btns { display: inline-flex; gap: 6px; }
-.side-h button.fre { width: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--surface2); color: var(--muted); }
-.side-h button.fre.on { width: auto; padding: 0 10px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; box-shadow: inset 0 0 0 1px var(--accent); }
+.side-h button.fre { width: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--accent-soft); color: var(--accent); }
+.side-h button.fre.on { width: auto; padding: 0 10px; background: var(--accent); color: var(--accent-ink); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .side-h button.addbtn { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .side-item { width: 100%; min-height: 44px; padding: 0 10px; border-radius: 12px; display: flex; align-items: center; gap: 12px; text-align: left; color: var(--muted); font-weight: 500; }
 .side-item svg { width: 20px; height: 20px; }
@@ -355,8 +355,10 @@ body.reordering #fab { display: none; }
 .btn[disabled], .sortsel[disabled] { opacity: .4; pointer-events: none; }
 .grip { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); }
 .row > .grip { background: var(--accent-soft); color: var(--accent); }
-.picbox.has { touch-action: none; cursor: grab; user-select: none; }
-.picbox.has:active { cursor: grabbing; }
+.picbox.has, .picbox.pg { touch-action: pan-y; cursor: grab; user-select: none; }
+.picbox.pg { cursor: grab; user-select: none; }
+.picbox.zm { touch-action: none; }
+.picbox.has:active, .picbox.pg:active { cursor: grabbing; }
 
 .side-item .grip { position: static; flex: none; width: 30px; height: 30px; border-radius: 9px; background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); touch-action: none; }
 body.freordering .side-item .ct { display: none; }
@@ -373,3 +375,23 @@ body.freordering .side-h .addbtn span { display: none; }
 .imp-t{min-width:0;display:flex;flex-direction:column}
 .imp-t b,.imp-t i{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal}
 .imp-t i{font-size:12px;color:var(--muted)}
+
+/* reordering: dropping on the Pinned row pins a link, dropping below unpins it */
+body.reordering .strip:empty, body.reordering #items:empty { min-height: 84px; border: 1.5px dashed var(--line); border-radius: 16px; display: grid; place-items: center; }
+body.reordering .strip:empty::before { content: "Drop a link here to pin it"; color: var(--muted); font-size: 14px; }
+body.reordering #items:empty::before { content: "Drop a link here to unpin it"; color: var(--muted); font-size: 14px; grid-column: 1 / -1; }
+
+/* dragging: a small chip follows the finger, the item itself waits in the list as an empty slot */
+.dragchip { position: fixed; left: 0; top: 0; z-index: 80; pointer-events: none; display: flex; align-items: center; gap: 8px; height: 44px; max-width: 230px; padding: 0 16px 0 6px; border-radius: 22px; background: var(--surface2); border: 1.5px solid var(--accent); box-shadow: var(--shadow); font-weight: 600; font-size: 14px; color: var(--ink); will-change: transform; animation: chipIn .14s ease-out; }
+.dragchip .dc-ic { flex: none; width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; font-weight: 800; background: hsl(var(--h) 55% 24%); color: hsl(var(--h) 70% 68%); }
+.dragchip .dc-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes chipIn { from { opacity: 0; scale: .8; } to { opacity: 1; scale: 1; } }
+.slot { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--accent-soft) !important; box-shadow: none !important; }
+.slot > * { opacity: 0 !important; }
+.slotin { animation: slotIn .26s cubic-bezier(.3,.7,.2,1) both; }
+@keyframes slotIn { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+.land { animation: landPop .42s cubic-bezier(.34,1.56,.64,1) both, landRing .6s ease-out both; }
+.land > * { animation: landIn .34s ease .06s both; }
+@keyframes landPop { from { transform: scale(.82); } to { transform: none; } }
+@keyframes landIn { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes landRing { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } to { box-shadow: 0 0 0 14px transparent; } }

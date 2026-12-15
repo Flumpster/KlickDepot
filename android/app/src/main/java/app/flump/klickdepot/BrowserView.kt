@@ -87,6 +87,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private val address = EditText(act)
     private lateinit var addBtn: ImageButton
     private lateinit var downBtn: ImageButton
+    private lateinit var layoutBtn: ImageButton
     private lateinit var backBtn: ImageButton
     private lateinit var fwdBtn: ImageButton
     private lateinit var reloadBtn: ImageButton
@@ -103,6 +104,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private val mutedC: Int get() = if (light) 0xFF5F6676.toInt() else 0xFF98A1B3.toInt()
     private val lineC: Int get() = if (light) 0xFFE1DDD3.toInt() else 0xFF2A2F3A.toInt()
     private val accent: Int get() = if (light) 0xFFF5A300.toInt() else 0xFFFFB224.toInt()
+
+    // the little app logo follows the light and dark switch too
+    private val brandIcons = mutableListOf<android.widget.ImageView>()
+    private val brandRes: Int get() = if (light) R.drawable.ic_brand_light else R.drawable.ic_brand
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -159,6 +164,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         moreBtn = icon(R.drawable.ic_more, "Menu") { showMenu() }
         shareBtn = icon(R.drawable.ic_share, "Share") { current?.let { t -> val u = t.web.url ?: t.url; if (u.startsWith("http")) act.shareText(u, t.title) } }
         closeBtn = icon(R.drawable.ic_close, "Close this tab") { current?.let { closeTab(it) } }
+        layoutBtn = icon(R.drawable.ic_layout_top, "Tabs on top") {
+            sideTabs = !sideTabs
+            prefs.edit().putBoolean("side", sideTabs).apply()
+            applyTabLayout()
+        }
 
         address.setSingleLine(true)
         address.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
@@ -191,7 +201,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         topRow.orientation = LinearLayout.HORIZONTAL
         topRow.gravity = Gravity.CENTER_VERTICAL
         val appIcon = android.widget.ImageView(act)
-        appIcon.setImageResource(R.drawable.ic_brand)
+        appIcon.setImageResource(brandRes); brandIcons.add(appIcon)
         appIcon.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         appIcon.isClickable = false
         topRow.addView(appIcon, LinearLayout.LayoutParams(dp(30), dp(30)).also { it.setMargins(dp(8), 0, dp(4), 0) })
@@ -229,6 +239,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     private fun applyColors() {
+        brandIcons.removeAll { it.parent == null }
+        brandIcons.forEach { it.setImageResource(brandRes) }
         setBackgroundColor(bgC)
         column.setBackgroundColor(bgC)
         bar.setBackgroundColor(barC)
@@ -238,7 +250,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railDiv.setBackgroundColor(lineC)
         railLine.setBackgroundColor(lineC)
         content.setBackgroundColor(bgC)
-        listOf(downBtn, backBtn, fwdBtn, reloadBtn, moreBtn, shareBtn, addBtn, closeBtn).forEach {
+        listOf(downBtn, layoutBtn, backBtn, fwdBtn, reloadBtn, moreBtn, shareBtn, addBtn, closeBtn).forEach {
             it.setColorFilter(inkC)
             it.background = ripple(0)
         }
@@ -474,16 +486,19 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun applyTabLayout() {
         val side = sideMode()
         (row.parent as? ViewGroup)?.removeView(row)
-        listOf(downBtn, backBtn, fwdBtn, address, reloadBtn, moreBtn, shareBtn, closeBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        listOf(downBtn, layoutBtn, backBtn, fwdBtn, address, reloadBtn, moreBtn, shareBtn, closeBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         bar.removeAllViews()
         railBox.removeAllViews()
         val btn = { LinearLayout.LayoutParams(dp(44), dp(44)) }
+        val wide = resources.configuration.screenWidthDp >= 720
+        layoutBtn.setImageResource(if (side) R.drawable.ic_layout_top else R.drawable.ic_layout_side)
+        layoutBtn.contentDescription = if (side) "Tabs on top" else "Tabs on the side"
         val addr = LinearLayout.LayoutParams(0, dp(40), 1f).also { it.setMargins(dp(4), 0, dp(4), 0) }
         topRow.visibility = if (side) View.GONE else View.VISIBLE
         railBox.visibility = if (side) View.VISIBLE else View.GONE
         railLine.visibility = railBox.visibility
         if (side) {
-            bar.addView(downBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
+            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
             bar.addView(address, addr); bar.addView(closeBtn, btn()); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
             railBox.setPadding(0, dp(12), 0, dp(12))
             row.orientation = LinearLayout.VERTICAL
@@ -493,13 +508,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             rail.addView(row, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             railBox.addView(rail, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             val appIcon = android.widget.ImageView(act)
-            appIcon.setImageResource(R.drawable.ic_brand)
+            appIcon.setImageResource(brandRes); brandIcons.add(appIcon)
             appIcon.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             appIcon.isClickable = false
             railBox.addView(appIcon, LinearLayout.LayoutParams(dp(40), dp(40)).also { it.topMargin = dp(8) })
         } else {
             railBox.setPadding(0, 0, 0, 0)
-            bar.addView(downBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
+            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
             bar.addView(address, addr); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
@@ -743,11 +758,6 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         })
         items.add(MItem("Close this tab") { closeTab(t) })
         items.add(MItem("Close all tabs") { closeAll() })
-        if (resources.configuration.screenWidthDp >= 720) items.add(MItem(if (sideTabs) "Tabs on the top" else "Tabs on the side") {
-            sideTabs = !sideTabs
-            prefs.edit().putBoolean("side", sideTabs).apply()
-            applyTabLayout()
-        })
         showThemedMenu(moreBtn, true, items)
     }
 

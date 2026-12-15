@@ -134,7 +134,7 @@ function rowHtml(l){
 function tileHtml(l){
   const d = domain(l.url);
   return '<div class="tile' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '" style="--h:' + linkHue(l) + '" role="button" tabindex="0"><div class="ic"><span class="ltr">' + esc(letter(l)) + '</span>' +
-    (l.pic ? '<img src="' + esc(l.pic) + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' : l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;background:var(--surface);width:100%;height:100%;padding:11px">' : "") + '</div><span class="nm">' + esc(l.title || d) + '</span><button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
+    ((l.pic || l.img) ? '<img class="fb" src="' + esc(l.pic || l.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' : l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;background:var(--surface);width:100%;height:100%;padding:11px">' : "") + '</div><span class="nm">' + esc(l.title || d) + '</span><button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
 }
 
 function renderMain(){
@@ -155,9 +155,10 @@ function renderMain(){
     h += '<div class="empty">' + EMPTY_ART + '<h2>' + (query ? "Nothing matches" : view.t === "dead" ? "No dead links" : "Nothing here yet") + '</h2><p>' +
       (query ? "Try a different word, or search by tag, folder or domain." : view.t === "dead" ? "Run the link checker from the menu to look for links that no longer work." : view.t === "later" ? "Add links to your reading list from the ⋯ menu on any link." : view.t === "pinned" ? "Pin a link from its ⋯ menu to keep it at the top." : "Links you add or move here will show up in this list.") + '</p></div>';
   } else {
-    const pinned = (!query && (view.t === "all" || view.t === "folder" || view.t === "inbox")) ? list.filter(l => l.pin) : [];
-    if (pinned.length) h += '<div class="sec-t">' + IC.pin + 'Pinned</div><div class="strip" id="pinStrip">' + pinned.map(tileHtml).join("") + '</div><div class="sec-t">' + IC.layers + (view.t === "all" ? "Everything" : "Everything else") + '</div>';
-    const rest = pinned.length ? list.filter(l => !l.pin) : list;
+    const canPin = !query && (view.t === "all" || view.t === "folder" || view.t === "inbox");
+    const pinned = canPin ? list.filter(l => l.pin) : [];
+    if (pinned.length || (reordering && canPin)) h += '<div class="sec-t">' + IC.pin + 'Pinned</div><div class="strip" id="pinStrip">' + pinned.map(tileHtml).join("") + '</div><div class="sec-t">' + IC.layers + (view.t === "all" ? "Everything" : "Everything else") + '</div>';
+    const rest = (pinned.length || (reordering && canPin)) ? list.filter(l => !l.pin) : list;
     const part = rest.slice(0, shown);
     h += '<div id="items" class="' + (mode === "list" ? "rows" : mode === "grid" ? "grid-tiles" : "cards") + '">' + part.map(mode === "list" ? rowHtml : mode === "grid" ? tileHtml : cardHtml).join("") + '</div>';
     if (rest.length > shown) h += '<button class="btn more-btn" data-act="showMore">Show ' + Math.min(120, rest.length - shown) + ' more</button>';
@@ -452,33 +453,59 @@ function initReorder(){
   const c = $("content");
   c.addEventListener("pointerdown", e => {
     const grip = e.target.closest(".grip"); if (!grip || !reordering) return;
-    const el = grip.parentElement, box = el.parentElement; if (!box) return;
+    let el = grip.parentElement, box = el.parentElement; if (!box) return;
+    const l0 = byId(el.dataset.id); if (!l0) return;
     e.preventDefault();
-    const r0 = el.getBoundingClientRect(), grab = { x: e.clientX - r0.left, y: e.clientY - r0.top };
+    const strip = $("pinStrip"), items = $("items"), cross = !!(strip && items);
+    const startPin = box === strip;
+    // the finger is tied to the list area, because the item underneath gets swapped when it changes section
+    try { c.setPointerCapture(e.pointerId); } catch (x) {}
     let x = e.clientX, y = e.clientY, raf = 0, lock = 0;
-    el.classList.add("dragging"); el.style.transition = "none"; el.style.pointerEvents = "none";
-    // the picked-up item follows the finger exactly, wherever its slot in the list is
-    const place = () => {
-      el.style.transform = "none";
-      const r = el.getBoundingClientRect();
-      el.style.transform = "translate(" + (x - grab.x - r.left) + "px," + (y - grab.y - r.top) + "px) scale(1.04)";
-    };
-    // the others slide to their new places
-    const reorder = target => {
-      const kids = [...box.children].filter(k => k !== el && k.dataset && k.dataset.id);
+    // What follows the finger is a small chip that is the same everywhere. The item itself stays in the list as an empty slot in the shape of
+    // the section it is over, so nothing has to change shape under the finger.
+    const chip = document.createElement("div");
+    chip.className = "dragchip"; chip.style.setProperty("--h", linkHue(l0));
+    chip.innerHTML = '<span class="dc-ic">' + esc(letter(l0)) + '</span><span class="dc-t">' + esc(l0.title || domain(l0.url)) + '</span>';
+    document.body.appendChild(chip);
+    el.classList.add("slot");
+    const place = () => { chip.style.transform = "translate(" + (x - 26) + "px," + (y - 22) + "px)"; };
+    // everything else slides to its new place
+    const flip = (mutate) => {
+      const kids = [...(strip ? strip.children : []), ...(items ? items.children : [])].filter(k => k !== el && k.dataset && k.dataset.id);
+      if (!strip) kids.push(...[...box.children].filter(k => k !== el && k.dataset && k.dataset.id && !kids.includes(k)));
       const first = new Map(kids.map(k => [k, k.getBoundingClientRect()]));
-      const all = [...box.children];
-      if (all.indexOf(el) < all.indexOf(target)) target.after(el); else target.before(el);
+      mutate();
       kids.forEach(k => { k.style.transition = "none"; k.style.transform = "none"; });
       const last = new Map(kids.map(k => [k, k.getBoundingClientRect()]));
       kids.forEach(k => {
         const a = first.get(k), b = last.get(k), dx = a.left - b.left, dy = a.top - b.top;
         if (Math.abs(dx) > 1 || Math.abs(dy) > 1) k.style.transform = "translate(" + dx + "px," + dy + "px)";
       });
-      void box.offsetWidth;
-      kids.forEach(k => { if (k.style.transform !== "none") { k.style.transition = "transform .18s ease"; k.style.transform = "none"; } });
-      setTimeout(() => kids.forEach(k => { k.style.transition = ""; k.style.transform = ""; }), 220);
-      lock = performance.now() + 140;
+      void c.offsetWidth;
+      kids.forEach(k => { if (k.style.transform !== "none") { k.style.transition = "transform .24s cubic-bezier(.3,.7,.2,1)"; k.style.transform = "none"; } });
+      setTimeout(() => kids.forEach(k => { k.style.transition = ""; k.style.transform = ""; }), 280);
+      lock = performance.now() + 200;
+    };
+    const reorder = target => flip(() => {
+      const all = [...box.children];
+      if (all.indexOf(el) < all.indexOf(target)) target.after(el); else target.before(el);
+    });
+    // over the other section: the slot is replaced by one in that section's shape
+    const moveTo = (cont, target) => {
+      const toStrip = cont === strip, mode = db.settings.view;
+      const tmp = document.createElement("div");
+      tmp.innerHTML = toStrip ? tileHtml(l0) : (mode === "list" ? rowHtml : mode === "grid" ? tileHtml : cardHtml)(l0);
+      const ne = tmp.firstElementChild; if (!ne) return;
+      ne.insertAdjacentHTML("afterbegin", '<span class="grip" aria-label="Drag to move">' + GRIP + '</span>');
+      ne.classList.add("slot", "slotin");
+      flip(() => {
+        if (target) {
+          const tr = target.getBoundingClientRect(), before = y < tr.top + tr.height * 0.35 || (y < tr.bottom - tr.height * 0.35 && x < tr.left + tr.width / 2);
+          if (before) target.before(ne); else target.after(ne);
+        } else cont.appendChild(ne);
+        el.remove(); el = ne; box = cont;
+      });
+      setTimeout(() => ne.classList.remove("slotin"), 300);
     };
     const step = () => {
       raf = 0;
@@ -486,8 +513,12 @@ function initReorder(){
       if (y < r.top + 70) c.scrollTop -= 14; else if (y > r.bottom - 70) c.scrollTop += 14;
       place();
       if (performance.now() >= lock) {
-        const under = document.elementFromPoint(x, y), t = under && under.closest("[data-id]");
-        if (t && t !== el && t.parentElement === box) { reorder(t); place(); }
+        chip.style.visibility = "hidden";
+        const under = document.elementFromPoint(x, y);
+        chip.style.visibility = "";
+        const t = under && under.closest("[data-id]"), cont = cross && under && under.closest("#pinStrip, #items");
+        if (cont && cont !== box) moveTo(cont, t && t.parentElement === cont ? t : null);
+        else if (t && t !== el && t.parentElement === box) reorder(t);
       }
       if (edge) raf = requestAnimationFrame(step);
     };
@@ -495,10 +526,21 @@ function initReorder(){
     const done = () => {
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", done); window.removeEventListener("pointercancel", done);
       cancelAnimationFrame(raf);
-      // settle into the slot
-      el.style.transition = "transform .16s ease"; el.style.transform = "none";
-      setTimeout(() => { el.classList.remove("dragging"); el.style.transition = ""; el.style.transform = ""; el.style.pointerEvents = ""; }, 170);
-      applyOrder([...box.children].filter(k => k.dataset && k.dataset.id).map(k => k.dataset.id)); persist();
+      try { c.releasePointerCapture(e.pointerId); } catch (x) {}
+      const idsOf = b => b ? [...b.children].filter(k => k.dataset && k.dataset.id).map(k => k.dataset.id) : [];
+      if (cross) {
+        const nowPin = box === strip;
+        l0.pin = nowPin;
+        applyOrder(idsOf(strip)); applyOrder(idsOf(items));
+      } else applyOrder(idsOf(box));
+      persist();
+      // the chip drops into the slot and the real item shows up in it
+      const r = el.getBoundingClientRect();
+      chip.style.transition = "transform .2s cubic-bezier(.3,.7,.2,1), opacity .2s ease";
+      chip.style.transform = "translate(" + (r.left + r.width / 2 - 70) + "px," + (r.top + r.height / 2 - 22) + "px) scale(.7)"; chip.style.opacity = "0";
+      el.classList.remove("slot"); el.classList.add("land");
+      setTimeout(() => chip.remove(), 230);
+      setTimeout(() => { el.classList.remove("land"); if (startPin !== (box === strip)) render(); }, 480);
     };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", done); window.addEventListener("pointercancel", done);
     place();

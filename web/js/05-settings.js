@@ -19,7 +19,6 @@ function settingsDialog(){
   const s = db.settings;
   const html =
     '<div class="sect">Appearance</div><div class="fld"><span class="lbl">Theme</span>' + segHtml("sTheme", [["system", "Device"], ["dark", "Dark"], ["light", "Light"]], s.theme) + '</div>' +
-    '<div class="fld"><span class="lbl">Layout</span>' + segHtml("sView", [["cards", "Cards"], ["list", "List"], ["grid", "Launcher"]], s.view) + '</div>' +
     '<div class="sect">Opening links</div><div class="fld"><span class="lbl">Tap a link to open it in</span>' + segHtml("sOpen", [["internal", "KlickDepot"], ["external", "Other browser"], ["ask", "Ask"]], s.openMode) + '<span class="hint">A link can have its own choice, set when you edit it.</span></div>' +
     (NATIVE ? toggleHtml("sChooser", "Pick the other browser each time", "Shows Android’s list of browsers instead of using your default", s.chooser) : "") +
     (NATIVE ? '<div class="fld"><label for="sEngine">Search engine for the address bar</label><select class="field" id="sEngine">' + Object.keys(ENGINES).map(k => '<option value="' + k + '"' + (s.engine === k ? " selected" : "") + '>' + ENGINES[k][0] + '</option>').join("") + '</select></div>' : "") +
@@ -29,7 +28,6 @@ function settingsDialog(){
     '<div class="sect">About</div><div id="aboutBox"></div>';
   const m = modal({ title: "Settings", body: html, wide: true, actions: [{ label: "Done", cls: "pri" }] });
   bindSeg(m.body, "sTheme", v => { s.theme = v; persist(); applyTheme(); });
-  bindSeg(m.body, "sView", v => { s.view = v; persist(); render(); });
   bindSeg(m.body, "sOpen", v => { s.openMode = v; persist(); });
   if (NATIVE) {
     bindToggle(m.body, "sChooser", on => { s.chooser = on; persist(); });
