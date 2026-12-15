@@ -138,7 +138,7 @@ function rowHtml(l){
 }
 function tileHtml(l){
   const d = domain(l.url);
-  return '<div class="tile' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '" style="--h:' + linkHue(l) + '" role="button" tabindex="0"><div class="ic"><span class="ltr">' + esc(letter(l)) + '</span>' +
+  return '<div class="tile' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '" style="--h:' + linkHue(l) + '" role="button" tabindex="0"><div class="ic' + ((l.ico || l.pic || l.img || l.icon) ? " hasimg" : "") + '"><span class="ltr">' + esc(letter(l)) + '</span>' +
     (l.ico ? '<img class="fb" src="' + esc(l.ico) + '" alt="" style="position:absolute;background:var(--surface);width:100%;height:100%;object-fit:contain;padding:8px">' : (l.pic || l.img) ? '<img class="fb" src="' + esc(l.pic || l.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' : l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;background:var(--surface);width:100%;height:100%;padding:11px">' : "") + '</div><span class="nm">' + esc(l.title || d) + '</span><button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
 }
 
@@ -162,7 +162,7 @@ function renderMain(){
   } else {
     const canPin = !query && (view.t === "all" || view.t === "folder" || view.t === "inbox");
     const pinned = canPin ? list.filter(l => l.pin) : [];
-    if (pinned.length || (reordering && canPin)) h += '<div class="sec-t">' + IC.pin + 'Pinned</div><div class="strip" id="pinStrip">' + pinned.map(tileHtml).join("") + '</div><div class="sec-t">' + IC.layers + (view.t === "all" ? "Everything" : "Everything else") + '</div>';
+    if (pinned.length || (reordering && canPin)) h += '<div class="sec-t">' + IC.pin + 'Pinned</div><div class="strip' + (db.settings.pinCards ? ' pcards' : '') + '" id="pinStrip">' + pinned.map(db.settings.pinCards ? cardHtml : tileHtml).join("") + '</div><div class="sec-t">' + IC.layers + (view.t === "all" ? "Everything" : "Everything else") + '</div>';
     const rest = (pinned.length || (reordering && canPin)) ? list.filter(l => !l.pin) : list;
     const part = rest.slice(0, shown);
     h += '<div id="items" class="' + (mode === "list" ? "rows" : mode === "grid" ? "grid-tiles" : "cards") + '">' + part.map(mode === "list" ? rowHtml : mode === "grid" ? tileHtml : cardHtml).join("") + '</div>';
@@ -503,7 +503,7 @@ function initReorder(){
     const moveTo = (cont, target) => {
       const toStrip = cont === strip, mode = db.settings.view;
       const tmp = document.createElement("div");
-      tmp.innerHTML = toStrip ? tileHtml(l0) : (mode === "list" ? rowHtml : mode === "grid" ? tileHtml : cardHtml)(l0);
+      tmp.innerHTML = toStrip ? (db.settings.pinCards ? cardHtml : tileHtml)(l0) : (mode === "list" ? rowHtml : mode === "grid" ? tileHtml : cardHtml)(l0);
       const ne = tmp.firstElementChild; if (!ne) return;
       ne.insertAdjacentHTML("afterbegin", '<span class="grip" aria-label="Drag to move">' + GRIP + '</span>');
       ne.classList.add("slot", "slotin");

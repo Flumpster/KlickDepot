@@ -104,7 +104,7 @@ const plural = (n, a, b) => n + " " + (n === 1 ? a : (b || a + "s"));
 
 // ---- saved data ----
 const KEY = "kd1";
-const DEFAULTS = { lockWhen: "away", theme: "system", openMode: "internal", chooser: false, clip: true, showPriv: true, view: "cards", sort: "new", engine: "ddg", lastBackup: 0 };
+const DEFAULTS = { lockWhen: "away", theme: "system", openMode: "internal", chooser: false, clip: true, showPriv: true, pinCards: false, view: "cards", sort: "new", engine: "ddg", lastBackup: 0 };
 let db = { v: 1, links: [], folders: [], settings: { ...DEFAULTS } };
 function fixLink(l){
   if (!l || typeof l !== "object") return null;
@@ -350,4 +350,4 @@ function applyTheme(){
 if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener("change", () => { if (db.settings.theme === "system") applyTheme(); });
 
 // Broken images (a preview or icon that fails to load) simply disappear, so the colour tile shows through.
-document.addEventListener("error", e => { const t = e.target; if (t && t.tagName === "IMG" && t.classList.contains("fb")) t.remove(); }, true);
+document.addEventListener("error", e => { const t = e.target; if (t && t.tagName === "IMG" && t.classList.contains("fb")) { const ic = t.parentNode; t.remove(); if (ic && ic.classList && !ic.querySelector("img")) ic.classList.remove("hasimg"); } }, true);
