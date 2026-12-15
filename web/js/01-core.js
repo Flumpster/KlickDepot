@@ -115,6 +115,7 @@ function fixLink(l){
     img: String(l.img || ""), icon: String(l.icon || ""), folder: l.folder ? String(l.folder) : null,
     tags: [...new Set((Array.isArray(l.tags) ? l.tags : []).map(t => String(t).trim()).filter(Boolean))].slice(0, 30),
     pin: !!l.pin, later: !!l.later, read: !!l.read, note: String(l.note || "").slice(0, 4000),
+    ico: typeof l.ico === "string" && l.ico.startsWith("data:image/") && l.ico.length < 100000 ? l.ico : "",
     pic: typeof l.pic === "string" && l.pic.startsWith("data:image/") && l.pic.length < 400000 ? l.pic : "",
     hue: l.hue != null && l.hue !== "" && isFinite(+l.hue) ? ((+l.hue % 360) + 360) % 360 : null,
     openIn: ["internal", "external", "ask"].includes(l.openIn) ? l.openIn : "default",
@@ -157,7 +158,7 @@ function flush(){
 let lastHues = "";
 let lastStart = "";
 function pushStart(){ try {
-  const pins = (db.links || []).filter(l => l.pin && !isPrivLink(l)).sort((a, b) => a.added - b.added).slice(0, 60).map(l => ({ d: l.id, u: l.url, t: (l.title || domain(l.url) || "").slice(0, 60), i: l.icon && l.icon.length < 20000 ? l.icon : "", h: linkHue(l), c: (l.title || domain(l.url) || "?").trim().charAt(0).toUpperCase() }));
+  const pins = (db.links || []).filter(l => l.pin && !isPrivLink(l)).sort((a, b) => a.added - b.added).slice(0, 60).map(l => ({ d: l.id, u: l.url, t: (l.title || domain(l.url) || "").slice(0, 60), i: l.ico && l.ico.length < 60000 ? l.ico : (l.icon && l.icon.length < 20000 ? l.icon : ""), o: l.ico ? 1 : 0, h: linkHue(l), c: (l.title || domain(l.url) || "?").trim().charAt(0).toUpperCase() }));
   const s = JSON.stringify({ logo: LOGO, pins }); if (s !== lastStart) { lastStart = s; nat("setStart", s); }
 } catch (e) {} }
 function pushHues(){ pushStart(); try { const s = JSON.stringify((db.links || []).map(l => [l.url, domain(l.url), linkHue(l)])); if (s !== lastHues) { lastHues = s; nat("setHues", s); } } catch (e) {} }

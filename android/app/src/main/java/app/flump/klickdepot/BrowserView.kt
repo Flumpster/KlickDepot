@@ -113,6 +113,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private lateinit var fwdBtn: ImageButton
     private lateinit var reloadBtn: ImageButton
     private val engBtn = android.widget.TextView(act)
+    private val addrBox = FrameLayout(act)
     private var startView: WebView? = null
     private var startData = ""
     private lateinit var moreBtn: ImageButton
@@ -195,6 +196,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         engBtn.setPadding(dp(10), 0, dp(10), 0)
         engBtn.visibility = View.GONE
         engBtn.setOnClickListener { showEngineMenu() }
+        addrBox.addView(engBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START).also { it.setMargins(dp(4), dp(4), 0, dp(4)) })
         shareBtn = icon(R.drawable.ic_share, "Share") { current?.let { t -> val u = t.web.url ?: t.url; if (u.startsWith("http")) act.shareText(u, t.title) } }
         closeBtn = icon(R.drawable.ic_close, "Close this tab") { current?.let { closeTab(it) } }
         layoutBtn = icon(R.drawable.ic_layout_top, "Tabs on top") {
@@ -215,6 +217,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         address.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         address.textSize = 15f
         address.setPadding(dp(14), 0, dp(14), 0)
+        addrBox.addView(address, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         address.ellipsize = TextUtils.TruncateAt.END
         address.hint = "Search or type an address"
         address.setSelectAllOnFocus(true)
@@ -311,7 +314,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         box.cornerRadius = dp(20).toFloat()
         box.setColor(chipC)
         box.setStroke(dp(1), lineC)
-        address.background = box
+        addrBox.background = box
+        address.background = null
         progress.progressTintList = android.content.res.ColorStateList.valueOf(accent)
         progress.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0)
         (normalTabs + privateTabs).forEach { it.web.setBackgroundColor(bgC) }
@@ -624,7 +628,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun applyTabLayout() {
         val side = sideMode()
         (row.parent as? ViewGroup)?.removeView(row)
-        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, address, reloadBtn, engBtn, moreBtn, shareBtn, closeBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, addrBox, reloadBtn, moreBtn, shareBtn, closeBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         bar.removeAllViews()
         railBox.removeAllViews()
         val btn = { LinearLayout.LayoutParams(dp(44), dp(44)) }
@@ -636,8 +640,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railBox.visibility = if (side) View.VISIBLE else View.GONE
         railLine.visibility = railBox.visibility
         if (side) {
-            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn()); bar.addView(engBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
-            bar.addView(address, addr); bar.addView(closeBtn, btn()); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
+            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
+            bar.addView(addrBox, addr); bar.addView(closeBtn, btn()); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
             railBox.setPadding(0, dp(12), 0, dp(12))
             row.orientation = LinearLayout.VERTICAL
             row.gravity = Gravity.CENTER_HORIZONTAL
@@ -654,8 +658,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             railBox.addView(appIcon, LinearLayout.LayoutParams(dp(40), dp(40)).also { it.topMargin = dp(8) })
         } else {
             railBox.setPadding(0, 0, 0, 0)
-            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn()); bar.addView(engBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
-            bar.addView(address, addr); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
+            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
+            bar.addView(addrBox, addr); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
             row.setPadding(dp(6), 0, dp(6), 0)
@@ -741,7 +745,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 val e = arr.getJSONObject(i)
                 val col = Color.HSVToColor(floatArrayOf(e.optDouble("h", 0.0).toFloat(), if (light) 0.71f else 0.60f, if (light) 0.59f else 0.89f))
                 val ic = e.optString("i")
-                val inner = if (ic.isNotEmpty()) "<img src=\"" + android.text.Html.escapeHtml(ic) + "\" referrerpolicy=\"no-referrer\" onerror=\"this.remove()\">" else ""
+                val own = e.optInt("o", 0) == 1
+                val inner = if (ic.isNotEmpty()) "<img" + (if (own) " class=\"own\"" else "") + " src=\"" + android.text.Html.escapeHtml(ic) + "\" referrerpolicy=\"no-referrer\" onerror=\"this.remove()\">" else ""
                 tiles.append("<a href=\"#\" data-d=\"" + android.text.Html.escapeHtml(e.optString("d")) + "\" data-t=\"" + android.text.Html.escapeHtml(e.optString("t")) + "\" data-u=\"" + android.text.Html.escapeHtml(e.optString("u")) + "\"><i style=\"color:" + hex(col) + "\"><b>" + android.text.Html.escapeHtml(e.optString("c")) + "</b>" + inner + "</i><span>" + android.text.Html.escapeHtml(e.optString("t")) + "</span></a>")
             }
         } catch (ex: Exception) { }
@@ -756,7 +761,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             "a{width:88px;color:" + hex(inkC) + ";text-decoration:none;font-size:13px}" +
             "a i{position:relative;display:grid;place-items:center;width:64px;height:64px;margin:0 auto 8px;border-radius:50%;background:" + hex(chipC) + ";font-style:normal;overflow:hidden}" +
             "a i b{font-size:26px}a i img{position:absolute;width:38px;height:38px;border-radius:9px;object-fit:contain;background:" + hex(chipC) + "}" +
-            "a:active i{box-shadow:0 0 0 2px " + hex(accent) + "}" +
+            "a i img.own{width:100%;height:100%;border-radius:0;object-fit:cover}a:active i{box-shadow:0 0 0 2px " + hex(accent) + "}" +
             "a span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}" +
             "</style></head><body><div class=\"br\">" + logo + "<em>Klick<b>Depot</b></em></div><div class=\"g\">" + tiles + "</div>" +
             "<button class=\"sa\" id=\"sa\" hidden><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 9l6 6 6-6\"/></svg><span id=\"sat\">Show all</span></button>" +
@@ -864,7 +869,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         startView?.let { sv -> if (blank && sv.visibility != View.VISIBLE) { sv.visibility = View.VISIBLE; sv.bringToFront() } else if (!blank) sv.visibility = View.GONE }
         engBtn.text = curEngine().name.take(1) + "  ▾"
         engBtn.setTextColor(accent)
-        engBtn.background = GradientDrawable().also { it.cornerRadius = dp(14).toFloat(); it.setColor(chipC); it.setStroke(dp(1), lineC) }
+        engBtn.background = GradientDrawable().also { it.cornerRadius = dp(14).toFloat(); it.setColor(chipOnC) }
+        address.setPadding(if (blank) dp(66) else dp(14), 0, dp(14), 0)
         backBtn.alpha = if (w != null && w.canGoBack()) 1f else 0.35f
         fwdBtn.alpha = if (w != null && w.canGoForward()) 1f else 0.35f
         reloadBtn.setImageResource(if (progress.visibility == View.VISIBLE) R.drawable.ic_close else R.drawable.ic_reload)
@@ -983,7 +989,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val hasPage = url.startsWith("http")
         val items = ArrayList<MItem>()
         items.add(MItem("New tab") { newTab() })
-        items.add(MItem("Open in another browser", null, hasPage) { act.openExternal(url, false) })
+        items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         items.add(MItem("Copy link", null, hasPage) { act.copyText(url) })
         items.add(MItem("Share", null, hasPage) { act.shareText(url, t.title) })
         if (priv) {
@@ -1010,7 +1016,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (!u.startsWith("http")) return false
         val items = ArrayList<MItem>()
         items.add(MItem("Open in a new tab") { addTab(u, true) })
-        items.add(MItem("Open in another browser") { act.openExternal(u, false) })
+        items.add(MItem("Open in external browser") { act.openExternal(u, false) })
         items.add(MItem("Copy link") { act.copyText(u) })
         if (priv) {
             items.add(MItem("Save to KlickDepot…") { act.savePrivateLink(u, "") })
@@ -1130,7 +1136,7 @@ p{color:$muted;line-height:1.5;margin:6px 0}
 a{display:block;margin-top:12px;padding:13px;border-radius:12px;font-weight:700;text-decoration:none;color:$ink;border:1px solid $line}
 a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
 </style></head><body><div class="c"><h1>Can’t open this page</h1><p>$w</p><div class="u">$u</div>
-<a class="p" href="kd://retry">Try again</a><a href="kd://external">Open in another browser</a></div></body></html>"""
+<a class="p" href="kd://retry">Try again</a><a href="kd://external">Open in external browser</a></div></body></html>"""
     }
 
     private fun openOtherApp(url: String) {

@@ -60,18 +60,27 @@ function folderOptions(selected, withNone, noneLabel){
   folderTree().forEach(({ f, depth }) => { h += '<option value="' + esc(f.id) + '"' + (f.id === selected ? " selected" : "") + '>' + "  ".repeat(depth) + esc(f.name) + '</option>'; });
   return h;
 }
+// copy and paste icons at the end of a row in the edit box
+function clipBtns(id){
+  return '<span class="cpb"><button class="icon-btn" type="button" data-cp="copy" data-for="' + id + '" aria-label="Copy">' + IC.copy + '</button><button class="icon-btn" type="button" data-cp="paste" data-for="' + id + '" aria-label="Paste">' + IC.clip + '</button></span>';
+}
+async function readClip(){
+  let t = "";
+  try { if (NATIVE && typeof Android.clipboard === "function") t = String(Android.clipboard() || ""); else if (navigator.clipboard && navigator.clipboard.readText) t = await navigator.clipboard.readText(); } catch (e) {}
+  return t;
+}
 function openEditor(link, pre){
   const isNew = !link;
   const d = link ? { ...link, tags: [...link.tags] } : { url: (pre && pre.url) || "", title: (pre && pre.title) || "", note: "", tags: [], folder: (pre && pre.folder !== undefined ? pre.folder : view.t === "folder" ? view.id : null), pin: view.t === "pinned", later: view.t === "later", openIn: "default", hue: randomHue(), pic: "" };
-  const tagSug = allTags().slice(0, 60).map(t => '<option value="' + esc(t.name) + '">').join("");
   const html =
-    '<div class="fld"><label for="eUrl">Address</label><div class="inline"><input class="field" id="eUrl" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="example.com/page" value="' + esc(d.url) + '">' + (NATIVE ? '<button class="btn" id="ePaste" type="button">Paste</button>' : "") + '</div><span class="err" id="eErr" hidden></span></div>' +
-    '<div class="fld"><label for="eTitle">Title</label><input class="field" id="eTitle" autocomplete="off" placeholder="Filled in from the page when left empty" value="' + esc(d.title) + '"></div>' +
+    '<div class="fld"><label for="eUrl">Address</label><div class="inline"><input class="field" id="eUrl" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="example.com/page" value="' + esc(d.url) + '">' + clipBtns("eUrl") + '</div><span class="err" id="eErr" hidden></span></div>' +
+    '<div class="fld"><label for="eTitle">Title</label><div class="inline"><input class="field" id="eTitle" autocomplete="off" placeholder="Filled in from the page when left empty" value="' + esc(d.title) + '">' + clipBtns("eTitle") + '</div></div>' +
     '<div class="fld"><label for="eFolder">Folder</label><select class="field" id="eFolder">' + folderOptions(d.folder, true) + '<option value="__new">New folder…</option></select></div>' +
-    '<div class="fld"><label for="eTag">Tags</label><div class="chips" id="eChips"><input id="eTag" list="tagSug" placeholder="Add a tag" autocomplete="off" autocapitalize="off" enterkeyhint="done"></div><datalist id="tagSug">' + tagSug + '</datalist></div>' +
-    '<div class="fld"><label for="eNote">Note</label><textarea class="field" id="eNote" placeholder="Why you saved it, a login hint, anything">' + esc(d.note) + '</textarea></div>' +
-    '<div class="fld"><span class="lbl">Open with</span><div class="seg full" id="eOpen">' + [["default", "Default"], ["internal", "KlickDepot"], ["external", "Other"], ["ask", "Ask"]].map(([k, n]) => '<button type="button" data-v="' + k + '" class="' + (d.openIn === k ? "on" : "") + '">' + n + '</button>').join("") + '</div><span class="hint" id="eOpenHint"></span></div>' +
+    '<div class="fld"><label for="eTag">Tags</label><div class="tagwrap"><div class="chips" id="eChips"><input id="eTag" placeholder="Add a tag" autocomplete="off" autocapitalize="off" enterkeyhint="done"></div><div class="sugs" id="eSugs" hidden></div></div></div>' +
+    '<div class="fld"><label for="eNote">Note</label><div class="inline top"><textarea class="field" id="eNote" placeholder="Why you saved it, a login hint, anything">' + esc(d.note) + '</textarea>' + clipBtns("eNote") + '</div></div>' +
+    '<div class="fld"><span class="lbl">Open with</span><div class="seg full" id="eOpen">' + [["default", "Default"], ["internal", "KlickDepot"], ["external", "External"], ["ask", "Ask"]].map(([k, n]) => '<button type="button" data-v="' + k + '" class="' + (d.openIn === k ? "on" : "") + '">' + n + '</button>').join("") + '</div><span class="hint" id="eOpenHint"></span></div>' +
     '<div class="fld"><span class="lbl">Card picture</span><div class="picbox" id="ePicPrev" role="button" tabindex="0"><div class="ph"><span></span></div><img class="fb" id="ePicCur" alt="" referrerpolicy="no-referrer" hidden><div class="picmsg">' + IC.plus + '<b>Choose a photo</b><span>It fills the top of the card</span></div></div><div class="picbtns"><button class="btn sm" type="button" id="ePicPick">' + IC.upload + '<span id="ePicPickT">Choose photo</span></button>' + (link && NATIVE ? '<button class="btn sm" type="button" id="ePicGet">' + IC.refresh + '<span>Page picture</span></button>' : "") + '<button class="btn sm" type="button" id="ePicDel">' + IC.trash + 'Remove</button></div><div class="muted" id="ePicHint" style="font-size:13px;margin-top:6px" hidden>Drag the picture to move it. Pinch or scroll to zoom.</div><input type="file" id="ePicIn" accept="image/*" hidden></div>' +
+    '<div class="fld"><span class="lbl">Pin icon</span><div class="icorow"><div class="icobox" id="eIcoPrev" role="button" tabindex="0"><span class="ltr"></span><img id="eIcoImg" alt="" hidden></div><div class="icoside"><div class="picbtns"><button class="btn sm" type="button" id="eIcoPick">' + IC.upload + '<span id="eIcoPickT">Choose icon</span></button><button class="btn sm" type="button" id="eIcoDel">' + IC.trash + 'Remove</button></div><div class="muted" style="font-size:13px;margin-top:6px">Shown on pins</div><input type="file" id="eIcoIn" accept="image/*" hidden></div></div></div>' +
     '<div class="fld"><span class="lbl">Colour</span><div class="swatches" id="eHue">' + [null].concat(PALETTE).map(h => '<button type="button" class="swatch' + (h === null ? " auto" : "") + ((d.hue == null ? null : d.hue) === h ? " on" : "") + '" data-h="' + (h === null ? "" : h) + '" aria-label="' + (h === null ? "Automatic" : "Colour " + h) + '"' + (h === null ? "" : ' style="--h:' + h + '"') + '>' + (h === null ? "A" : "") + '</button>').join("") + '</div></div>' +
     toggleHtml("ePin", "Pin to the top", "Pinned links also appear in the quick launcher", d.pin) +
     toggleHtml("eLater", "Reading list", "Keep it to read later", d.later);
@@ -79,7 +88,7 @@ function openEditor(link, pre){
   const q = s => m.body.querySelector(s);
   const urlIn = q("#eUrl"), titleIn = q("#eTitle"), chips = q("#eChips"), tagIn = q("#eTag"), err = q("#eErr"), folderSel = q("#eFolder");
   let openIn = d.openIn, fetched = "";
-  const hint = () => { q("#eOpenHint").textContent = openIn === "default" ? "Uses your setting: " + ({ internal: "KlickDepot’s browser", external: "another browser", ask: "ask each time" }[db.settings.openMode]) : ""; };
+  const hint = () => { q("#eOpenHint").textContent = openIn === "default" ? "Uses your setting: " + ({ internal: "KlickDepot’s browser", external: "the external browser", ask: "ask each time" }[db.settings.openMode]) : ""; };
   hint();
   const picPrev = q("#ePicPrev"), picIn = q("#ePicIn");
   const paintHue = () => picPrev.style.setProperty("--h", d.hue != null ? d.hue : hue(domain(cleanUrl(urlIn.value) || d.url || "x")));
@@ -134,6 +143,37 @@ function openEditor(link, pre){
     else if (!st) loadSt(d.pic, false);
   }
   drawPic();
+  // the icon pins show: a small square picture of its own
+  const icoPrev = q("#eIcoPrev"), icoImg = q("#eIcoImg"), icoIn = q("#eIcoIn");
+  function drawIco(){
+    const src = d.ico || (link && link.icon) || "";
+    icoPrev.style.setProperty("--h", d.hue != null ? d.hue : hue(domain(cleanUrl(urlIn.value) || d.url || "x")));
+    icoPrev.querySelector(".ltr").textContent = letter({ title: titleIn.value.trim(), url: cleanUrl(urlIn.value) || d.url || "" });
+    if (src) { icoImg.hidden = false; icoImg.src = src; } else { icoImg.hidden = true; icoImg.removeAttribute("src"); }
+    icoPrev.classList.toggle("has", !!d.ico);
+    q("#eIcoDel").hidden = !d.ico; q("#eIcoPickT").textContent = d.ico ? "Change icon" : "Choose icon";
+  }
+  drawIco();
+  titleIn.addEventListener("input", drawIco);
+  q("#eIcoPick").onclick = () => icoIn.click();
+  icoPrev.onclick = () => icoIn.click();
+  q("#eIcoDel").onclick = () => { d.ico = ""; drawIco(); };
+  icoIn.onchange = () => {
+    const f = icoIn.files && icoIn.files[0]; icoIn.value = ""; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        const S = 192, c = document.createElement("canvas"); c.width = S; c.height = S;
+        const g = c.getContext("2d"), k = Math.max(S / im.naturalWidth, S / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+        g.drawImage(im, (S - w) / 2, (S - h) / 2, w, h);
+        d.ico = c.toDataURL("image/png"); drawIco();
+      };
+      im.onerror = () => toast("That file isn’t a picture I can use");
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  };
   titleIn.addEventListener("input", paintCover); urlIn.addEventListener("input", paintCover);
   q("#ePicPick").onclick = () => picIn.click();
   // With no picture of your own, the page picture is fetched in the background so it can be moved and zoomed straight away.
@@ -212,7 +252,7 @@ function openEditor(link, pre){
       clearTimeout(wheelT); wheelT = setTimeout(() => { if (st) saveSt(); }, 250);
     }, { passive: false });
   }
-  q("#eHue").onclick = e => { const b = e.target.closest("button"); if (!b) return; d.hue = b.dataset.h === "" ? null : +b.dataset.h; paintHue(); q("#eHue").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
+  q("#eHue").onclick = e => { const b = e.target.closest("button"); if (!b) return; d.hue = b.dataset.h === "" ? null : +b.dataset.h; paintHue(); drawIco(); q("#eHue").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
   q("#eOpen").onclick = e => { const b = e.target.closest("button"); if (!b) return; openIn = b.dataset.v; q("#eOpen").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); hint(); };
   function drawChips(){
     chips.querySelectorAll(".chip").forEach(c => c.remove());
@@ -220,10 +260,25 @@ function openEditor(link, pre){
   }
   function takeTags(){
     tagIn.value.split(/[,\n]/).map(s => s.trim()).filter(Boolean).forEach(t => { const tag = canonTag(t); if (!d.tags.some(x => x.toLowerCase() === tag.toLowerCase())) d.tags.push(tag); });
-    tagIn.value = ""; drawChips();
+    tagIn.value = ""; drawChips(); showSugs();
   }
   drawChips();
   tagIn.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); takeTags(); } else if (e.key === "Backspace" && !tagIn.value && d.tags.length) { d.tags.pop(); drawChips(); } });
+  // the app's own suggestion list, since the stock one can't be themed
+  const sugs = q("#eSugs");
+  function showSugs(){
+    const typed = tagIn.value.trim().toLowerCase().replace(/^#/, "");
+    const have = new Set(d.tags.map(t => t.toLowerCase()));
+    const list = allTags().filter(t => !have.has(t.name.toLowerCase()) && (!typed || t.name.toLowerCase().includes(typed))).slice(0, 8);
+    if (!list.length || document.activeElement !== tagIn) { sugs.hidden = true; return; }
+    sugs.innerHTML = list.map(t => '<button type="button" class="sug" data-t="' + esc(t.name) + '"><span>' + esc(t.name) + '</span><i>' + t.n + '</i></button>').join("");
+    sugs.hidden = false;
+  }
+  sugs.addEventListener("pointerdown", e => e.preventDefault());   // keeps the typing box focused so nothing is added half-typed
+  sugs.addEventListener("click", e => { const b = e.target.closest(".sug"); if (!b) return; tagIn.value = b.dataset.t; takeTags(); tagIn.focus(); showSugs(); });
+  tagIn.addEventListener("input", showSugs);
+  tagIn.addEventListener("focus", showSugs);
+  tagIn.addEventListener("blur", () => { sugs.hidden = true; });
   tagIn.addEventListener("change", takeTags);
   tagIn.addEventListener("blur", takeTags);
   folderSel.addEventListener("change", async () => {
@@ -234,8 +289,16 @@ function openEditor(link, pre){
   });
   bindToggle(m.body, "ePin", on => { d.pin = on; });
   bindToggle(m.body, "eLater", on => { d.later = on; });
-  const pasteBtn = q("#ePaste");
-  if (pasteBtn) pasteBtn.onclick = () => { let t = ""; try { t = String(Android.clipboard() || ""); } catch (e) {} if (t) { urlIn.value = t.trim(); urlIn.dispatchEvent(new Event("change")); } else toast("The clipboard is empty"); };
+  m.body.addEventListener("click", async e => {
+    const b = e.target.closest("[data-cp]"); if (!b) return;
+    const el = q("#" + b.dataset.for); if (!el) return;
+    if (b.dataset.cp === "copy") { if (el.value.trim()) copyText(el.value, "Copied"); else toast("Nothing to copy"); return; }
+    const t = await readClip();
+    if (!t) { toast("The clipboard is empty"); return; }
+    if (el.id === "eNote") { const a = el.selectionStart == null ? el.value.length : el.selectionStart, z = el.selectionEnd == null ? a : el.selectionEnd; el.value = el.value.slice(0, a) + t + el.value.slice(z); el.selectionStart = el.selectionEnd = a + t.length; }
+    else el.value = t.trim().replace(/\s+/g, el.id === "eUrl" ? "" : " ");
+    el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change"));
+  });
   // when the address is filled in, fetch a title for it
   urlIn.addEventListener("change", async () => {
     const u = cleanUrl(urlIn.value); err.hidden = true;
@@ -252,7 +315,7 @@ function openEditor(link, pre){
     const dup = findByUrl(u);
     if (dup && (!link || dup.id !== link.id)) { err.textContent = "Already saved as “" + (dup.title || domain(dup.url)) + "”."; err.hidden = false; return false; }
     const fid = folderSel.value && folderSel.value !== "__new" ? folderSel.value : null;
-    const fields = { url: u, title: titleIn.value.trim(), note: q("#eNote").value.trim(), tags: d.tags, folder: fid, pin: d.pin, later: d.later, openIn, hue: d.hue, pic: d.pic };
+    const fields = { url: u, title: titleIn.value.trim(), note: q("#eNote").value.trim(), tags: d.tags, folder: fid, pin: d.pin, later: d.later, openIn, hue: d.hue, pic: d.pic, ico: d.ico || "" };
     if (link) {
       const urlChanged = normKey(link.url) !== normKey(u), wasLater = link.later;
       Object.assign(link, fields);

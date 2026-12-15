@@ -23,8 +23,8 @@ function settingsDialog(){
   const s = db.settings;
   const html =
     '<div class="sect">Appearance</div><div class="fld"><span class="lbl">Theme</span>' + segHtml("sTheme", [["system", "Device"], ["dark", "Dark"], ["light", "Light"]], s.theme) + '</div>' +
-    '<div class="sect">Opening links</div><div class="fld"><span class="lbl">Tap a link to open it in</span>' + segHtml("sOpen", [["internal", "KlickDepot"], ["external", "Other browser"], ["ask", "Ask"]], s.openMode) + '<span class="hint">A link can have its own choice, set when you edit it.</span></div>' +
-    (SHOW_NAT ? toggleHtml("sChooser", "Pick the other browser each time", "Shows Android’s list of browsers instead of using your default", s.chooser) : "") +
+    '<div class="sect">Opening links</div><div class="fld"><span class="lbl">Tap a link to open it in</span>' + segHtml("sOpen", [["internal", "KlickDepot"], ["external", "External browser"], ["ask", "Ask"]], s.openMode) + '<span class="hint">A link can have its own choice, set when you edit it.</span></div>' +
+    (SHOW_NAT ? toggleHtml("sChooser", "Pick the external browser each time", "Shows Android’s list of browsers instead of using your default", s.chooser) : "") +
     (SHOW_NAT ? '<div class="fld"><label for="sEngine">Search engine for the address bar</label><select class="field" id="sEngine">' + Object.keys(ENGINES).map(k => '<option value="' + k + '"' + (s.engine === k ? " selected" : "") + '>' + ENGINES[k][0] + '</option>').join("") + '</select></div>' : "") +
     (SHOW_NAT ? toggleHtml("sDesktop", "Desktop sites by default", "The built-in browser asks every new tab for the desktop version of a site. A tab’s menu can still switch it back.", s.desktop) : "") +
     (SHOW_NAT ? toggleHtml("sClip", "Offer to save copied links", "Shows a suggestion when you copy a web address and open KlickDepot", s.clip) : "") +

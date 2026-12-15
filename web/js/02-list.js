@@ -139,7 +139,7 @@ function rowHtml(l){
 function tileHtml(l){
   const d = domain(l.url);
   return '<div class="tile' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '" style="--h:' + linkHue(l) + '" role="button" tabindex="0"><div class="ic"><span class="ltr">' + esc(letter(l)) + '</span>' +
-    ((l.pic || l.img) ? '<img class="fb" src="' + esc(l.pic || l.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' : l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;background:var(--surface);width:100%;height:100%;padding:11px">' : "") + '</div><span class="nm">' + esc(l.title || d) + '</span><button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
+    (l.ico ? '<img class="fb" src="' + esc(l.ico) + '" alt="" style="position:absolute;background:var(--surface);width:100%;height:100%;object-fit:contain;padding:8px">' : (l.pic || l.img) ? '<img class="fb" src="' + esc(l.pic || l.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' : l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;background:var(--surface);width:100%;height:100%;padding:11px">' : "") + '</div><span class="nm">' + esc(l.title || d) + '</span><button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
 }
 
 function renderMain(){
@@ -231,7 +231,7 @@ function chooseOpenHow(n){
   return new Promise(res => {
     menuSheet("Open " + plural(n, "link"), [
       { icon: IC.tabs, label: "In KlickDepot, one tab each", fn: () => res("internal") },
-      { icon: IC.ext, label: "In another browser", fn: () => res("external") }
+      { icon: IC.ext, label: "In external browser", fn: () => res("external") }
     ]);
   });
 }
@@ -242,7 +242,7 @@ async function openMany(L){
   if (!how) return;
   const cap = how === "external" ? 10 : 40, over = L.length > cap;
   if (how === "external" ? L.length > 3 : L.length > 12) {
-    const ok = await confirmBox("Open " + (over ? "the first " + cap : "all " + L.length) + " links?", (how === "external" ? "Each one opens in your other browser." : "They open as tabs in the built-in browser.") + (over ? " The rest are left out. Open them in another go." : ""), "Open", false);
+    const ok = await confirmBox("Open " + (over ? "the first " + cap : "all " + L.length) + " links?", (how === "external" ? "Each one opens in your external browser." : "They open as tabs in the built-in browser.") + (over ? " The rest are left out. Open them in another go." : ""), "Open", false);
     if (!ok) return;
   }
   const part = L.slice(0, cap);
@@ -262,13 +262,13 @@ function openLink(l, how){
 function openAsk(l){
   menuSheet(l.title || domain(l.url), [
     { icon: IC.tabs, label: "Open in KlickDepot", fn: () => openLink(l, "internal") },
-    { icon: IC.ext, label: "Open in another browser", fn: () => openLink(l, "external") }
+    { icon: IC.ext, label: "Open in external browser", fn: () => openLink(l, "external") }
   ], l.url);
 }
 function linkMenu(l){
   menuSheet(l.title || domain(l.url), [
     { icon: IC.tabs, label: "Open in KlickDepot", fn: () => openLink(l, "internal") },
-    { icon: IC.ext, label: "Open in another browser", fn: () => openLink(l, "external") },
+    { icon: IC.ext, label: "Open in external browser", fn: () => openLink(l, "external") },
     "-",
     { icon: IC.edit, label: "Edit", fn: () => openEditor(l) },
     { icon: IC.pin, label: l.pin ? "Unpin" : "Pin", fn: () => { l.pin = !l.pin; persist(); render(); toast(l.pin ? "Pinned" : "Unpinned"); } },
