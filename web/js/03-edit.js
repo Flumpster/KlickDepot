@@ -94,6 +94,7 @@ function openEditor(link, pre){
   const paintHue = () => picPrev.style.setProperty("--h", d.hue != null ? d.hue : hue(domain(cleanUrl(urlIn.value) || d.url || "x")));
   paintHue(); urlIn.addEventListener("change", paintHue);
   // the picture can be moved and zoomed inside the card shape. The saved picture is the cropped result.
+  let pgp = null, preBusy = false, fresh = false;
   let st = null;   // { im, iw, ih, k, x, y }: k, x and y are in units of the box width
   const boxSize = () => { const r = picPrev.getBoundingClientRect(); return { w: r.width || 1, h: r.height || 1, l: r.left, t: r.top }; };
   function clampSt(){
@@ -137,7 +138,7 @@ function openEditor(link, pre){
   }
   function drawPic(){
     paintCover();
-    picPrev.classList.toggle("has", !!d.pic); q("#ePicDel").hidden = !d.pic; q("#ePicHint").hidden = !d.pic;
+    picPrev.classList.toggle("has", !!d.pic); q("#ePicDel").hidden = !d.pic; q("#ePicHint").hidden = !(d.pic || pgp);
     q("#ePicPickT").textContent = d.pic ? "Change photo" : "Choose photo";
     if (!d.pic) { st = null; picPrev.classList.remove("zm"); picPrev.style.backgroundImage = ""; picPrev.style.backgroundSize = ""; picPrev.style.backgroundPosition = ""; }
     else if (!st) loadSt(d.pic, false);
@@ -178,9 +179,8 @@ function openEditor(link, pre){
   q("#ePicPick").onclick = () => picIn.click();
   // With no picture of your own, the page picture is fetched in the background so it can be moved and zoomed straight away.
   // Nothing is saved until you actually move or zoom it.
-  let pgp = null, preBusy = false, fresh = false;
   async function loadPre(){
-    pgp = null; picPrev.classList.remove("pg");
+    pgp = null; picPrev.classList.remove("pg"); if (!d.pic) q("#ePicHint").hidden = true;
     const src = link && link.img;
     if (d.pic || !src || !NATIVE) return;
     preBusy = true;
@@ -188,7 +188,7 @@ function openEditor(link, pre){
     preBusy = false;
     if (!r || !r.data || d.pic) return;
     const im = new Image();
-    im.onload = () => { pgp = { im, iw: im.naturalWidth || 1, ih: im.naturalHeight || 1 }; if (!d.pic) picPrev.classList.add("pg"); };
+    im.onload = () => { pgp = { im, iw: im.naturalWidth || 1, ih: im.naturalHeight || 1 }; if (!d.pic) { picPrev.classList.add("pg"); q("#ePicHint").hidden = false; } };
     im.src = r.data;
   }
   function activate(){
@@ -227,12 +227,13 @@ function openEditor(link, pre){
       st.k *= ratio; st.x = px - ix * st.k; st.y = py - iy * st.k;
     };
     picPrev.addEventListener("pointerdown", e => {
-      if (!activate()) return;
+      if (!(d.pic ? st : pgp)) return;   // a tap alone changes nothing, so the picture doesn't flicker
       ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { picPrev.setPointerCapture(e.pointerId); } catch (x) {}
       moved = false; e.preventDefault();
     });
     picPrev.addEventListener("pointermove", e => {
-      if (!st || !ptr.has(e.pointerId)) return;
+      if (!ptr.has(e.pointerId)) return;
+      if (!st && !activate()) return;
       const before = mid(); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); const after = mid(), w = boxSize().w;
       if (ptr.size > 1 && before.d > 0 && after.d > 0) zoomAt(before.x, before.y, after.d / before.d);
       st.x += (after.x - before.x) / w; st.y += (after.y - before.y) / w;
