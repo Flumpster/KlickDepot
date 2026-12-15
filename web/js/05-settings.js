@@ -15,31 +15,37 @@ function bindSeg(root, id, fn){
   const el = root.querySelector("#" + id);
   el.onclick = e => { const b = e.target.closest("button"); if (!b) return; el.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); fn(b.dataset.v); };
 }
+// the preview (no app behind it) shows the app-only options too, so they can be seen
+const SHOW_NAT = NATIVE || !!window.__DEMO;
 function settingsDialog(){
   const s = db.settings;
   const html =
     '<div class="sect">Appearance</div><div class="fld"><span class="lbl">Theme</span>' + segHtml("sTheme", [["system", "Device"], ["dark", "Dark"], ["light", "Light"]], s.theme) + '</div>' +
     '<div class="sect">Opening links</div><div class="fld"><span class="lbl">Tap a link to open it in</span>' + segHtml("sOpen", [["internal", "KlickDepot"], ["external", "Other browser"], ["ask", "Ask"]], s.openMode) + '<span class="hint">A link can have its own choice, set when you edit it.</span></div>' +
-    (NATIVE ? toggleHtml("sChooser", "Pick the other browser each time", "Shows Android’s list of browsers instead of using your default", s.chooser) : "") +
-    (NATIVE ? '<div class="fld"><label for="sEngine">Search engine for the address bar</label><select class="field" id="sEngine">' + Object.keys(ENGINES).map(k => '<option value="' + k + '"' + (s.engine === k ? " selected" : "") + '>' + ENGINES[k][0] + '</option>').join("") + '</select></div>' : "") +
-    (NATIVE ? toggleHtml("sDesktop", "Desktop sites by default", "The built-in browser asks every new tab for the desktop version of a site. A tab’s menu can still switch it back.", s.desktop) : "") +
-    (NATIVE ? toggleHtml("sClip", "Offer to save copied links", "Shows a suggestion when you copy a web address and open KlickDepot", s.clip) : "") +
+    (SHOW_NAT ? toggleHtml("sChooser", "Pick the other browser each time", "Shows Android’s list of browsers instead of using your default", s.chooser) : "") +
+    (SHOW_NAT ? '<div class="fld"><label for="sEngine">Search engine for the address bar</label><select class="field" id="sEngine">' + Object.keys(ENGINES).map(k => '<option value="' + k + '"' + (s.engine === k ? " selected" : "") + '>' + ENGINES[k][0] + '</option>').join("") + '</select></div>' : "") +
+    (SHOW_NAT ? toggleHtml("sDesktop", "Desktop sites by default", "The built-in browser asks every new tab for the desktop version of a site. A tab’s menu can still switch it back.", s.desktop) : "") +
+    (SHOW_NAT ? toggleHtml("sClip", "Offer to save copied links", "Shows a suggestion when you copy a web address and open KlickDepot", s.clip) : "") +
+    (SHOW_NAT ? '<div class="sect">Private</div><div class="fld"><label for="sLock">Ask for your fingerprint or PIN</label><select class="field" id="sLock"><option value="always"' + (s.lockWhen === "always" ? " selected" : "") + '>Every time</option><option value="away"' + (s.lockWhen === "away" ? " selected" : "") + '>After a few minutes away</option><option value="restart"' + (s.lockWhen === "restart" ? " selected" : "") + '>Only when the app restarts</option></select><div class="hint muted" style="font-size:12.5px;margin-top:6px">Applies to private browsing and the private folder. Private tabs are closed and cleared when the lock comes due.</div></div>' : "") +
     '<div class="sect">Your data</div><div class="menu-list"><button class="mi" data-s="backup">' + IC.download + '<span>Backup and restore</span></button><button class="mi danger" data-s="wipe">' + IC.trash + '<span>Delete everything</span></button></div>' +
     '<div class="sect">About</div><div id="aboutBox"></div>';
   const m = modal({ title: "Settings", body: html, wide: true, actions: [{ label: "Done", cls: "pri" }] });
   bindSeg(m.body, "sTheme", v => { s.theme = v; persist(); applyTheme(); });
   bindSeg(m.body, "sOpen", v => { s.openMode = v; persist(); });
-  if (NATIVE) {
+  if (SHOW_NAT) {
     bindToggle(m.body, "sChooser", on => { s.chooser = on; persist(); });
     bindToggle(m.body, "sDesktop", on => { s.desktop = on; persist(); pushEngine(); });
     bindToggle(m.body, "sClip", on => { s.clip = on; persist(); });
+    m.body.querySelector("#sLock").onchange = e => { s.lockWhen = e.target.value; persist(); nat("setLock", s.lockWhen); };
     m.body.querySelector("#sEngine").onchange = e => { s.engine = e.target.value; persist(); pushEngine(); };
   }
   m.body.addEventListener("click", async e => {
     const b = e.target.closest("[data-s]"); if (!b) return;
     if (b.dataset.s === "backup") { m.close(); backupDialog(); }
     else if (b.dataset.s === "wipe") {
-      if (!(await confirmBox("Delete everything?", "All " + plural(db.links.length, "link") + " and " + plural(db.folders.length, "folder") + " are removed. Make a backup first if you might want them back.", "Delete everything", true))) return;
+      const pn = KD.privateCount();
+      if (!(await confirmBox("Delete everything?", "All " + plural(db.links.filter(l => !isPrivLink(l)).length, "link") + " and " + plural(db.folders.filter(f => f.id !== PRIV).length, "folder") + (pn ? " and the " + plural(pn, "private link") : "") + " are removed. Make a backup first if you might want them back.", "Delete everything", true))) return;
+      if (pn) { lockPriv(); lsSet(PKEY, ""); }
       withUndo("Everything deleted", () => { db.links = []; db.folders = []; view = { t: "all", id: "" }; query = ""; });
       m.close();
     }

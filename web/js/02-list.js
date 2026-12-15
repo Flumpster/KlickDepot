@@ -22,6 +22,7 @@ const isDead = l => !!(l.st && !l.st.ok);
 const isMoved = l => !!(l.st && l.st.ok && l.st.to);
 
 function inView(l){
+  if (isPrivLink(l) && !(view.t === "folder" && view.id === PRIV)) return false;
   switch (view.t) {
     case "pinned": return l.pin;
     case "later": return l.later;
@@ -64,7 +65,7 @@ function sideItem(t, id, icon, name, count, extra){
   return '<button class="side-item' + (on ? " on" : "") + (extra || "") + '" data-view="' + t + '" data-id="' + esc(id || "") + '">' + icon + '<span class="nm">' + esc(name) + '</span>' + (count != null ? '<span class="ct">' + count + '</span>' : "") + '</button>';
 }
 function renderSide(){
-  const L = db.links;
+  const L = db.links.filter(l => !isPrivLink(l) || view.id === PRIV);
   const unread = L.filter(l => l.later && !l.read).length;
   const dead = L.filter(l => isDead(l) || isMoved(l)).length;
   let h = '<div class="side-h"><span>Library</span></div>';
@@ -139,7 +140,7 @@ function tileHtml(l){
 
 function renderMain(){
   const list = visibleLinks();
-  const total = db.links.length;
+  const total = db.links.filter(l => !isPrivLink(l)).length;
   const mode = db.settings.view;
   let h = '<div class="head"><div><h1>' + esc(viewTitle()) + '</h1><div class="sub">' + (query ? plural(list.length, "result") + ' for “' + esc(query) + '”' : plural(list.length, "link")) + '</div></div><div class="grow"></div>';
   if (query || view.t === "recent" || list.length < 2) reordering = false;

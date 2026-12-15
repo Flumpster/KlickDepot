@@ -63,7 +63,7 @@ function boot(){
   $("toolsBtn").innerHTML = IC.dots;
   $("tabsBtn").onclick = () => nat("showBrowser");
   $("fab").innerHTML = IC.plus + '<span>Add link</span>';
-  applyTheme(); pushEngine(); pushHues();
+  applyTheme(); pushEngine(); pushHues(); nat("setLock", db.settings.lockWhen || "away");
   bindList();
   render();
   getAppVersion().then(v => { appVersion = v; setTimeout(atStart, 1000); });

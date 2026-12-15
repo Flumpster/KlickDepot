@@ -43,7 +43,12 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONArray
+
+private const val PRIVATE_PROFILE = "private"
 
 /**
  * KlickDepot's own tab browser. It sits over the library and keeps its tabs while hidden.
@@ -59,10 +64,16 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var desktop = false
         var chip: LinearLayout? = null
         var label: TextView? = null
+        var priv = false
     }
 
-    private val tabs = mutableListOf<Tab>()
+    // the normal tabs and the private ones are two separate lists. "tabs" is whichever is showing.
+    private val normalTabs = mutableListOf<Tab>()
+    private val privateTabs = mutableListOf<Tab>()
+    private var tabs: MutableList<Tab> = normalTabs
     private var current: Tab? = null
+    private var otherCurrent: Tab? = null
+    private var priv = false
     private val prefs = act.getSharedPreferences("browser", Context.MODE_PRIVATE)
     private var light = false
     private var customView: View? = null
@@ -88,6 +99,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private lateinit var addBtn: ImageButton
     private lateinit var downBtn: ImageButton
     private lateinit var layoutBtn: ImageButton
+    private lateinit var maskBtn: ImageButton
     private lateinit var backBtn: ImageButton
     private lateinit var fwdBtn: ImageButton
     private lateinit var reloadBtn: ImageButton
@@ -96,14 +108,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private val defaultUa: String by lazy { cleanUa(WebSettings.getDefaultUserAgent(act)) }
 
     // colours follow the library's light and dark switch
-    private val bgC: Int get() = if (light) 0xFFF5F3EF.toInt() else 0xFF0F1115.toInt()
-    private val barC: Int get() = if (light) 0xFFFFFFFF.toInt() else 0xFF171A21.toInt()
-    private val chipC: Int get() = if (light) 0xFFF0EDE7.toInt() else 0xFF1E222B.toInt()
-    private val chipOnC: Int get() = if (light) 0xFFE6E2D9.toInt() else 0xFF2B303C.toInt()
-    private val inkC: Int get() = if (light) 0xFF181A20.toInt() else 0xFFEEF1F6.toInt()
-    private val mutedC: Int get() = if (light) 0xFF5F6676.toInt() else 0xFF98A1B3.toInt()
-    private val lineC: Int get() = if (light) 0xFFE1DDD3.toInt() else 0xFF2A2F3A.toInt()
-    private val accent: Int get() = if (light) 0xFFF5A300.toInt() else 0xFFFFB224.toInt()
+    // private mode has its own violet look, in light and dark
+    private val bgC: Int get() = if (priv) (if (light) 0xFFF1EDFA.toInt() else 0xFF1D1630.toInt()) else if (light) 0xFFF5F3EF.toInt() else 0xFF0F1115.toInt()
+    private val barC: Int get() = if (priv) (if (light) 0xFFFFFFFF.toInt() else 0xFF2A2140.toInt()) else if (light) 0xFFFFFFFF.toInt() else 0xFF171A21.toInt()
+    private val chipC: Int get() = if (priv) (if (light) 0xFFEAE4F7.toInt() else 0xFF3A2F57.toInt()) else if (light) 0xFFF0EDE7.toInt() else 0xFF1E222B.toInt()
+    private val chipOnC: Int get() = if (priv) (if (light) 0xFFDDD3F2.toInt() else 0xFF4A3D6E.toInt()) else if (light) 0xFFE6E2D9.toInt() else 0xFF2B303C.toInt()
+    private val inkC: Int get() = if (priv) (if (light) 0xFF1E1633.toInt() else 0xFFEAE6F7.toInt()) else if (light) 0xFF181A20.toInt() else 0xFFEEF1F6.toInt()
+    private val mutedC: Int get() = if (priv) (if (light) 0xFF6A5F8C.toInt() else 0xFFB9AEDB.toInt()) else if (light) 0xFF5F6676.toInt() else 0xFF98A1B3.toInt()
+    private val lineC: Int get() = if (priv) (if (light) 0xFFD9D0EE.toInt() else 0xFF3F3460.toInt()) else if (light) 0xFFE1DDD3.toInt() else 0xFF2A2F3A.toInt()
+    private val accent: Int get() = if (priv) (if (light) 0xFF7C4DFF.toInt() else 0xFFB79CFF.toInt()) else if (light) 0xFFF5A300.toInt() else 0xFFFFB224.toInt()
 
     // the little app logo follows the light and dark switch too
     private val brandIcons = mutableListOf<android.widget.ImageView>()
@@ -122,6 +135,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         applyTabLayout()
         applyColors()
         keepRailWhenKeyboardOpens()
+        wipePrivateProfile(0)   // anything a private session left behind when the app was closed
     }
 
     /** When the on-screen keyboard shrinks the window, the side buttons keep the place they had instead of riding up above the keyboard. */
@@ -167,8 +181,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         layoutBtn = icon(R.drawable.ic_layout_top, "Tabs on top") {
             sideTabs = !sideTabs
             prefs.edit().putBoolean("side", sideTabs).apply()
-            applyTabLayout()
+            // the page is resized and re-laid out a few times while the bars move, so it is hidden until it has settled
+            content.animate().cancel()
+            content.animate().alpha(0f).setDuration(80).withEndAction {
+                applyTabLayout()
+                content.postDelayed({ content.animate().alpha(1f).setDuration(160).start() }, 140)
+            }.start()
         }
+
+        maskBtn = icon(R.drawable.ic_mask, "Private mode") { togglePrivate() }
 
         address.setSingleLine(true)
         address.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
@@ -193,6 +214,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
 
         strip.isHorizontalScrollBarEnabled = false
+        strip.isHorizontalFadingEdgeEnabled = true   // tabs fade out at the edges instead of being cut off
+        strip.setFadingEdgeLength(dp(32))
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(dp(6), 0, dp(6), 0)
@@ -250,9 +273,18 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railDiv.setBackgroundColor(lineC)
         railLine.setBackgroundColor(lineC)
         content.setBackgroundColor(bgC)
-        listOf(downBtn, layoutBtn, backBtn, fwdBtn, reloadBtn, moreBtn, shareBtn, addBtn, closeBtn).forEach {
+        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, reloadBtn, moreBtn, shareBtn, addBtn, closeBtn).forEach {
             it.setColorFilter(inkC)
             it.background = ripple(0)
+        }
+        // the mask lights up while private mode is on
+        maskBtn.contentDescription = if (priv) "Leave private mode" else "Private mode"
+        if (priv) {
+            val lit = GradientDrawable()
+            lit.cornerRadius = dp(12).toFloat()
+            lit.setColor(accent)
+            maskBtn.background = lit
+            maskBtn.setColorFilter(if (light) 0xFFFFFFFF.toInt() else 0xFF1D1630.toInt())
         }
         address.setTextColor(inkC)
         address.setHintTextColor(mutedC)
@@ -263,7 +295,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         address.background = box
         progress.progressTintList = android.content.res.ColorStateList.valueOf(accent)
         progress.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0)
-        tabs.forEach { it.web.setBackgroundColor(bgC) }
+        (normalTabs + privateTabs).forEach { it.web.setBackgroundColor(bgC) }
         redrawChips()
         updateNav()
     }
@@ -276,7 +308,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     // ---------- tabs ----------
 
     val isOpen: Boolean get() = visibility == View.VISIBLE
-    val tabCount: Int get() = tabs.size
+    val tabCount: Int get() = normalTabs.size
 
     fun show() {
         if (tabs.isEmpty()) newTab()
@@ -290,6 +322,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         address.clearFocus()
         hideKeyboard()
         if (customView != null) leaveFullscreen()
+        if (priv) switchMode(false)   // the library always sees the normal tabs. The private ones wait, hidden.
         visibility = View.GONE
         prefs.edit().putBoolean("open", false).apply()
         act.browserHidden()
@@ -297,6 +330,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     /** Opens the address in a tab: the tab that already has it, or a new one. */
     fun open(url: String) {
+        if (priv) switchMode(false)
         val ex = tabs.firstOrNull { it.url == url }
         if (ex != null) { select(ex); show(); return }
         if (tabs.size >= maxTabs) { act.toast("Too many tabs open. Close a few first."); return }
@@ -306,6 +340,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     fun openMany(urls: List<String>) {
+        if (priv) switchMode(false)
         var last: Tab? = null
         for (u in urls) {
             if (tabs.size >= maxTabs) break
@@ -334,6 +369,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun addTab(url: String, activate: Boolean, existing: WebView? = null): Tab {
         val w = existing ?: WebView(act)
         val t = Tab(w)
+        t.priv = priv
+        if (priv) {
+            // a separate profile keeps this tab's cookies, logins and cache apart. It is deleted when private mode ends.
+            try { WebViewCompat.setProfile(w, PRIVATE_PROFILE) } catch (e: Exception) { }
+        }
         t.url = url
         val s = w.settings
         s.javaScriptEnabled = true
@@ -352,8 +392,16 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         t.desktop = prefs.getBoolean("deskdef", false)
         s.userAgentString = if (t.desktop) desktopUa() else defaultUa
         s.mediaPlaybackRequiresUserGesture = true
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+        if (!priv) {
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+        } else {
+            try {
+                val cm = ProfileStore.getInstance().getOrCreateProfile(PRIVATE_PROFILE).cookieManager
+                cm.setAcceptCookie(true)
+                cm.setAcceptThirdPartyCookies(w, true)
+            } catch (e: Exception) { }
+        }
         w.setBackgroundColor(bgC)
         w.visibility = View.GONE
         w.webViewClient = client(t)
@@ -365,7 +413,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         makeChip(t)
         if (activate) select(t)
         saveTabs()
-        act.tabsChanged(tabs.size)
+        notifyTabs()
         return t
     }
 
@@ -385,7 +433,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         showAddress()
         updateNav()
         redrawChips()
-        prefs.edit().putInt("cur", tabs.indexOf(t)).apply()
+        if (!priv) prefs.edit().putInt("cur", tabs.indexOf(t)).apply()
     }
 
     private fun closeTab(t: Tab) {
@@ -398,24 +446,94 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         t.chip?.let { row.removeView(it) }
         if (tabs.isEmpty()) {
             current = null
+            if (priv) { leavePrivate(true); return }
             saveTabs()
-            act.tabsChanged(0)
+            notifyTabs()
             hide()
             return
         }
         if (current === t) select(tabs[minOf(i, tabs.size - 1)]) else redrawChips()
         saveTabs()
-        act.tabsChanged(tabs.size)
+        notifyTabs()
     }
 
     private fun closeAll() {
+        if (priv) { leavePrivate(true); return }
         tabs.toList().forEach { content.removeView(it.web); it.web.stopLoading(); it.web.destroy() }
         tabs.clear()
         current = null
         row.removeAllViews()
         saveTabs()
-        act.tabsChanged(0)
+        notifyTabs()
         hide()
+    }
+
+    // ---------- private mode ----------
+
+    /** The library's tab count only ever counts the normal tabs. */
+    private fun notifyTabs() { act.tabsChanged(normalTabs.size) }
+
+    private fun privateSupported(): Boolean = try { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) } catch (e: Exception) { false }
+
+    /** Deletes the private profile's cookies, logins and cache. It can only go once no private page is alive, so it tries again a little later. */
+    private fun wipePrivateProfile(attempt: Int) {
+        if (!privateSupported() || privateTabs.isNotEmpty()) return
+        try {
+            ProfileStore.getInstance().deleteProfile(PRIVATE_PROFILE)
+        } catch (e: Exception) {
+            if (attempt < 3) postDelayed({ wipePrivateProfile(attempt + 1) }, 800L)
+        }
+    }
+
+    private fun togglePrivate() {
+        if (priv) { leavePrivate(false); act.toast("Private tabs closed and cleared"); return }
+        if (!privateSupported()) { act.toast("Private mode needs a newer Android System WebView"); return }
+        act.requireUnlock({ enterPrivate() })
+    }
+
+    private fun enterPrivate() {
+        if (priv) return
+        if (privateTabs.isEmpty()) wipePrivateProfile(0)
+        switchMode(true)
+        if (tabs.isEmpty()) newTab()
+    }
+
+    /** Closes every private tab and wipes what they left. */
+    fun leavePrivate(hideIfNoTabs: Boolean = false) {
+        if (!priv && privateTabs.isEmpty()) return
+        address.clearFocus()
+        hideKeyboard()
+        if (priv) switchMode(false)
+        try { ProfileStore.getInstance().getProfile(PRIVATE_PROFILE)?.let { it.cookieManager.removeAllCookies(null); it.webStorage.deleteAllData() } } catch (e: Exception) { }
+        privateTabs.toList().forEach { content.removeView(it.web); it.web.stopLoading(); it.web.destroy() }
+        privateTabs.clear()
+        otherCurrent = null
+        postDelayed({ wipePrivateProfile(0) }, 400L)
+        if (hideIfNoTabs && normalTabs.isEmpty()) { saveTabs(); notifyTabs(); hide() }
+        else if (normalTabs.isEmpty() && isOpen) newTab()
+    }
+
+    /** Called when the lock comes due: private tabs don't survive it. */
+    fun lockPrivate() { leavePrivate(true) }
+
+    /** Swaps between the normal and the private tabs without closing either set. */
+    private fun switchMode(on: Boolean) {
+        if (on == priv) return
+        address.clearFocus()
+        hideKeyboard()
+        val old = tabs
+        old.forEach { it.web.visibility = View.GONE }
+        val keep = current
+        current = otherCurrent
+        otherCurrent = keep
+        priv = on
+        tabs = if (on) privateTabs else normalTabs
+        row.removeAllViews()
+        tabs.forEach { t -> t.chip?.let { row.addView(it, chipParams(sideMode())) } }
+        if (current == null || !tabs.contains(current)) current = tabs.lastOrNull()
+        act.setSecure(on)
+        applyColors()
+        current?.let { select(it) }
     }
 
     private fun makeChip(t: Tab) {
@@ -486,7 +604,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun applyTabLayout() {
         val side = sideMode()
         (row.parent as? ViewGroup)?.removeView(row)
-        listOf(downBtn, layoutBtn, backBtn, fwdBtn, address, reloadBtn, moreBtn, shareBtn, closeBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, address, reloadBtn, moreBtn, shareBtn, closeBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         bar.removeAllViews()
         railBox.removeAllViews()
         val btn = { LinearLayout.LayoutParams(dp(44), dp(44)) }
@@ -498,13 +616,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railBox.visibility = if (side) View.VISIBLE else View.GONE
         railLine.visibility = railBox.visibility
         if (side) {
-            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
+            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
             bar.addView(address, addr); bar.addView(closeBtn, btn()); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
             railBox.setPadding(0, dp(12), 0, dp(12))
             row.orientation = LinearLayout.VERTICAL
             row.gravity = Gravity.CENTER_HORIZONTAL
             row.setPadding(0, 0, 0, 0)
             rail.isVerticalScrollBarEnabled = false
+            rail.isVerticalFadingEdgeEnabled = true
+            rail.setFadingEdgeLength(dp(32))
             rail.addView(row, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             railBox.addView(rail, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             val appIcon = android.widget.ImageView(act)
@@ -514,7 +634,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             railBox.addView(appIcon, LinearLayout.LayoutParams(dp(40), dp(40)).also { it.topMargin = dp(8) })
         } else {
             railBox.setPadding(0, 0, 0, 0)
-            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
+            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
             bar.addView(address, addr); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
@@ -655,7 +775,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun showMenu() {
         val t = current ?: return
         val url = t.web.url ?: t.url
-        if (url.isEmpty()) { openMenu(t, false); return }
+        if (url.isEmpty() || priv) { openMenu(t, false); return }
         act.isSaved(url) { saved -> openMenu(t, saved) }
     }
 
@@ -749,8 +869,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         items.add(MItem("Open in another browser", null, hasPage) { act.openExternal(url, false) })
         items.add(MItem("Copy link", null, hasPage) { act.copyText(url) })
         items.add(MItem("Share", null, hasPage) { act.shareText(url, t.title) })
-        items.add(MItem(if (saved) "Saved in KlickDepot" else "Save to KlickDepot", null, hasPage && !saved) { act.saveToDepot(url, t.title) })
-        items.add(MItem("Read later in KlickDepot", null, hasPage) { act.saveToDepot(url, t.title, true) })
+        if (priv) {
+            items.add(MItem("Save to KlickDepot…", null, hasPage) { act.savePrivateLink(url, t.title) })
+        } else {
+            items.add(MItem(if (saved) "Saved in KlickDepot" else "Save to KlickDepot", null, hasPage && !saved) { act.saveToDepot(url, t.title) })
+            items.add(MItem("Read later in KlickDepot", null, hasPage) { act.saveToDepot(url, t.title, true) })
+        }
         items.add(MItem("Desktop site", t.desktop) {
             t.desktop = !t.desktop
             t.web.settings.userAgentString = if (t.desktop) desktopUa() else defaultUa
@@ -758,6 +882,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         })
         items.add(MItem("Close this tab") { closeTab(t) })
         items.add(MItem("Close all tabs") { closeAll() })
+        if (priv) items.add(MItem("Leave private mode") { leavePrivate(false); act.toast("Private tabs closed and cleared") })
         showThemedMenu(moreBtn, true, items)
     }
 
@@ -766,13 +891,17 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val u = r.extra ?: return false
         if (r.type != WebView.HitTestResult.SRC_ANCHOR_TYPE && r.type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return false
         if (!u.startsWith("http")) return false
-        showThemedMenu(this, false, listOf(
-            MItem("Open in a new tab") { addTab(u, true) },
-            MItem("Open in another browser") { act.openExternal(u, false) },
-            MItem("Copy link") { act.copyText(u) },
-            MItem("Save to KlickDepot") { act.saveToDepot(u, "") },
-            MItem("Read later in KlickDepot") { act.saveToDepot(u, "", true) }
-        ), hostOf(u), true)
+        val items = ArrayList<MItem>()
+        items.add(MItem("Open in a new tab") { addTab(u, true) })
+        items.add(MItem("Open in another browser") { act.openExternal(u, false) })
+        items.add(MItem("Copy link") { act.copyText(u) })
+        if (priv) {
+            items.add(MItem("Save to KlickDepot…") { act.savePrivateLink(u, "") })
+        } else {
+            items.add(MItem("Save to KlickDepot") { act.saveToDepot(u, "") })
+            items.add(MItem("Read later in KlickDepot") { act.saveToDepot(u, "", true) })
+        }
+        showThemedMenu(this, false, items, hostOf(u), true)
         return true
     }
 
@@ -834,7 +963,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 .setPositiveButton("Sign in") { _, _ -> handler.proceed(user.text.toString(), pass.text.toString()) }
                 .setNegativeButton("Cancel") { _, _ -> handler.cancel() }
                 .setOnCancelListener { handler.cancel() }
-                .show()
+                .create().also { it.show(); themeDialog(it) }
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -966,6 +1095,18 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         }
     }
 
+    /** The system dialogs (sign-in, page alerts) in the app's colours instead of Android's blue. */
+    val dialogThemeRes: Int get() = if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert
+
+    fun themeDialog(d: AlertDialog) {
+        val bg = android.graphics.drawable.GradientDrawable().also { it.setColor(barC); it.cornerRadius = dp(22).toFloat(); it.setStroke(dp(1), lineC) }
+        d.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(bg, dp(8)))
+        listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL).forEach { d.getButton(it)?.setTextColor(accent) }
+        d.findViewById<android.widget.TextView>(android.R.id.message)?.setTextColor(mutedC)
+        d.findViewById<android.widget.TextView>(resources.getIdentifier("alertTitle", "id", "android"))?.setTextColor(inkC)
+        d.findViewById<android.widget.TextView>(android.R.id.title)?.setTextColor(inkC)
+    }
+
     private fun dialog(url: String, message: String, cancelable: Boolean, input: EditText?, ok: () -> Unit, cancel: () -> Unit) {
         val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
         val b = AlertDialog.Builder(ctx).setTitle(hostOf(url)).setMessage(message)
@@ -978,7 +1119,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             box.addView(input)
             b.setView(box)
         }
-        b.show()
+        b.create().also { it.show(); themeDialog(it) }
     }
 
     private fun leaveFullscreen() {
@@ -995,7 +1136,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
 
     private fun saveTabs() {
         val arr = JSONArray()
-        tabs.forEach { if (it.url.startsWith("http")) arr.put(it.url) }
+        normalTabs.forEach { if (it.url.startsWith("http")) arr.put(it.url) }
         prefs.edit().putString("tabs", arr.toString()).apply()
     }
 
@@ -1003,9 +1144,9 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         try {
             val arr = JSONArray(prefs.getString("tabs", "[]") ?: "[]")
             for (i in 0 until minOf(arr.length(), maxTabs)) addTab(arr.getString(i), false)
-            if (tabs.isNotEmpty()) {
-                val cur = prefs.getInt("cur", 0).coerceIn(0, tabs.size - 1)
-                select(tabs[cur])
+            if (normalTabs.isNotEmpty()) {
+                val cur = prefs.getInt("cur", 0).coerceIn(0, normalTabs.size - 1)
+                select(normalTabs[cur])
                 // Android may have closed the app while it was in the background: go back to the browser if that is where we were
                 if (prefs.getBoolean("open", false)) show()
             }
@@ -1015,7 +1156,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
     }
 
     fun onPause() {
-        tabs.forEach { it.web.onPause() }
+        (normalTabs + privateTabs).forEach { it.web.onPause() }
         CookieManager.getInstance().flush()
         saveTabs()
     }
@@ -1023,7 +1164,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
     fun onResume() { if (isOpen) current?.web?.onResume() }
 
     fun destroy() {
-        tabs.forEach { it.web.destroy() }
-        tabs.clear()
+        (normalTabs + privateTabs).forEach { it.web.destroy() }
+        normalTabs.clear(); privateTabs.clear()
     }
 }

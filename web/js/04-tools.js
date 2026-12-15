@@ -3,6 +3,7 @@
 function toolsMenu(){
   const dead = db.links.filter(l => isDead(l)).length;
   menuSheet("KlickDepot", [
+    privOpen ? { icon: IC.folder, label: "Lock private folder", fn: lockPriv } : { icon: IC.folder, label: "Private folder", fn: openPrivate },
     { icon: IC.select, label: "Select links", fn: () => { if (!db.links.length) return toast("Nothing to select yet"); startSel(""); selecting = true; render(); } },
     "-",
     { icon: IC.refresh, label: "Check links", small: dead ? dead + " dead" : "", fn: () => checkDialog(visibleLinks()) },
@@ -16,12 +17,12 @@ function toolsMenu(){
 
 // ---- export ----
 function stamp(){ return new Date().toISOString().slice(0, 10); }
-function exportJson(){ return JSON.stringify({ app: "KlickDepot", v: 1, saved: now(), folders: db.folders, links: db.links, settings: db.settings }, null, 1); }
+function exportJson(){ return JSON.stringify({ app: "KlickDepot", v: 1, saved: now(), folders: db.folders.filter(f => f.id !== PRIV), links: db.links.filter(l => !isPrivLink(l)), settings: db.settings }, null, 1); }
 function exportHtml(){
   const out = ["<!DOCTYPE NETSCAPE-Bookmark-file-1>", '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">', "<TITLE>Bookmarks</TITLE>", "<H1>Bookmarks</H1>", "<DL><p>"];
   const one = (l, pad) => out.push(pad + '<DT><A HREF="' + esc(l.url) + '" ADD_DATE="' + Math.floor(l.added / 1000) + '"' + (l.tags.length ? ' TAGS="' + esc(l.tags.join(",")) + '"' : "") + ">" + esc(l.title || domain(l.url)) + "</A>");
   (function walk(pid, pad){
-    childrenOf(pid).forEach(f => { out.push(pad + "<DT><H3>" + esc(f.name) + "</H3>", pad + "<DL><p>"); walk(f.id, pad + "    "); db.links.filter(l => l.folder === f.id).forEach(l => one(l, pad + "    ")); out.push(pad + "</DL><p>"); });
+    childrenOf(pid).filter(f => f.id !== PRIV).forEach(f => { out.push(pad + "<DT><H3>" + esc(f.name) + "</H3>", pad + "<DL><p>"); walk(f.id, pad + "    "); db.links.filter(l => l.folder === f.id).forEach(l => one(l, pad + "    ")); out.push(pad + "</DL><p>"); });
   })(null, "    ");
   db.links.filter(l => !l.folder).forEach(l => one(l, "    "));
   out.push("</DL><p>");
@@ -77,7 +78,7 @@ function parseAnyImport(text, name){
 // Adds what isn't there yet. Folders with the same name in the same place are reused.
 function mergeImport(data, replace){
   const before = JSON.stringify({ links: db.links, folders: db.folders });
-  if (replace) { db.links = []; db.folders = []; }
+  if (replace) { db.links = db.links.filter(isPrivLink); db.folders = db.folders.filter(f => f.id === PRIV); }
   const clean = fixData({ folders: data.folders, links: data.links });
   const fmap = new Map();
   const srcFolders = (Array.isArray(data.folders) ? data.folders : []).filter(f => f && f.id && f.name);

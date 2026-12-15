@@ -34,7 +34,21 @@ window.KD = {
     if (had) { if (later && !had.later) { had.later = true; had.read = false; persist(); render(); return "later"; } return "exists"; }
     const l = quickSave(url, title, null, later); return l ? (later ? "later" : "added") : "bad";
   },
-  isSaved(url){ return !!findByUrl(url); }
+  isSaved(url){ return !!findByUrl(url); },
+  // A link saved from a private tab goes into the private folder, even while that folder is locked.
+  savePrivate(url, title){
+    const u = cleanUrl(url); if (!u) return "bad";
+    const k = normKey(u);
+    if (privOpen) {
+      if (db.links.some(l => isPrivLink(l) && normKey(l.url) === k)) return "exists";
+      const l = newLink(u, { title: title || "", folder: PRIV }); db.links.unshift(l); persist(); render(); enrich(l); return "added";
+    }
+    const arr = loadPriv();
+    if (arr.some(l => normKey(l.url) === k)) return "exists";
+    arr.unshift(newLink(u, { title: title || "", folder: PRIV }));
+    lsSet(PKEY, JSON.stringify({ links: arr }));
+    return "added";
+  }
 };
 
 // ---- the editor ----
@@ -278,6 +292,7 @@ async function newFolderFlow(parentId){
   return f;
 }
 async function folderAct(f, what){
+  if (f.id === PRIV) { toast("The private folder can’t be changed"); return; }
   if (what === "sub") { await newFolderFlow(f.id); }
   else if (what === "mov") {
     const bad = folderIds(f.id);
@@ -311,3 +326,34 @@ function foldersDialog(){
     draw();
   });
 }
+
+// ---- private folder: unlock and lock ----
+async function openPrivate(){
+  const r = await ask("unlock", [], () => ({ ok: true }), 300000);
+  if (!r || !r.ok) return;
+  unlockPriv();
+  setView("folder", PRIV);
+}
+function unlockPriv(){
+  if (!privOpen) {
+    privOpen = true;
+    if (!folderById(PRIV)) db.folders.push({ id: PRIV, name: "Private", parent: null });
+    const have = new Set(db.links.map(l => l.id));
+    loadPriv().forEach(l => { if (!have.has(l.id)) db.links.push(l); });
+    db.links.filter(l => isPrivLink(l) && (!l.title || !l.icon)).slice(0, 30).forEach(l => enrich(l));
+  }
+  render();
+}
+function lockPriv(){
+  if (!privOpen) return;
+  flush();
+  db.links = db.links.filter(l => !isPrivLink(l));
+  db.folders = db.folders.filter(f => f.id !== PRIV);
+  privOpen = false;
+  if (view.t === "folder" && view.id === PRIV) view = { t: "all", id: "" };
+  clearSel && clearSel();
+  query = "";
+  render();
+}
+window.__lock = () => { lockPriv(); };
+window.KD.privateCount = () => (privOpen ? db.links.filter(isPrivLink) : loadPriv()).length;

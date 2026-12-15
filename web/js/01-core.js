@@ -103,7 +103,7 @@ const plural = (n, a, b) => n + " " + (n === 1 ? a : (b || a + "s"));
 
 // ---- saved data ----
 const KEY = "kd1";
-const DEFAULTS = { theme: "system", openMode: "internal", chooser: false, clip: true, view: "cards", sort: "new", engine: "ddg", lastBackup: 0 };
+const DEFAULTS = { lockWhen: "away", theme: "system", openMode: "internal", chooser: false, clip: true, view: "cards", sort: "new", engine: "ddg", lastBackup: 0 };
 let db = { v: 1, links: [], folders: [], settings: { ...DEFAULTS } };
 function fixLink(l){
   if (!l || typeof l !== "object") return null;
@@ -136,7 +136,22 @@ function loadDb(){
 }
 let saveT = 0;
 function persist(){ clearTimeout(saveT); saveT = setTimeout(flush, 200); }
-function flush(){ clearTimeout(saveT); lsSet(KEY, JSON.stringify(db)); pushHues(); }
+// ---- the private folder ----
+// Its links live in their own storage and only join the library in memory while it is unlocked.
+// They are left out of the main save, out of backups and out of exports.
+const PRIV = "__priv", PKEY = "kd1p";
+let privOpen = false;
+const isPrivLink = l => l.folder === PRIV;
+function loadPriv(){
+  try { const j = JSON.parse(lsGet(PKEY, "")); return j && Array.isArray(j.links) ? j.links.map(fixLink).filter(Boolean).map(l => Object.assign(l, { folder: PRIV })) : []; }
+  catch (e) { return []; }
+}
+function flush(){
+  clearTimeout(saveT);
+  if (privOpen) lsSet(PKEY, JSON.stringify({ links: db.links.filter(isPrivLink) }));
+  lsSet(KEY, JSON.stringify(Object.assign({}, db, { links: db.links.filter(l => !isPrivLink(l)), folders: db.folders.filter(f => f.id !== PRIV) })));
+  pushHues();
+}
 // The built-in browser colours each tab letter the same as that link in the library.
 let lastHues = "";
 function pushHues(){ try { const s = JSON.stringify((db.links || []).map(l => [l.url, domain(l.url), linkHue(l)])); if (s !== lastHues) { lastHues = s; nat("setHues", s); } } catch (e) {} }
@@ -149,7 +164,7 @@ function childrenOf(pid){ const l = db.folders.filter(f => (f.parent || null) ==
 function folderTree(){ const out = []; (function walk(pid, depth){ childrenOf(pid).forEach(f => { out.push({ f, depth }); walk(f.id, depth + 1); }); })(null, 0); return out; }
 function folderIds(id){ const s = new Set([id]); let grew = true; while (grew) { grew = false; db.folders.forEach(f => { if (f.parent && s.has(f.parent) && !s.has(f.id)) { s.add(f.id); grew = true; } }); } return s; }
 function folderPath(id){ const out = []; let f = folderById(id), n = 0; while (f && n++ < 20) { out.unshift(f.name); f = f.parent ? folderById(f.parent) : null; } return out.join(" / "); }
-function allTags(){ const m = new Map(); db.links.forEach(l => l.tags.forEach(t => { const k = t.toLowerCase(); const e = m.get(k); if (e) e.n++; else m.set(k, { name: t, n: 1 }); })); return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)); }
+function allTags(){ const m = new Map(); db.links.forEach(l => isPrivLink(l) || l.tags.forEach(t => { const k = t.toLowerCase(); const e = m.get(k); if (e) e.n++; else m.set(k, { name: t, n: 1 }); })); return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)); }
 function canonTag(t){ t = String(t).trim().replace(/^#/, ""); const k = t.toLowerCase(); const e = allTags().find(x => x.name.toLowerCase() === k); return e ? e.name : t; }
 const hasTag = (l, t) => l.tags.some(x => x.toLowerCase() === String(t).toLowerCase());
 function findByUrl(url){ const k = normKey(url); return db.links.find(l => normKey(l.url) === k); }

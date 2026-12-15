@@ -2,6 +2,7 @@ package app.flump.klickdepot
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -257,6 +258,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        leftAt = System.currentTimeMillis()
         web.onPause()
         browser.onPause()
         super.onPause()
@@ -266,6 +268,14 @@ class MainActivity : Activity() {
         super.onResume()
         web.onResume()
         browser.onResume()
+        // the private areas lock again when the app was away for a while
+        val limit = if (lockPolicy == "always") 5_000L else 180_000L
+        val away = leftAt != 0L && System.currentTimeMillis() - leftAt > limit
+        if (!unlocking && lockPolicy != "restart" && away) {
+            unlockedAt = 0L
+            if (pageReady) js("window.__lock&&window.__lock()")
+            browser.lockPrivate()
+        }
         // clear the app's waiting notifications, so the launcher icon's dot goes away
         try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancelAll() } catch (e: Exception) { }
         if (pageReady) web.postDelayed({ js("window.__resumed&&window.__resumed()") }, 300)
@@ -286,6 +296,61 @@ class MainActivity : Activity() {
     // ---------- file choosers, saving files and downloads ----------
 
     private var fileCb: ValueCallback<Array<Uri>>? = null
+    // ---------- lock for the private areas ----------
+    private var lockPolicy = "away"
+    private var unlockedAt = 0L
+    private var leftAt = 0L
+    private var unlocking = false
+    private val reqLock = 4303
+    private var lockOk: (() -> Unit)? = null
+    private var lockNo: (() -> Unit)? = null
+
+    private fun needsUnlock(): Boolean = lockPolicy == "always" || unlockedAt == 0L
+
+    /** Runs ok() at once when the lock isn't due or the device has no screen lock, otherwise asks for the fingerprint, face or PIN first. */
+    fun requireUnlock(ok: () -> Unit, no: () -> Unit = {}) {
+        if (!needsUnlock()) { ok(); return }
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        if (km == null || !km.isDeviceSecure) {
+            toast("Set a screen lock on your device to lock the private areas")
+            unlockedAt = System.currentTimeMillis(); ok(); return
+        }
+        @Suppress("DEPRECATION")
+        val i = km.createConfirmDeviceCredentialIntent("KlickDepot", "Unlock the private areas")
+        if (i == null) { unlockedAt = System.currentTimeMillis(); ok(); return }
+        lockOk = ok; lockNo = no; unlocking = true
+        try { startActivityForResult(i, reqLock) } catch (e: Exception) { unlocking = false; lockOk = null; lockNo = null; no() }
+    }
+
+    /** Hides the app's content from screenshots and the recent apps list while a private area is open. */
+    fun setSecure(on: Boolean) {
+        runOnUiThread {
+            if (on) window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    /** A link saved from a private tab: the private folder or the normal library. */
+    fun savePrivateLink(url: String, title: String) {
+        runOnUiThread {
+            val ctx = android.view.ContextThemeWrapper(this, browser.dialogThemeRes)
+            val d = AlertDialog.Builder(ctx).setTitle("Save this link to").setMessage(Uri.parse(url).host ?: url)
+                .setPositiveButton("Private folder") { _, _ ->
+                    web.evaluateJavascript("(function(){try{return KD.savePrivate(" + JSONObject.quote(url) + "," + JSONObject.quote(title) + ")}catch(e){return 'bad'}})()") { r ->
+                        when (r?.trim('"')) {
+                            "added" -> toast("Saved to your private folder")
+                            "exists" -> toast("Already in KlickDepot")
+                            else -> toast("Couldn’t save that link")
+                        }
+                    }
+                }
+                .setNeutralButton("Library") { _, _ -> saveToDepot(url, title) }
+                .setNegativeButton("Cancel", null)
+                .create()
+            d.show(); browser.themeDialog(d)
+        }
+    }
+
     private val reqFile = 4301
     private val reqSave = 4302
 
@@ -304,7 +369,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private class SaveJob(val name: String, val mime: String, val write: (OutputStream) -> Unit, val start: () -> Unit, val done: (String?, Boolean) -> Unit)
+    private class SaveJob(var name: String, val mime: String, val write: (OutputStream) -> Unit, val start: () -> Unit, val done: (String?, Boolean) -> Unit)
 
     private val saveQueue = java.util.ArrayDeque<SaveJob>()
     private var saving: SaveJob? = null
@@ -319,6 +384,38 @@ class MainActivity : Activity() {
         if (saving != null) return
         val j = saveQueue.poll() ?: return
         saving = j
+        askName(j)
+    }
+
+    /** A box in the app's colours: edit the name, save straight to Downloads/KlickDepot, or open Android's picker to choose another folder. */
+    private fun askName(j: SaveJob) {
+        val ctx = android.view.ContextThemeWrapper(this, browser.dialogThemeRes)
+        val input = android.widget.EditText(ctx)
+        input.setText(j.name); input.setSingleLine(true)
+        input.post { input.requestFocus(); input.setSelection(0, j.name.substringBeforeLast('.', j.name).length) }
+        val box = FrameLayout(ctx)
+        val pad = (22 * resources.displayMetrics.density).toInt()
+        box.setPadding(pad, 0, pad, 0)
+        box.addView(input)
+        val direct = Build.VERSION.SDK_INT >= 29
+        var handled = false
+        val finish = { cancelled: Boolean -> if (!handled) { handled = true; saving = null; j.done(null, cancelled); nextSave() } }
+        val chosen = { input.text.toString().trim().ifEmpty { j.name }.replace(Regex("[\\/:*?\"<>|]"), "_") }
+        val b = AlertDialog.Builder(ctx).setTitle("Save file").setView(box)
+            .setPositiveButton(if (direct) "Save" else "Choose folder") { _, _ ->
+                handled = true; j.name = chosen()
+                if (direct) saveToDownloads(j) else pickFolder(j)
+            }
+            .setNegativeButton("Cancel") { _, _ -> finish(true) }
+            .setOnCancelListener { finish(true) }
+        if (direct) b.setNeutralButton("Choose folder…") { _, _ -> handled = true; j.name = chosen(); pickFolder(j) }
+        if (direct) b.setMessage("Saves to Downloads/KlickDepot")
+        val d = b.create()
+        d.show(); browser.themeDialog(d)
+        input.setTextColor(if (dark) 0xFFEEF1F6.toInt() else 0xFF181A20.toInt())
+    }
+
+    private fun pickFolder(j: SaveJob) {
         val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(j.mime).putExtra(Intent.EXTRA_TITLE, j.name)
         try {
             startActivityForResult(i, reqSave)
@@ -329,9 +426,47 @@ class MainActivity : Activity() {
         }
     }
 
+    @android.annotation.TargetApi(29)
+    private fun saveToDownloads(j: SaveJob) {
+        val uri = try {
+            val v = android.content.ContentValues()
+            v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, j.name)
+            v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, j.mime)
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/KlickDepot")
+            contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)
+        } catch (e: Exception) { null }
+        if (uri == null) { saving = null; j.done(null, false); nextSave(); return }
+        saving = null
+        writeJob(j, uri)
+        nextSave()
+    }
+
+    private fun writeJob(j: SaveJob, uri: Uri) {
+        j.start()
+        pool.execute {
+            var ok = true
+            try {
+                contentResolver.openOutputStream(uri, "wt")?.use { j.write(it) } ?: throw java.io.IOException("No file")
+            } catch (e: Exception) {
+                ok = false
+                try { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) } catch (x: Exception) { try { contentResolver.delete(uri, null, null) } catch (y: Exception) { } }
+            }
+            val name = displayName(uri, j.name)
+            runOnUiThread { j.done(if (ok) name else null, false) }
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == reqLock) {
+            unlocking = false
+            leftAt = 0L   // the unlock screen itself is not time spent away
+            val ok = lockOk; val no = lockNo
+            lockOk = null; lockNo = null
+            if (resultCode == RESULT_OK) { unlockedAt = System.currentTimeMillis(); ok?.invoke() } else no?.invoke()
+            return
+        }
         if (requestCode == reqFile) {
             val cb = fileCb
             fileCb = null
@@ -346,18 +481,7 @@ class MainActivity : Activity() {
                 nextSave()
                 return
             }
-            j.start()
-            pool.execute {
-                var ok = true
-                try {
-                    contentResolver.openOutputStream(uri, "wt")?.use { j.write(it) } ?: throw java.io.IOException("No file")
-                } catch (e: Exception) {
-                    ok = false
-                    try { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) } catch (x: Exception) { }
-                }
-                val name = displayName(uri, j.name)
-                runOnUiThread { j.done(if (ok) name else null, false) }
-            }
+            writeJob(j, uri)
             nextSave()
         }
     }
@@ -478,6 +602,20 @@ class MainActivity : Activity() {
         fun fetchImage(id: String, url: String) {
             ensureLocalNet(url)
             pool.execute { reply(id, Net.image(url)) }
+        }
+
+        @JavascriptInterface
+        fun setLock(policy: String) { lockPolicy = if (policy == "always" || policy == "restart") policy else "away" }
+
+        @JavascriptInterface
+        fun setSecure(on: Boolean) { this@MainActivity.setSecure(on) }
+
+        /** Asks for the fingerprint, face or PIN. Answers {"ok":true} or {"cancelled":true}. */
+        @JavascriptInterface
+        fun unlock(id: String) {
+            runOnUiThread {
+                requireUnlock({ reply(id, "{\"ok\":true}") }, { reply(id, "{\"cancelled\":true}") })
+            }
         }
 
         @JavascriptInterface
