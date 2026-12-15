@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>KlickDepot</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <button class="icon-btn" id="menuBtn" aria-label="Library"></button>
+    <div class="brand" id="brand"></div>
+    <label class="search" id="search">
+      <span id="searchIc"></span>
+      <input id="q" type="search" placeholder="Search links, tags and notes" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <button class="clear icon-btn" id="qClear" aria-label="Clear search" hidden></button>
+    </label>
+    <button class="icon-btn" id="tabsBtn" aria-label="Open tabs" hidden></button>
+    <button class="icon-btn" id="toolsBtn" aria-label="Menu"></button>
+  </header>
+  <div id="layout">
+    <aside id="side" aria-label="Library"></aside>
+    <main id="main">
+      <div id="selbar" hidden></div>
+      <div id="content"></div>
+    </main>
+  </div>
+  <button id="fab" aria-label="Add a link"></button>
+  <div id="scrim" hidden></div>
+</div>
+<div id="layer"></div>
+<div id="toasts" aria-live="polite"></div>
+<script src="js/01-core.js"></script>
+<script src="js/02-list.js"></script>
+<script src="js/03-edit.js"></script>
+<script src="js/04-tools.js"></script>
+<script src="js/05-settings.js"></script>
+<script src="js/06-updates.js"></script>
+<script src="js/07-start.js"></script>
+</body>
+</html>
