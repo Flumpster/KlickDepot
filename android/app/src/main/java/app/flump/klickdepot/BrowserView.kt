@@ -50,6 +50,15 @@ import org.json.JSONArray
 
 private const val PRIVATE_PROFILE = "private"
 
+private data class Eng(val key: String, val name: String, val url: String)
+private val engines = listOf(
+    Eng("ddg", "DuckDuckGo", "https://duckduckgo.com/?q=%s"),
+    Eng("brave", "Brave Search", "https://search.brave.com/search?q=%s"),
+    Eng("google", "Google", "https://www.google.com/search?q=%s"),
+    Eng("bing", "Bing", "https://www.bing.com/search?q=%s"),
+    Eng("startpage", "Startpage", "https://www.startpage.com/do/search?q=%s")
+)
+
 /**
  * KlickDepot's own tab browser. It sits over the library and keeps its tabs while hidden.
  * Pages here get no bridge to the app. They are ordinary web pages in a WebView.
@@ -839,14 +848,6 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.loaded && t.web.url != null) t.web.reload() else { t.loaded = false; loadIfNeeded(t) }
     }
 
-    private data class Eng(val key: String, val name: String, val url: String)
-    private val engines = listOf(
-        Eng("ddg", "DuckDuckGo", "https://duckduckgo.com/?q=%s"),
-        Eng("brave", "Brave Search", "https://search.brave.com/search?q=%s"),
-        Eng("google", "Google", "https://www.google.com/search?q=%s"),
-        Eng("bing", "Bing", "https://www.bing.com/search?q=%s"),
-        Eng("startpage", "Startpage", "https://www.startpage.com/do/search?q=%s")
-    )
     private fun curEngine(): Eng = engines.firstOrNull { it.url == act.searchUrl } ?: engines[0]
 
     private fun showEngineMenu() {

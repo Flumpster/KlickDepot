@@ -195,8 +195,9 @@ class Updater(private val act: Activity) {
                         }
                     }
                     PackageInstaller.STATUS_SUCCESS -> phase = "installed"
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> { error = ""; phase = "done" }   // the install screen was cancelled: try again any time
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> { UpdatedReceiver.cancelOpen(act); error = ""; phase = "done" }   // the install screen was cancelled: try again any time
                     else -> {
+                        UpdatedReceiver.cancelOpen(act)
                         error = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android couldn’t install the update."
                         phase = "error"
                     }
@@ -224,6 +225,7 @@ class Updater(private val act: Activity) {
                     }
                 }
                 registerReceiver()
+                UpdatedReceiver.notifyOpen(act, "KlickDepot is updating", "Tap to open it when it's done")
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                 val pending = PendingIntent.getBroadcast(act, id, Intent(installAction).setPackage(act.packageName), flags)
                 session.commit(pending.intentSender)
@@ -231,6 +233,7 @@ class Updater(private val act: Activity) {
                 session.close()
             }
         } catch (e: Exception) {
+            UpdatedReceiver.cancelOpen(act)
             error = e.message ?: "Android couldn’t install the update."
             phase = "error"
         }
