@@ -25,11 +25,10 @@ function settingsDialog(){
     '<div class="sect">Appearance</div><div class="fld"><span class="lbl">Theme</span>' + segHtml("sTheme", [["system", "Device"], ["dark", "Dark"], ["light", "Light"]], s.theme) + '</div>' +
     '<div class="sect">Opening links</div><div class="fld"><span class="lbl">Tap a link to open it in</span>' + segHtml("sOpen", [["internal", "KlickDepot"], ["external", "External browser"], ["ask", "Ask"]], s.openMode) + '<span class="hint">A link can have its own choice, set when you edit it.</span></div>' +
     (SHOW_NAT ? toggleHtml("sChooser", "Pick the external browser each time", "Shows Android’s list of browsers instead of using your default", s.chooser) : "") +
-    (SHOW_NAT ? '<div class="fld"><label for="sEngine">Search engine for the address bar</label><select class="field" id="sEngine">' + Object.keys(ENGINES).map(k => '<option value="' + k + '"' + (s.engine === k ? " selected" : "") + '>' + ENGINES[k][0] + '</option>').join("") + '</select></div>' : "") +
     (SHOW_NAT ? toggleHtml("sDesktop", "Desktop sites by default", "The built-in browser asks every new tab for the desktop version of a site. A tab’s menu can still switch it back.", s.desktop) : "") +
     (SHOW_NAT ? toggleHtml("sClip", "Offer to save copied links", "Shows a suggestion when you copy a web address and open KlickDepot", s.clip) : "") +
     (SHOW_NAT ? '<div class="sect">Private</div>' + toggleHtml("sPriv", "Show the private folder", "Puts a locked Private folder at the top of Folders. Hiding it locks it first.", s.showPriv !== false) + '<div class="fld"><label for="sLock">Ask for your fingerprint or PIN</label><select class="field" id="sLock"><option value="always"' + (s.lockWhen === "always" ? " selected" : "") + '>Every time</option><option value="away"' + (s.lockWhen === "away" ? " selected" : "") + '>After a few minutes away</option><option value="restart"' + (s.lockWhen === "restart" ? " selected" : "") + '>Only when the app restarts</option></select><div class="hint muted" style="font-size:12.5px;margin-top:6px">Applies to private browsing and the private folder. Private tabs are closed and cleared when the lock comes due.</div></div>' : "") +
-    '<div class="sect">Your data</div><div class="menu-list"><button class="mi" data-s="backup">' + IC.download + '<span>Backup and restore</span></button><button class="mi danger" data-s="wipe">' + IC.trash + '<span>Delete everything</span></button></div>' +
+    '<div class="sect">Your data</div><div class="menu-list"><button class="mi danger" data-s="wipe">' + IC.trash + '<span>Delete everything</span></button></div>' +
     '<div class="sect">About</div><div id="aboutBox"></div>';
   const m = modal({ title: "Settings", body: html, wide: true, actions: [{ label: "Done", cls: "pri" }] });
   bindSeg(m.body, "sTheme", v => { s.theme = v; persist(); applyTheme(); });
@@ -40,11 +39,9 @@ function settingsDialog(){
     bindToggle(m.body, "sClip", on => { s.clip = on; persist(); });
     bindToggle(m.body, "sPriv", on => { s.showPriv = on; if (!on) lockPriv(); persist(); render(); });
     m.body.querySelector("#sLock").onchange = e => { s.lockWhen = e.target.value; persist(); nat("setLock", s.lockWhen); };
-    m.body.querySelector("#sEngine").onchange = e => { s.engine = e.target.value; persist(); pushEngine(); };
   }
   m.body.addEventListener("click", async e => {
     const b = e.target.closest("[data-s]"); if (!b) return;
-    if (b.dataset.s === "backup") { m.close(); backupDialog(); }
     else if (b.dataset.s === "wipe") {
       const pn = KD.privateCount();
       if (!(await confirmBox("Delete everything?", "All " + plural(db.links.filter(l => !isPrivLink(l)).length, "link") + " and " + plural(db.folders.filter(f => f.id !== PRIV).length, "folder") + (pn ? " and the " + plural(pn, "private link") : "") + " are removed. Make a backup first if you might want them back.", "Delete everything", true))) return;

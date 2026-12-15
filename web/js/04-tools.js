@@ -8,7 +8,6 @@ function toolsMenu(){
     { icon: IC.refresh, label: "Check links", small: dead ? dead + " dead" : "", fn: () => checkDialog(visibleLinks()) },
     { icon: IC.merge, label: "Find duplicates", fn: dupesDialog },
     { icon: IC.download, label: "Backup and restore", fn: backupDialog },
-    { icon: IC.upload, label: "Import bookmarks", fn: importDialog },
     "-",
     { icon: IC.gear, label: "Settings", fn: settingsDialog }
   ]);
@@ -27,11 +26,43 @@ function exportHtml(){
   out.push("</DL><p>");
   return out.join("\n");
 }
-async function doBackup(){
-  const name = await saveTextFile("KlickDepot-backup-" + stamp() + ".json", "application/json", exportJson());
-  if (name) { db.settings.lastBackup = now(); persist(); toast("Backup saved"); return true; }
-  return false;
+// ---- encrypted backup ----
+// One backup format: everything, private folder included, locked with a passphrase (PBKDF2 then AES-GCM, done by the browser's own crypto).
+const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
+const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function passKey(pass, salt, iter){
+  const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
+async function encryptText(text, pass){
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 310000;
+  const key = await passKey(pass, salt, iter);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text)));
+  return JSON.stringify({ app: "KlickDepot", v: 2, enc: "AES-GCM", kdf: "PBKDF2-SHA256", iter, salt: b64(salt), iv: b64(iv), data: b64(ct) });
+}
+async function decryptText(env, pass){
+  const key = await passKey(pass, unb64(env.salt), env.iter || 310000);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(env.iv) }, key, unb64(env.data)));
+}
+// A box asking for the passphrase. With again = true it asks twice and wants at least 8 characters.
+function askPass(title, text, again){
+  return new Promise(res => {
+    let val = null;
+    const m = modal({ title, cancelValue: null, onClose: () => res(val), body:
+      '<p class="muted" style="margin:6px 0 10px">' + esc(text) + '</p>' +
+      '<div class="fld"><label for="pwA">Passphrase</label><input class="field" id="pwA" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></div>' +
+      (again ? '<div class="fld"><label for="pwB">Type it again</label><input class="field" id="pwB" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></div>' : "") +
+      '<span class="err" id="pwErr" hidden></span>',
+      actions: [{ label: "Cancel", value: null }, { label: again ? "Save backup" : "Open backup", cls: "pri", fn: mm => {
+        const a = mm.body.querySelector("#pwA").value, b = again ? mm.body.querySelector("#pwB").value : a, er = mm.body.querySelector("#pwErr");
+        const bad = !a ? "Type a passphrase." : again && a.length < 8 ? "Use at least 8 characters." : a !== b ? "The two don’t match." : "";
+        if (bad) { er.textContent = bad; er.hidden = false; return false; }
+        val = a;
+      } }] });
+    setTimeout(() => { const i = m.body.querySelector("#pwA"); if (i) i.focus(); }, 50);
+  });
+}
+function privateLinksNow(){ return privOpen ? db.links.filter(isPrivLink) : loadPriv(); }
 
 // ---- import ----
 function parseBookmarkHtml(text){
@@ -65,7 +96,7 @@ function parseAnyImport(text, name){
   if (t[0] === "{" || t[0] === "[") {
     const j = JSON.parse(t);
     if (Array.isArray(j)) return { folders: [], links: j.map(x => typeof x === "string" ? { url: x } : { url: x.url || x.href || x.link, title: x.title || x.name, tags: x.tags, note: x.note, added: x.added || x.created || x.date }) };
-    if (Array.isArray(j.links)) return { folders: Array.isArray(j.folders) ? j.folders : [], links: j.links, settings: j.settings, own: j.app === "KlickDepot" };
+    if (Array.isArray(j.links)) return { folders: Array.isArray(j.folders) ? j.folders : [], links: j.links, settings: j.settings, priv: Array.isArray(j.priv) ? j.priv : [], own: j.app === "KlickDepot" };
     if (Array.isArray(j.bookmarks)) return { folders: [], links: j.bookmarks.map(x => ({ url: x.url || x.href, title: x.title || x.name })) };
     throw new Error("unknown json");
   }
@@ -139,9 +170,40 @@ function pickLinks(links){
     upd();
   });
 }
+// Puts the backup's private links back into the private folder (after the lock), and says how many went in.
+async function restorePrivate(list, replace){
+  const incoming = list.map(fixLink).filter(Boolean);
+  if (!incoming.length && !replace) return 0;
+  const r = await ask("unlock", [], () => ({ ok: true }), 300000);
+  if (!r || !r.ok) { toast("Not unlocked, so the private links weren’t restored"); return 0; }
+  const was = privOpen;
+  unlockPriv();
+  if (replace) db.links = db.links.filter(l => !isPrivLink(l));
+  const seen = new Set(db.links.filter(isPrivLink).map(l => normKey(l.url)));
+  let n = 0;
+  incoming.forEach(l => { const k = normKey(l.url); if (seen.has(k)) return; seen.add(k); l.id = uid(); l.folder = PRIV; db.links.push(l); n++; });
+  persist(); flush();
+  if (!was) lockPriv();
+  return n;
+}
 async function runImport(text, name, m){
   let data;
-  try { data = parseAnyImport(text, name); } catch (e) { toast("No links found in that file"); return; }
+  try {
+    const t0 = text.trim();
+    if (t0[0] === "{") {
+      let env = null; try { env = JSON.parse(t0); } catch (e) {}
+      if (env && env.enc) {
+        let plain = null;
+        for (let tries = 0; !plain; tries++) {
+          const pw = await askPass("Open this backup", tries ? "That passphrase didn’t open it. Try again." : "Type the passphrase this backup was made with.", false);
+          if (!pw) return;
+          try { plain = await decryptText(env, pw); } catch (e) { plain = null; }
+        }
+        text = plain;
+      }
+    }
+    data = parseAnyImport(text, name);
+  } catch (e) { toast("No links found in that file"); return; }
   if (!data.links.length) { toast("No links found in that file"); return; }
   let replace = false;
   if (data.own && db.links.length) {
@@ -158,22 +220,63 @@ async function runImport(text, name, m){
   }
   const res = mergeImport(data, replace);
   if (m && !m.closed) m.close();
-  toast(plural(res.added, "link") + " added" + (res.skipped ? ", " + res.skipped + " already saved" : ""), { action: "Undo", fn: () => { const j = JSON.parse(res.before); db.links = j.links; db.folders = j.folders; persist(); render(); } });
+  const privN = data.own && (data.priv || []).length ? await restorePrivate(data.priv, replace) : 0;
+  toast(plural(res.added, "link") + " added" + (privN ? ", " + plural(privN, "private link") : "") + (res.skipped ? ", " + res.skipped + " already saved" : ""), { action: "Undo", fn: () => { const j = JSON.parse(res.before); db.links = j.links; db.folders = j.folders; persist(); render(); } });
   // fetch titles and icons for the new ones, a few at a time
   if (NATIVE) { const todo = db.links.filter(l => !l.title || !l.icon).slice(0, 60); (async () => { let i = 0; await Promise.all([0, 1, 2].map(async () => { while (i < todo.length) await enrich(todo[i++]); })); })(); }
+}
+function backupChoice(send){
+  let enc = true;
+  const m = modal({ title: send ? "Send a backup to the cloud" : "Save a backup", body:
+    '<p class="muted" style="margin:6px 0 10px">' + (send ? "Android’s share list opens next, so you can pick Google Drive, Dropbox, OneDrive or any other app you have." : "Choose where to keep the file on this device.") + '</p>' +
+    '<div class="seg full txt" id="cbSeg"><button class="on" data-e="1">Encrypted</button><button data-e="0">Normal</button></div>' +
+    '<p class="muted" id="cbNote" style="margin:10px 0"></p>' +
+    '<div id="cbPass"><div class="fld"><label for="pwA">Passphrase</label><input class="field" id="pwA" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></div>' +
+    '<div class="fld"><label for="pwB">Type it again</label><input class="field" id="pwB" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>' +
+    '<span class="err" id="pwErr" hidden></span>',
+    actions: [{ label: "Cancel" }, { label: send ? "Send" : "Save backup", cls: "pri", fn: async mm => {
+      const er = mm.body.querySelector("#pwErr"); er.hidden = true;
+      let out, fname = "KlickDepot-backup-" + stamp() + ".json";
+      if (enc) {
+        if (!(window.crypto && crypto.subtle)) { er.textContent = "This device can’t encrypt a backup here."; er.hidden = false; return false; }
+        const a = mm.body.querySelector("#pwA").value, b = mm.body.querySelector("#pwB").value;
+        const bad = !a ? "Type a passphrase." : a.length < 8 ? "Use at least 8 characters." : a !== b ? "The two don’t match." : "";
+        if (bad) { er.textContent = bad; er.hidden = false; return false; }
+        if (KD.privateCount() > 0 && !privOpen) {
+          const r = await ask("unlock", [], () => ({ ok: true }), 300000);
+          if (!r || !r.ok) return false;
+        }
+        const text = JSON.stringify({ app: "KlickDepot", v: 2, saved: now(), folders: db.folders.filter(f => f.id !== PRIV), links: db.links.filter(l => !isPrivLink(l)), priv: privateLinksNow(), settings: db.settings });
+        try { out = await encryptText(text, a); } catch (e) { er.textContent = "Couldn’t encrypt the backup."; er.hidden = false; return false; }
+      } else out = exportJson();
+      const name = send ? await shareTextFile(fname, "application/json", out) : await saveTextFile(fname, "application/json", out);
+      if (!name) return false;
+      db.settings.lastBackup = now(); persist(); if (!send) toast(enc ? "Encrypted backup saved" : "Backup saved");
+    } }] });
+  const note = () => {
+    m.body.querySelector("#cbNote").textContent = enc
+      ? "Everything, including your private folder, locked with a passphrase you choose. Safe to keep in the cloud."
+      : "Your links, folders, tags, notes, pins, colours, pictures and settings, without the private folder. Not locked, so anyone with the file can read it.";
+    m.body.querySelector("#cbPass").hidden = !enc;
+    m.body.querySelectorAll("#cbSeg button").forEach(x => x.classList.toggle("on", (x.dataset.e === "1") === enc));
+  };
+  m.body.querySelector("#cbSeg").addEventListener("click", e => { const x = e.target.closest("[data-e]"); if (!x) return; enc = x.dataset.e === "1"; m.body.querySelector("#pwErr").hidden = true; note(); });
+  note();
 }
 function backupDialog(){
   const last = db.settings.lastBackup;
   const m = modal({ title: "Backup and restore", body:
     '<p class="muted" style="margin:6px 0 0">' + plural(db.links.length, "link") + ' and ' + plural(db.folders.length, "folder") + '. ' + (last ? "Last backup " + ago(last) + "." : "You haven’t made a backup yet.") + '</p>' +
     '<div class="menu-list" style="margin-top:10px">' +
-    '<button class="mi" data-b="json">' + IC.download + '<span>Save a backup file</span><small>.json</small></button>' +
-    '<button class="mi" data-b="html">' + IC.download + '<span>Export as browser bookmarks</span><small>.html</small></button>' +
-    '<button class="mi" data-b="restore">' + IC.upload + '<span>Restore or import a file</span></button></div>',
+    '<button class="mi tall" data-b="save">' + IC.download + '<span class="mt"><b>Save a backup</b><i>Keep a file on this device. You choose encrypted (with your private folder) or normal on the next screen.</i></span></button>' +
+    ((NATIVE || window.__DEMO) ? '<button class="mi tall" data-b="cloud">' + IC.upload + '<span class="mt"><b>Send a backup to the cloud</b><i>Google Drive, Dropbox, OneDrive or any other app on your device. Encrypted or normal, you choose next.</i></span></button>' : "") +
+    '<button class="mi tall" data-b="html">' + IC.download + '<span class="mt"><b>Export as browser bookmarks</b><i>Links and folders only, as an .html file for Chrome, Firefox or Edge. No notes, pictures or private folder.</i></span></button>' +
+    '<button class="mi tall" data-b="restore">' + IC.upload + '<span class="mt"><b>Import or restore a file</b><i>A KlickDepot backup (encrypted or not), a bookmarks file or a list of links.</i></span></button></div>',
     actions: [{ label: "Close" }] });
   m.body.addEventListener("click", async e => {
     const b = e.target.closest("[data-b]"); if (!b) return;
-    if (b.dataset.b === "json") { if (await doBackup()) m.close(); }
+    if (b.dataset.b === "save") { m.close(); backupChoice(false); }
+    else if (b.dataset.b === "cloud") { m.close(); backupChoice(true); }
     else if (b.dataset.b === "html") { const n = await saveTextFile("KlickDepot-bookmarks-" + stamp() + ".html", "text/html", exportHtml()); if (n) { toast("Bookmarks exported"); m.close(); } }
     else { m.close(); importDialog(); }
   });

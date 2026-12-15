@@ -218,6 +218,13 @@ function shareLink(l){
   if (navigator.share) navigator.share({ url: l.url, title: l.title || domain(l.url) }).catch(() => {}); else copyText(l.url, "Link copied");
 }
 // Saves a text file: through Android's file picker in the app, as a normal download elsewhere.
+// Opens Android's share list so the file can go to Google Drive, Dropbox, OneDrive or any other app.
+async function shareTextFile(name, mime, text){
+  if (!NATIVE) return saveTextFile(name, mime, text);
+  const r = await ask("shareFile", [name, mime, text], null, 600000);
+  if (r && r.ok) return name;
+  toast("Couldn’t open the share list"); return null;
+}
 async function saveTextFile(name, mime, text){
   if (NATIVE) {
     const r = await ask("saveFile", [name, mime, text], null, 600000);

@@ -659,6 +659,27 @@ class MainActivity : Activity() {
             }
         }
 
+        // Sends a file through Android's share list (Google Drive, Dropbox, OneDrive and so on). Answers {"ok":true} once the list opens.
+        @JavascriptInterface
+        fun shareFile(id: String, name: String, mime: String, text: String) {
+            runOnUiThread {
+                try {
+                    val dir = ShareProvider.dir(this@MainActivity)
+                    dir.listFiles()?.forEach { it.delete() }
+                    val safe = name.replace(Regex("[\\/:*?\"<>|]"), "_")
+                    java.io.File(dir, safe).writeText(text, Charsets.UTF_8)
+                    val uri = ShareProvider.uriFor(safe)
+                    val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, safe)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    send.clipData = android.content.ClipData.newRawUri(safe, uri)
+                    startActivity(Intent.createChooser(send, "Send backup to"))
+                    reply(id, JSONObject().put("ok", true).toString())
+                } catch (e: Exception) {
+                    reply(id, JSONObject().put("err", true).toString())
+                }
+            }
+        }
+
         @JavascriptInterface
         fun setTheme(theme: String) { runOnUiThread { applyTheme(theme != "light") } }
 
