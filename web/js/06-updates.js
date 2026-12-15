@@ -10,11 +10,6 @@ function isNewer(a, b){
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
   return false;
 }
-// Only set in builds made while the repository is private. Empty means the release list is public.
-function getUpdateToken(){
-  try { if (NATIVE && typeof Android.updateToken === "function") return String(Android.updateToken() || ""); } catch (e) {}
-  return "";
-}
 function getAppVersion(){
   try { if (NATIVE && typeof Android.appVersion === "function") return Promise.resolve(Android.appVersion()).then(v => String(v || ""), () => ""); } catch (e) {}
   return Promise.resolve("");
@@ -22,16 +17,14 @@ function getAppVersion(){
 async function fetchLatest(){
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 9000);
   try {
-    const token = getUpdateToken();
     const headers = { Accept: "application/vnd.github+json" };
-    if (token) headers.Authorization = "Bearer " + token;
     const r = await fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers, signal: ctl.signal, cache: "no-store" });
     if (r.status === 404) return { none: true };
     if (!r.ok) throw new Error("http " + r.status);
     const j = await r.json(), tag = String(j.tag_name || "");
     if (!verParts(tag)) throw new Error("bad tag");
     const page = String(j.html_url || "").startsWith("https://github.com/") ? String(j.html_url) : RELEASES_PAGE;
-    const assets = (Array.isArray(j.assets) ? j.assets : []).map(a => ({ name: String(a.name || ""), url: String((token && a.url) || a.browser_download_url || "") })).filter(a => a.url.startsWith("https://github.com/") || a.url.startsWith("https://api.github.com/"));
+    const assets = (Array.isArray(j.assets) ? j.assets : []).map(a => ({ name: String(a.name || ""), url: String(a.browser_download_url || "") })).filter(a => a.url.startsWith("https://github.com/") || a.url.startsWith("https://api.github.com/"));
     return { tag, version: tag.replace(/^v/i, ""), page, assets };
   } finally { clearTimeout(timer); }
 }

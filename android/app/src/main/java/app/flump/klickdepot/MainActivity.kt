@@ -519,9 +519,6 @@ class MainActivity : Activity() {
         fun updateStart(url: String, sumsUrl: String, fileName: String) { updater.start(url, sumsUrl, fileName) }
 
         @JavascriptInterface
-        fun updateToken(): String = BuildConfig.UPDATE_TOKEN
-
-        @JavascriptInterface
         fun updateStatus(): String = updater.status()
 
         @JavascriptInterface

@@ -55,11 +55,6 @@ class Updater(private val act: Activity) {
             c.connectTimeout = 15000
             c.readTimeout = 30000
             c.setRequestProperty("User-Agent", "KlickDepot")
-            // A private repository: the token goes only to GitHub's API address, never on to the file servers it redirects to.
-            if (BuildConfig.UPDATE_TOKEN.isNotEmpty() && u.startsWith("https://api.github.com/")) {
-                c.setRequestProperty("Authorization", "Bearer " + BuildConfig.UPDATE_TOKEN)
-                c.setRequestProperty("Accept", "application/octet-stream")
-            }
             val code = c.responseCode
             if (code in 300..399) {
                 val loc = c.getHeaderField("Location")

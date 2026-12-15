@@ -13,8 +13,6 @@ android {
 
     defaultConfig {
         applicationId = "app.flump.klickdepot"
-        // Only for a private repository: a read-only token so the app can see its own releases. Empty when the secret isn't set.
-        buildConfigField("String", "UPDATE_TOKEN", "\"" + (System.getenv("UPDATE_TOKEN") ?: "").filter { it.isLetterOrDigit() || it == '_' || it == '-' } + "\"")
         minSdk = 24
         targetSdk = 34
         // A release tag such as v0.2.0 sets both numbers. Test builds are named like 0.2.0-test.5 (latest release plus a test number).
