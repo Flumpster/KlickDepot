@@ -693,6 +693,9 @@ class MainActivity : Activity() {
         fun setDesktop(on: Boolean) { runOnUiThread { browser.setDesktopDefault(on) } }
 
         @JavascriptInterface
+        fun setAdblock(on: Boolean) { runOnUiThread { browser.setAdblock(on) } }
+
+        @JavascriptInterface
         fun setEngine(template: String) {
             if (template.startsWith("https://") && template.contains("%s")) searchUrl = template
         }

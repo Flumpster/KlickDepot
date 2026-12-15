@@ -86,6 +86,7 @@ Tap the **+** button (or share a link to KlickDepot from any app), and the link 
 - **Private browsing.** A separate set of private tabs that leave nothing behind, are hidden from recent apps and can't be screenshotted.
 - **Open in another browser.** Choose Chrome, Firefox or anything else installed, or let Android ask each time. Set a default for everything or a different choice for a single link.
 - **Open all.** Select links and tap Open, or tap **Open all** on a folder page (subfolders included). Choose the built-in browser or your other browser.
+- **Ad and tracker blocking** in the built-in browser, using the same filter lists as uBlock Origin and EasyList. The lists download in the background and refresh every few days. Turn it off in Settings, or for one site from the tab's menu. Video ads and advanced uBlock rules are not covered.
 - On wide screens the browser menu can move the tabs from the top to the side.
 - If a page can't be reached you get a clear page with **Try again** and **Open in another browser**.
 - Pages on your own network (such as a router or a PS5 web page) work too. Android asks once for permission to reach local devices.
@@ -124,7 +125,7 @@ Grab the latest build from the **[Releases page](../../releases/latest)**.
 ## How it works
 
 - Your links, folders and settings are stored on your own device. Nothing is sent anywhere except the pages you ask it to open or check.
-- Previews, link checks and updates go straight from your device to the sites and to GitHub.
+- Previews, link checks and updates go straight from your device to the sites and to GitHub. The ad filter lists come from the uBlock Origin and EasyList sites.
 - The Private folder is a lock on the screen, not encryption, and it is not kept in normal backups, so use an encrypted backup if you want it saved.
 - The app is a native Android shell around a web interface. The built-in browser is made of native Android web views, one per tab, and the pages in it never get access to the app's own data.
 

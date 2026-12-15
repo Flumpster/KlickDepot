@@ -32,6 +32,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -74,6 +75,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var chip: LinearLayout? = null
         var label: TextView? = null
         var priv = false
+        @Volatile var blocked = 0
     }
 
     // the normal tabs and the private ones are two separate lists. "tabs" is whichever is showing.
@@ -383,6 +385,44 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     fun setDesktopDefault(on: Boolean) { prefs.edit().putBoolean("deskdef", on).apply() }
 
+    // ---------- ad blocker ----------
+    @Volatile private var adsOn = prefs.getBoolean("adblock", true)
+    @Volatile private var adsOff: Set<String> = prefs.getStringSet("adoff", emptySet()) ?: emptySet()
+    init { if (adsOn) AdBlock.start(act) }
+    fun setAdblock(on: Boolean) { adsOn = on; prefs.edit().putBoolean("adblock", on).apply(); if (on) AdBlock.start(act) }
+    private fun siteOff(host: String): Boolean {
+        var h = host.removePrefix("www.")
+        while (true) {
+            if (h in adsOff) return true
+            val d = h.indexOf('.'); if (d < 0) return false
+            h = h.substring(d + 1)
+        }
+    }
+    private fun toggleSite(host: String) {
+        val h = host.removePrefix("www.")
+        val n = HashSet(adsOff)
+        if (!n.remove(h)) n.add(h)
+        adsOff = n
+        prefs.edit().putStringSet("adoff", n).apply()
+    }
+    private fun reqType(r: WebResourceRequest): Int {
+        val ext = (r.url.path ?: "").lowercase().substringAfterLast('.', "")
+        val accept = r.requestHeaders["Accept"] ?: ""
+        return when {
+            ext == "js" || ext == "mjs" -> AdEngine.T_SCRIPT
+            ext in setOf("png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "avif", "bmp") -> AdEngine.T_IMAGE
+            ext == "css" -> AdEngine.T_CSS
+            ext in setOf("woff", "woff2", "ttf", "otf") -> AdEngine.T_FONT
+            ext in setOf("mp4", "webm", "mp3", "m3u8", "ogg", "m4a", "m4s") -> AdEngine.T_MEDIA
+            accept.contains("text/html") -> AdEngine.T_FRAME
+            accept.contains("image/") -> AdEngine.T_IMAGE
+            accept.contains("text/css") -> AdEngine.T_CSS
+            r.requestHeaders["X-Requested-With"] == "XMLHttpRequest" -> AdEngine.T_XHR
+            else -> AdEngine.T_XHR or AdEngine.T_SCRIPT or AdEngine.T_OTHER
+        }
+    }
+    private val AD_JS = "(function(){try{if(!location.hostname)return;function go(){if(document.getElementById('kd-ab'))return;var c=window.kdab?kdab.css(location.hostname):'';if(!c)return;var s=document.createElement('style');s.id='kd-ab';s.textContent=c;document.documentElement.appendChild(s)}if(document.documentElement)go();else{var o=new MutationObserver(function(){if(document.documentElement){o.disconnect();go()}});o.observe(document,{childList:true})}}catch(e){}})();"
+
     private fun cleanUa(ua: String): String = ua.replace("; wv)", ")").replace(Regex(" Version/\\d+(\\.\\d+)*"), "")
 
     private fun desktopUa(): String {
@@ -428,6 +468,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
         w.setBackgroundColor(bgC)
         w.visibility = View.GONE
+        w.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun css(host: String): String = if (adsOn && !siteOff(host)) AdBlock.css(host) else ""
+        }, "kdab")
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, AD_JS, setOf("*")) } catch (e: Exception) { }
         w.webViewClient = client(t)
         w.webChromeClient = chrome(t)
         w.setDownloadListener { u, ua, cd, mime, _ -> act.handleDownload(u, ua, cd, mime) }
@@ -1003,6 +1048,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             t.web.settings.userAgentString = if (t.desktop) desktopUa() else defaultUa
             t.web.reload()
         })
+        if (adsOn) {
+            val ph = AdEngine.hostOf(url)
+            val off = ph.isNotEmpty() && siteOff(ph)
+            items.add(MItem(if (off || t.blocked == 0) "Block ads on this site" else "Block ads on this site (" + t.blocked + " blocked)", !off, hasPage && ph.isNotEmpty()) { toggleSite(ph); t.web.reload() })
+        }
         items.add(MItem("Close this tab") { closeTab(t) })
         items.add(MItem("Close all tabs") { closeAll() })
         if (priv) items.add(MItem("Leave private mode") { leavePrivate(false); act.toast("Private tabs closed and cleared") })
@@ -1045,13 +1095,30 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             return true
         }
 
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            if (!adsOn || request.isForMainFrame) return null
+            val u = request.url.toString()
+            if (!u.startsWith("http")) return null
+            val page = AdEngine.hostOf(t.url)
+            if (page.isNotEmpty() && siteOff(page)) return null
+            if (!AdBlock.shouldBlock(u, page, reqType(request))) return null
+            t.blocked++
+            return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+        }
+
+        override fun onPageCommitVisible(view: WebView, url: String) {
+            if (adsOn) view.evaluateJavascript(AD_JS, null)
+        }
+
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            t.blocked = 0
             if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.title = "" }
             if (t === current) { showAddress(); updateNav() }
             redrawChips()
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (adsOn) view.evaluateJavascript(AD_JS, null)
             if (!url.startsWith("data:") && !url.startsWith("about:")) t.url = url
             if (t === current) { showAddress(); updateNav() }
             saveTabs()
