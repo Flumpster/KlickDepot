@@ -32,9 +32,11 @@ function onBack(){
   return false;
 }
 window.__onBack = onBack;
+let tabsN = 0;
 window.__tabs = n => {
+  tabsN = n;
   const b = $("tabsBtn"), t = n > 99 ? "99+" : n;
-  b.hidden = !n; b.innerHTML = IC.tabs + '<span>' + t + '</span>';
+  b.hidden = !SHOW_NAT; b.innerHTML = IC.tabs + '<span>' + t + '</span>';
 };
 window.__resumed = () => { setTimeout(checkClipboard, 250); };
 window.__shared = () => {
@@ -62,6 +64,7 @@ function boot(){
   $("qClear").innerHTML = IC.x;
   $("toolsBtn").innerHTML = IC.dots;
   $("tabsBtn").onclick = () => nat("showBrowser");
+  window.__tabs(tabsN);
   $("fab").innerHTML = IC.plus + '<span>Add link</span>';
   applyTheme(); pushEngine(); pushHues(); nat("setLock", db.settings.lockWhen || "away");
   bindList();

@@ -29,6 +29,9 @@ function quickSave(url, title, folder, later){
 }
 // Called by the built-in browser's "Save to KlickDepot" button.
 window.KD = {
+  editLink(id){ const l = byId(id); if (l) openEditor(l); },
+  unpinLink(id){ const l = byId(id); if (l) { l.pin = false; persist(); render(); } },
+  deleteLink(id){ const l = byId(id); if (l) { db.links = db.links.filter(x => x.id !== id); persist(); render(); } },
   saveFromBrowser(url, title, later){
     const had = findByUrl(url);
     if (had) { if (later && !had.later) { had.later = true; had.read = false; persist(); render(); return "later"; } return "exists"; }

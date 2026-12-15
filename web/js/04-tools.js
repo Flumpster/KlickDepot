@@ -3,7 +3,6 @@
 function toolsMenu(){
   const dead = db.links.filter(l => isDead(l)).length;
   menuSheet("KlickDepot", [
-    privOpen ? { icon: IC.folder, label: "Lock private folder", fn: lockPriv } : { icon: IC.folder, label: "Private folder", fn: openPrivate },
     { icon: IC.select, label: "Select links", fn: () => { if (!db.links.length) return toast("Nothing to select yet"); startSel(""); selecting = true; render(); } },
     "-",
     { icon: IC.refresh, label: "Check links", small: dead ? dead + " dead" : "", fn: () => checkDialog(visibleLinks()) },

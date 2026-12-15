@@ -7,6 +7,8 @@ const ENGINES = {
   bing: ["Bing", "https://www.bing.com/search?q=%s"],
   startpage: ["Startpage", "https://www.startpage.com/do/search?q=%s"]
 };
+window.KD = window.KD || {};
+KD.setEngine = k => { if (ENGINES[k]) { db.settings.engine = k; persist(); } };
 function pushEngine(){ const e = ENGINES[db.settings.engine] || ENGINES.ddg; nat("setEngine", e[1]); nat("setDesktop", !!db.settings.desktop); }
 function segHtml(id, opts, cur){
   return '<div class="seg full" id="' + id + '">' + opts.map(([k, n]) => '<button type="button" data-v="' + k + '" class="' + (cur === k ? "on" : "") + '">' + n + '</button>').join("") + '</div>';
@@ -26,7 +28,7 @@ function settingsDialog(){
     (SHOW_NAT ? '<div class="fld"><label for="sEngine">Search engine for the address bar</label><select class="field" id="sEngine">' + Object.keys(ENGINES).map(k => '<option value="' + k + '"' + (s.engine === k ? " selected" : "") + '>' + ENGINES[k][0] + '</option>').join("") + '</select></div>' : "") +
     (SHOW_NAT ? toggleHtml("sDesktop", "Desktop sites by default", "The built-in browser asks every new tab for the desktop version of a site. A tab’s menu can still switch it back.", s.desktop) : "") +
     (SHOW_NAT ? toggleHtml("sClip", "Offer to save copied links", "Shows a suggestion when you copy a web address and open KlickDepot", s.clip) : "") +
-    (SHOW_NAT ? '<div class="sect">Private</div><div class="fld"><label for="sLock">Ask for your fingerprint or PIN</label><select class="field" id="sLock"><option value="always"' + (s.lockWhen === "always" ? " selected" : "") + '>Every time</option><option value="away"' + (s.lockWhen === "away" ? " selected" : "") + '>After a few minutes away</option><option value="restart"' + (s.lockWhen === "restart" ? " selected" : "") + '>Only when the app restarts</option></select><div class="hint muted" style="font-size:12.5px;margin-top:6px">Applies to private browsing and the private folder. Private tabs are closed and cleared when the lock comes due.</div></div>' : "") +
+    (SHOW_NAT ? '<div class="sect">Private</div>' + toggleHtml("sPriv", "Show the private folder", "Puts a locked Private folder at the top of Folders. Hiding it locks it first.", s.showPriv !== false) + '<div class="fld"><label for="sLock">Ask for your fingerprint or PIN</label><select class="field" id="sLock"><option value="always"' + (s.lockWhen === "always" ? " selected" : "") + '>Every time</option><option value="away"' + (s.lockWhen === "away" ? " selected" : "") + '>After a few minutes away</option><option value="restart"' + (s.lockWhen === "restart" ? " selected" : "") + '>Only when the app restarts</option></select><div class="hint muted" style="font-size:12.5px;margin-top:6px">Applies to private browsing and the private folder. Private tabs are closed and cleared when the lock comes due.</div></div>' : "") +
     '<div class="sect">Your data</div><div class="menu-list"><button class="mi" data-s="backup">' + IC.download + '<span>Backup and restore</span></button><button class="mi danger" data-s="wipe">' + IC.trash + '<span>Delete everything</span></button></div>' +
     '<div class="sect">About</div><div id="aboutBox"></div>';
   const m = modal({ title: "Settings", body: html, wide: true, actions: [{ label: "Done", cls: "pri" }] });
@@ -36,6 +38,7 @@ function settingsDialog(){
     bindToggle(m.body, "sChooser", on => { s.chooser = on; persist(); });
     bindToggle(m.body, "sDesktop", on => { s.desktop = on; persist(); pushEngine(); });
     bindToggle(m.body, "sClip", on => { s.clip = on; persist(); });
+    bindToggle(m.body, "sPriv", on => { s.showPriv = on; if (!on) lockPriv(); persist(); render(); });
     m.body.querySelector("#sLock").onchange = e => { s.lockWhen = e.target.value; persist(); nat("setLock", s.lockWhen); };
     m.body.querySelector("#sEngine").onchange = e => { s.engine = e.target.value; persist(); pushEngine(); };
   }

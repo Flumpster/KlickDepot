@@ -21,6 +21,7 @@ const IC = {
   pin: svg('<path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/>'),
   later: svg('<path d="M6 4h12v17l-6-4-6 4V4z"/>'),
   folder: svg('<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>'),
+  lock: svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'),
   folderPlus: svg('<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7zM12 11v5M9.5 13.5h5"/>'),
   tag: svg('<path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.2" fill="currentColor"/>'),
   cards: svg('<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/>'),
@@ -103,7 +104,7 @@ const plural = (n, a, b) => n + " " + (n === 1 ? a : (b || a + "s"));
 
 // ---- saved data ----
 const KEY = "kd1";
-const DEFAULTS = { lockWhen: "away", theme: "system", openMode: "internal", chooser: false, clip: true, view: "cards", sort: "new", engine: "ddg", lastBackup: 0 };
+const DEFAULTS = { lockWhen: "away", theme: "system", openMode: "internal", chooser: false, clip: true, showPriv: true, view: "cards", sort: "new", engine: "ddg", lastBackup: 0 };
 let db = { v: 1, links: [], folders: [], settings: { ...DEFAULTS } };
 function fixLink(l){
   if (!l || typeof l !== "object") return null;
@@ -154,7 +155,12 @@ function flush(){
 }
 // The built-in browser colours each tab letter the same as that link in the library.
 let lastHues = "";
-function pushHues(){ try { const s = JSON.stringify((db.links || []).map(l => [l.url, domain(l.url), linkHue(l)])); if (s !== lastHues) { lastHues = s; nat("setHues", s); } } catch (e) {} }
+let lastStart = "";
+function pushStart(){ try {
+  const pins = (db.links || []).filter(l => l.pin && !isPrivLink(l)).sort((a, b) => a.added - b.added).slice(0, 60).map(l => ({ d: l.id, u: l.url, t: (l.title || domain(l.url) || "").slice(0, 60), i: l.icon && l.icon.length < 20000 ? l.icon : "", h: linkHue(l), c: (l.title || domain(l.url) || "?").trim().charAt(0).toUpperCase() }));
+  const s = JSON.stringify({ logo: LOGO, pins }); if (s !== lastStart) { lastStart = s; nat("setStart", s); }
+} catch (e) {} }
+function pushHues(){ pushStart(); try { const s = JSON.stringify((db.links || []).map(l => [l.url, domain(l.url), linkHue(l)])); if (s !== lastHues) { lastHues = s; nat("setHues", s); } } catch (e) {} }
 window.addEventListener("pagehide", flush);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 const byId = id => db.links.find(l => l.id === id);

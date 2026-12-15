@@ -53,6 +53,12 @@ class MainActivity : Activity() {
     /** The address bar's search page, with %s where the words go. The library sends it. */
     @Volatile var searchUrl = "https://duckduckgo.com/?q=%s"
 
+    /** The browser's engine button: uses it now and tells the library so the Settings choice follows. */
+    fun chooseEngine(key: String, url: String) {
+        searchUrl = url
+        js("try{KD.setEngine('" + key + "')}catch(e){}")
+    }
+
     private val bgDark = 0xFF0F1115.toInt()
     private val bgLight = 0xFFF5F3EF.toInt()
     private val appUrl = "https://appassets.androidplatform.net/app/index.html"
@@ -334,19 +340,34 @@ class MainActivity : Activity() {
     fun savePrivateLink(url: String, title: String) {
         runOnUiThread {
             val ctx = android.view.ContextThemeWrapper(this, browser.dialogThemeRes)
-            val d = AlertDialog.Builder(ctx).setTitle("Save this link to").setMessage(Uri.parse(url).host ?: url)
-                .setPositiveButton("Private folder") { _, _ ->
-                    web.evaluateJavascript("(function(){try{return KD.savePrivate(" + JSONObject.quote(url) + "," + JSONObject.quote(title) + ")}catch(e){return 'bad'}})()") { r ->
-                        when (r?.trim('"')) {
-                            "added" -> toast("Saved to your private folder")
-                            "exists" -> toast("Already in KlickDepot")
-                            else -> toast("Couldn’t save that link")
-                        }
+            val d = AlertDialog.Builder(ctx).setTitle("Save this link to").setMessage(Uri.parse(url).host ?: url).create()
+            val dp = resources.displayMetrics.density
+            fun btn(label: String, go: () -> Unit) = android.widget.TextView(ctx).apply {
+                text = label; textSize = 14f; isAllCaps = false
+                setTextColor(browser.accent)
+                setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
+                val tv = android.util.TypedValue()
+                if (ctx.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) setBackgroundResource(tv.resourceId)
+                setOnClickListener { d.dismiss(); go() }
+            }
+            val row = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding((12 * dp).toInt(), 0, (12 * dp).toInt(), (8 * dp).toInt())
+            }
+            row.addView(btn("Private folder") {
+                web.evaluateJavascript("(function(){try{return KD.savePrivate(" + JSONObject.quote(url) + "," + JSONObject.quote(title) + ")}catch(e){return 'bad'}})()") { r ->
+                    when (r?.trim('"')) {
+                        "added" -> toast("Saved to your private folder")
+                        "exists" -> toast("Already in KlickDepot")
+                        else -> toast("Couldn’t save that link")
                     }
                 }
-                .setNeutralButton("Library") { _, _ -> saveToDepot(url, title) }
-                .setNegativeButton("Cancel", null)
-                .create()
+            })
+            row.addView(btn("Library") { saveToDepot(url, title) })
+            row.addView(android.view.View(ctx), android.widget.LinearLayout.LayoutParams(0, 1, 1f))
+            row.addView(btn("Cancel") { })
+            d.setView(row)
             d.show(); browser.themeDialog(d)
         }
     }
@@ -643,6 +664,9 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun setHues(json: String) { runOnUiThread { browser.setHues(json) } }
+
+        @JavascriptInterface
+        fun setStart(json: String) { runOnUiThread { browser.setStart(json) } }
 
         @JavascriptInterface
         fun setDesktop(on: Boolean) { runOnUiThread { browser.setDesktopDefault(on) } }

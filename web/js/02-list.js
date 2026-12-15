@@ -76,8 +76,12 @@ function renderSide(){
   if (db.folders.length) h += sideItem("inbox", "", IC.inbox, "No folder", L.filter(l => !l.folder).length);
   if (dead) h += sideItem("dead", "", IC.alert, "Dead links", dead, " bad");
   h += '<div class="side-h"><span>Folders</span><span class="side-btns"><button class="fre' + (folderReordering ? ' on' : '') + '" data-act="reorderFolders" aria-label="' + (folderReordering ? 'Done' : 'Reorder folders') + '">' + GRIP + (folderReordering ? '<span>Done</span>' : '') + '</button><button class="addbtn" data-act="newFolder" aria-label="New folder">' + IC.folderPlus + '<span>New folder</span></button></span></div>';
-  const tree = folderTree();
-  if (!tree.length) h += '<div class="muted" style="padding:2px 12px 6px;font-size:13.5px">No folders yet</div>';
+  const tree = folderTree().filter(x => x.f.id !== PRIV);
+  if (db.settings.showPriv !== false && !folderReordering) {
+    if (privOpen) h += sideItem("folder", PRIV, IC.lock, "Private folder", db.links.filter(isPrivLink).length).replace(/<\/button>$/, '<span class="plock" data-act="lockPrivate" role="button" aria-label="Lock the private folder">' + IC.lock + '</span></button>');
+    else h += '<button class="side-item" data-act="openPrivate">' + IC.lock + '<span class="nm">Private folder</span><span class="ct">Locked</span></button>';
+  }
+  if (!tree.length && (db.settings.showPriv === false || folderReordering)) h += '<div class="muted" style="padding:2px 12px 6px;font-size:13.5px">No folders yet</div>';
   tree.forEach(({ f, depth }) => {
     const ids = folderIds(f.id);
     const n = L.filter(l => ids.has(l.folder)).length;
@@ -357,6 +361,10 @@ function bindList(){
     side.addEventListener("click", e => { if (fDone) { fDone = false; e.stopPropagation(); e.preventDefault(); } }, true);
   }
   $("side").addEventListener("click", e => {
+    const pl = e.target.closest('[data-act="lockPrivate"]');
+    if (pl) { lockPriv(); closeDrawer && closeDrawer(); return; }
+    const po = e.target.closest('[data-act="openPrivate"]');
+    if (po) { openPrivate(); return; }
     const v = e.target.closest("[data-view]");
     if (v && folderReordering) return;
     if (v) { query = ""; setView(v.dataset.view, v.dataset.id); return; }

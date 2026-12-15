@@ -103,6 +103,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private lateinit var backBtn: ImageButton
     private lateinit var fwdBtn: ImageButton
     private lateinit var reloadBtn: ImageButton
+    private val engBtn = android.widget.TextView(act)
+    private var startView: WebView? = null
+    private var startData = ""
     private lateinit var moreBtn: ImageButton
     private lateinit var shareBtn: ImageButton
     private val defaultUa: String by lazy { cleanUa(WebSettings.getDefaultUserAgent(act)) }
@@ -116,7 +119,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private val inkC: Int get() = if (priv) (if (light) 0xFF1E1633.toInt() else 0xFFEAE6F7.toInt()) else if (light) 0xFF181A20.toInt() else 0xFFEEF1F6.toInt()
     private val mutedC: Int get() = if (priv) (if (light) 0xFF6A5F8C.toInt() else 0xFFB9AEDB.toInt()) else if (light) 0xFF5F6676.toInt() else 0xFF98A1B3.toInt()
     private val lineC: Int get() = if (priv) (if (light) 0xFFD9D0EE.toInt() else 0xFF3F3460.toInt()) else if (light) 0xFFE1DDD3.toInt() else 0xFF2A2F3A.toInt()
-    private val accent: Int get() = if (priv) (if (light) 0xFF7C4DFF.toInt() else 0xFFB79CFF.toInt()) else if (light) 0xFFF5A300.toInt() else 0xFFFFB224.toInt()
+    val accent: Int get() = if (priv) (if (light) 0xFF7C4DFF.toInt() else 0xFFB79CFF.toInt()) else if (light) 0xFFF5A300.toInt() else 0xFFFFB224.toInt()
 
     // the little app logo follows the light and dark switch too
     private val brandIcons = mutableListOf<android.widget.ImageView>()
@@ -176,6 +179,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         fwdBtn = icon(R.drawable.ic_forward, "Forward") { current?.web?.let { if (it.canGoForward()) it.goForward() } }
         reloadBtn = icon(R.drawable.ic_reload, "Reload") { reloadOrStop() }
         moreBtn = icon(R.drawable.ic_more, "Menu") { showMenu() }
+        engBtn.gravity = Gravity.CENTER
+        engBtn.textSize = 15f
+        engBtn.setTypeface(null, android.graphics.Typeface.BOLD)
+        engBtn.contentDescription = "Search engine"
+        engBtn.setPadding(dp(10), 0, dp(10), 0)
+        engBtn.visibility = View.GONE
+        engBtn.setOnClickListener { showEngineMenu() }
         shareBtn = icon(R.drawable.ic_share, "Share") { current?.let { t -> val u = t.web.url ?: t.url; if (u.startsWith("http")) act.shareText(u, t.title) } }
         closeBtn = icon(R.drawable.ic_close, "Close this tab") { current?.let { closeTab(it) } }
         layoutBtn = icon(R.drawable.ic_layout_top, "Tabs on top") {
@@ -297,6 +307,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         progress.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0)
         (normalTabs + privateTabs).forEach { it.web.setBackgroundColor(bgC) }
         redrawChips()
+        buildStart()
         updateNav()
     }
 
@@ -604,7 +615,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun applyTabLayout() {
         val side = sideMode()
         (row.parent as? ViewGroup)?.removeView(row)
-        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, address, reloadBtn, moreBtn, shareBtn, closeBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, address, reloadBtn, engBtn, moreBtn, shareBtn, closeBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         bar.removeAllViews()
         railBox.removeAllViews()
         val btn = { LinearLayout.LayoutParams(dp(44), dp(44)) }
@@ -616,7 +627,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railBox.visibility = if (side) View.VISIBLE else View.GONE
         railLine.visibility = railBox.visibility
         if (side) {
-            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
+            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn()); bar.addView(engBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
             bar.addView(address, addr); bar.addView(closeBtn, btn()); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
             railBox.setPadding(0, dp(12), 0, dp(12))
             row.orientation = LinearLayout.VERTICAL
@@ -634,7 +645,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             railBox.addView(appIcon, LinearLayout.LayoutParams(dp(40), dp(40)).also { it.topMargin = dp(8) })
         } else {
             railBox.setPadding(0, 0, 0, 0)
-            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
+            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn()); bar.addView(engBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
             bar.addView(address, addr); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
@@ -689,6 +700,87 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         } catch (ex: Exception) { }
     }
 
+    /** The library sends its logo and the pinned links (oldest pinned first) for the new-tab page. */
+    fun setStart(json: String) { startData = json; buildStart() }
+
+    private fun hex(c: Int) = String.format("#%06X", c and 0xFFFFFF)
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
+    private fun buildStart() {
+        if (startData.isEmpty() && startView == null) return
+        val sv = startView ?: WebView(act).also { v ->
+            v.settings.javaScriptEnabled = true
+            v.settings.allowFileAccess = false
+            v.settings.allowContentAccess = false
+            v.isVerticalScrollBarEnabled = false
+            v.visibility = View.GONE
+            v.addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface fun open(u: String) { post { if (u.startsWith("http")) go(u) } }
+                @android.webkit.JavascriptInterface fun hold(id: String, u: String, t: String) { post { pinMenu(id, u, t) } }
+            }, "KDStart")
+            content.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            startView = v
+        }
+        sv.setBackgroundColor(bgC)
+        var logo = ""; val tiles = StringBuilder()
+        try {
+            val o = org.json.JSONObject(if (startData.isEmpty()) "{}" else startData)
+            logo = o.optString("logo")
+            // private mode shows no saved links and loads no site icons
+            val arr = if (priv) JSONArray() else o.optJSONArray("pins") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val e = arr.getJSONObject(i)
+                val col = Color.HSVToColor(floatArrayOf(e.optDouble("h", 0.0).toFloat(), if (light) 0.71f else 0.60f, if (light) 0.59f else 0.89f))
+                val ic = e.optString("i")
+                val inner = if (ic.isNotEmpty()) "<img src=\"" + android.text.Html.escapeHtml(ic) + "\" referrerpolicy=\"no-referrer\" onerror=\"this.remove()\">" else ""
+                tiles.append("<a href=\"#\" data-d=\"" + android.text.Html.escapeHtml(e.optString("d")) + "\" data-t=\"" + android.text.Html.escapeHtml(e.optString("t")) + "\" data-u=\"" + android.text.Html.escapeHtml(e.optString("u")) + "\"><i style=\"color:" + hex(col) + "\"><b>" + android.text.Html.escapeHtml(e.optString("c")) + "</b>" + inner + "</i><span>" + android.text.Html.escapeHtml(e.optString("t")) + "</span></a>")
+            }
+        } catch (ex: Exception) { }
+        val html = "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>" +
+            "html,body{margin:0;background:" + hex(bgC) + ";color:" + hex(inkC) + ";font-family:sans-serif;-webkit-tap-highlight-color:transparent}" +
+            "body{padding:6vh 16px 40px;text-align:center}" +
+            ".br{display:flex;align-items:center;justify-content:center;gap:14px;font-weight:800;font-size:34px;letter-spacing:-.02em;margin:2vh 0 5vh}" +
+            ".br svg{width:56px;height:56px}.br em{font-style:normal}.br em b{color:" + hex(accent) + "}" +
+            ".g{display:flex;flex-wrap:wrap;justify-content:center;gap:22px 10px;max-width:760px;margin:0 auto;max-height:268px;overflow:hidden}.g.all{max-height:none}" +
+            ".sa{display:inline-flex;align-items:center;gap:8px;margin:26px auto 0;padding:10px 18px;border:0;border-radius:20px;background:transparent;color:" + hex(inkC) + ";font-size:16px}.sa:active{background:" + hex(chipC) + "}.sa svg{width:16px;height:16px;transition:transform .2s}.g.all+.sa svg{transform:rotate(180deg)}" +
+            "a{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}" +
+            "a{width:88px;color:" + hex(inkC) + ";text-decoration:none;font-size:13px}" +
+            "a i{position:relative;display:grid;place-items:center;width:64px;height:64px;margin:0 auto 8px;border-radius:50%;background:" + hex(chipC) + ";font-style:normal;overflow:hidden}" +
+            "a i b{font-size:26px}a i img{position:absolute;width:38px;height:38px;border-radius:9px;object-fit:contain;background:" + hex(chipC) + "}" +
+            "a:active i{box-shadow:0 0 0 2px " + hex(accent) + "}" +
+            "a span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}" +
+            "</style></head><body><div class=\"br\">" + logo + "<em>Klick<b>Depot</b></em></div><div class=\"g\">" + tiles + "</div>" +
+            "<button class=\"sa\" id=\"sa\" hidden><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 9l6 6 6-6\"/></svg><span id=\"sat\">Show all</span></button>" +
+            "<script>var g=document.querySelector('.g'),sa=document.getElementById('sa'),held=false,tm=0;" +
+            "if(g.scrollHeight>g.clientHeight+2)sa.hidden=false;" +
+            "sa.onclick=function(){g.classList.toggle('all');document.getElementById('sat').textContent=g.classList.contains('all')?'Show less':'Show all'};" +
+            "g.addEventListener('contextmenu',function(e){e.preventDefault()});" +
+            "g.addEventListener('pointerdown',function(e){var a=e.target.closest('a');if(!a)return;held=false;clearTimeout(tm);tm=setTimeout(function(){held=true;KDStart.hold(a.dataset.d,a.dataset.u,a.dataset.t)},520)});" +
+            "['pointerup','pointercancel','pointermove'].forEach(function(n){g.addEventListener(n,function(){clearTimeout(tm)})});" +
+            "g.addEventListener('click',function(e){var a=e.target.closest('a');if(!a)return;e.preventDefault();if(held){held=false;return}KDStart.open(a.dataset.u)});" +
+            "</script></body></html>"
+        sv.loadDataWithBaseURL("https://klickdepot.invalid/", html, "text/html", "utf-8", null)
+    }
+
+    /** Press and hold on a pinned tile: Edit, Unpin, Share or Delete. */
+    private fun pinMenu(id: String, url: String, title: String) {
+        val q = org.json.JSONObject.quote(id)
+        showThemedMenu(this, false, listOf(
+            MItem("Edit") { hide(); act.js("try{KD.editLink(" + q + ")}catch(e){}") },
+            MItem("Unpin") { act.js("try{KD.unpinLink(" + q + ")}catch(e){}"); act.toast("Unpinned") },
+            MItem("Share") { act.shareText(url, title) },
+            MItem("Delete") { confirmDelete(id, title.ifEmpty { hostOf(url) }) }
+        ), title.ifEmpty { hostOf(url) }, center = true)
+    }
+
+    private fun confirmDelete(id: String, name: String) {
+        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        val d = AlertDialog.Builder(ctx).setTitle("Delete this link?").setMessage(name)
+            .setPositiveButton("Delete") { _, _ -> act.js("try{KD.deleteLink(" + org.json.JSONObject.quote(id) + ")}catch(e){}"); act.toast("Link deleted") }
+            .setNegativeButton("Cancel", null).create()
+        d.show(); themeDialog(d)
+    }
+
     private fun tabColor(t: Tab): Int {
         val host = hostOf(t.url).ifEmpty { "x" }
         val known = hueByUrl[t.web.url ?: t.url] ?: hueByUrl[t.url] ?: hueByHost[host]
@@ -739,6 +831,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         t.web.loadUrl(u)
         act.ensureLocalNet(u)
         showAddress()
+        updateNav()
     }
 
     private fun reloadOrStop() {
@@ -746,8 +839,31 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.loaded && t.web.url != null) t.web.reload() else { t.loaded = false; loadIfNeeded(t) }
     }
 
+    private data class Eng(val key: String, val name: String, val url: String)
+    private val engines = listOf(
+        Eng("ddg", "DuckDuckGo", "https://duckduckgo.com/?q=%s"),
+        Eng("brave", "Brave Search", "https://search.brave.com/search?q=%s"),
+        Eng("google", "Google", "https://www.google.com/search?q=%s"),
+        Eng("bing", "Bing", "https://www.bing.com/search?q=%s"),
+        Eng("startpage", "Startpage", "https://www.startpage.com/do/search?q=%s")
+    )
+    private fun curEngine(): Eng = engines.firstOrNull { it.url == act.searchUrl } ?: engines[0]
+
+    private fun showEngineMenu() {
+        val cur = curEngine()
+        showThemedMenu(engBtn, false, engines.map { e -> MItem(e.name, e.key == cur.key) { act.chooseEngine(e.key, e.url); updateNav() } }, "Search with")
+    }
+
     private fun updateNav() {
         val w = current?.web
+        val blank = current != null && current!!.url.isEmpty() && w?.url == null
+        val nav = if (blank) View.GONE else View.VISIBLE
+        backBtn.visibility = nav; fwdBtn.visibility = nav; reloadBtn.visibility = nav
+        engBtn.visibility = if (blank) View.VISIBLE else View.GONE
+        startView?.let { sv -> if (blank && sv.visibility != View.VISIBLE) { sv.visibility = View.VISIBLE; sv.bringToFront() } else if (!blank) sv.visibility = View.GONE }
+        engBtn.text = curEngine().name.take(1) + "  ▾"
+        engBtn.setTextColor(accent)
+        engBtn.background = GradientDrawable().also { it.cornerRadius = dp(14).toFloat(); it.setColor(chipC); it.setStroke(dp(1), lineC) }
         backBtn.alpha = if (w != null && w.canGoBack()) 1f else 0.35f
         fwdBtn.alpha = if (w != null && w.canGoForward()) 1f else 0.35f
         reloadBtn.setImageResource(if (progress.visibility == View.VISIBLE) R.drawable.ic_close else R.drawable.ic_reload)
