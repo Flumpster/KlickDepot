@@ -316,10 +316,15 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .picbox { position: relative; width: min(100%, 360px); aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: var(--surface2) center / cover no-repeat; border: 1px solid var(--line); cursor: pointer; display: grid; place-items: center; }
 .picmsg { position: relative; display: grid; justify-items: center; gap: 2px; color: var(--ink); text-shadow: 0 1px 6px rgba(0,0,0,.4); }
 .picmsg svg { width: 26px; height: 26px; } .picmsg span { font-size: 13px; opacity: .8; }
-.picbox.has .ph, .picbox.has .picmsg { display: none; }
-.picbtns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.picbox.has .ph, .picbox.has .picmsg, .picbox.has #ePicCur { display: none; }
+#ePicCur { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.picbox .picmsg { display: none; }
+.picbox:not(.has) .ph span { font-size: 56px; }
+.picbtns { display: flex; flex-wrap: nowrap; gap: 6px; margin-top: 8px; }
+.picbtns .btn { flex: 0 1 auto; min-width: 0; padding: 0 10px; gap: 6px; }
 .picbtns:has(button[hidden]):not(:has(button:not([hidden]))) { display: none; }
 .picbtns .btn svg { width: 18px; height: 18px; }
+@media (max-width: 400px) { .picbtns .btn { padding: 0 8px; font-size: 13px; gap: 4px; } .picbtns .btn svg { width: 16px; height: 16px; } }
 [data-theme="light"] .picmsg { text-shadow: none; }
 .btn.openall.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 @media (max-width: 640px) {
