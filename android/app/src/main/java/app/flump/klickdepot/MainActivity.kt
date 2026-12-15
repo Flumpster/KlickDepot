@@ -475,6 +475,12 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun fetchImage(id: String, url: String) {
+            ensureLocalNet(url)
+            pool.execute { reply(id, Net.image(url)) }
+        }
+
+        @JavascriptInterface
         fun checkLink(id: String, url: String) {
             ensureLocalNet(url)
             pool.execute { reply(id, Net.check(url)) }

@@ -101,6 +101,33 @@ object Net {
         }
     }
 
+    /** {"data":"data:image/...;base64,..."} or {"err":"..."}. Lets the page crop a remote picture without cross-site limits. */
+    fun image(url: String): String {
+        val o = JSONObject()
+        try {
+            val r = open(url, "GET", 12000)
+            if (r.code !in 200..299) { r.conn.disconnect(); return o.put("err", "Answered ${r.code}").toString() }
+            val type = (r.conn.contentType ?: "").substringBefore(";").trim().lowercase()
+            if (!type.startsWith("image/") || type.contains("svg")) { r.conn.disconnect(); return o.put("err", "Not a picture").toString() }
+            val raw = r.conn.inputStream.use { input ->
+                val buf = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(16384)
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    buf.write(chunk, 0, n)
+                    if (buf.size() > 6_000_000) throw IOException("Picture too big")
+                }
+                buf.toByteArray()
+            }
+            r.conn.disconnect()
+            o.put("data", "data:" + type + ";base64," + android.util.Base64.encodeToString(raw, android.util.Base64.NO_WRAP))
+        } catch (e: Exception) {
+            o.put("err", e.message?.take(80) ?: "Couldn’t load it")
+        }
+        return o.toString()
+    }
+
     /** {"title":"...","desc":"...","img":"...","icon":"...","final":"..."} (empty fields when the page doesn't have them) */
     fun meta(url: String): String {
         val o = JSONObject()

@@ -321,7 +321,7 @@ function bindList(){
     if (lay) { db.settings.view = lay.dataset.layout; persist(); render(); return; }
     if (!item || reordering) return;
     const l = byId(item.dataset.id); if (!l) return;
-    if (act && act.dataset.act === "menu") { if (selecting) toggleSel(l.id); else linkMenu(l); return; }
+    if (act && act.dataset.act === "menu") { linkMenu(l); return; }
     if (selecting) toggleSel(l.id); else openLink(l);
   });
   c.addEventListener("change", e => { if (e.target.id === "sortSel") { db.settings.sort = e.target.value; persist(); render(); } });

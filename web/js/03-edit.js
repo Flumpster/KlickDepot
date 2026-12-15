@@ -54,8 +54,8 @@ function openEditor(link, pre){
     '<div class="fld"><label for="eTag">Tags</label><div class="chips" id="eChips"><input id="eTag" list="tagSug" placeholder="Add a tag" autocomplete="off" autocapitalize="off" enterkeyhint="done"></div><datalist id="tagSug">' + tagSug + '</datalist></div>' +
     '<div class="fld"><label for="eNote">Note</label><textarea class="field" id="eNote" placeholder="Why you saved it, a login hint, anything">' + esc(d.note) + '</textarea></div>' +
     '<div class="fld"><span class="lbl">Open with</span><div class="seg full" id="eOpen">' + [["default", "Default"], ["internal", "KlickDepot"], ["external", "Other"], ["ask", "Ask"]].map(([k, n]) => '<button type="button" data-v="' + k + '" class="' + (d.openIn === k ? "on" : "") + '">' + n + '</button>').join("") + '</div><span class="hint" id="eOpenHint"></span></div>' +
+    '<div class="fld"><span class="lbl">Card picture</span><div class="picbox" id="ePicPrev" role="button" tabindex="0"><div class="ph"><span></span></div><img class="fb" id="ePicCur" alt="" referrerpolicy="no-referrer" hidden><div class="picmsg">' + IC.plus + '<b>Choose a photo</b><span>It fills the top of the card</span></div></div><div class="picbtns"><button class="btn sm" type="button" id="ePicPick">' + IC.upload + '<span id="ePicPickT">Choose photo</span></button>' + (link && NATIVE ? '<button class="btn sm" type="button" id="ePicGet">' + IC.refresh + '<span>Page picture</span></button>' : "") + '<button class="btn sm" type="button" id="ePicDel">' + IC.trash + 'Remove</button></div><div class="muted" id="ePicHint" style="font-size:13px;margin-top:6px" hidden>Drag the picture to move it. Pinch or scroll to zoom.</div><input type="file" id="ePicIn" accept="image/*" hidden></div>' +
     '<div class="fld"><span class="lbl">Colour</span><div class="swatches" id="eHue">' + [null].concat(PALETTE).map(h => '<button type="button" class="swatch' + (h === null ? " auto" : "") + ((d.hue == null ? null : d.hue) === h ? " on" : "") + '" data-h="' + (h === null ? "" : h) + '" aria-label="' + (h === null ? "Automatic" : "Colour " + h) + '"' + (h === null ? "" : ' style="--h:' + h + '"') + '>' + (h === null ? "A" : "") + '</button>').join("") + '</div></div>' +
-    '<div class="fld"><span class="lbl">Card picture</span><div class="picbox" id="ePicPrev" role="button" tabindex="0"><div class="ph"><span></span></div><img class="fb" id="ePicCur" alt="" referrerpolicy="no-referrer" hidden><div class="picmsg">' + IC.plus + '<b>Choose a photo</b><span>It fills the top of the card</span></div></div><div class="picbtns"><button class="btn sm" type="button" id="ePicPick">' + IC.upload + '<span id="ePicPickT">Choose photo</span></button><button class="btn sm" type="button" id="ePicDel">' + IC.trash + 'Remove</button>' + (link && NATIVE ? '<button class="btn sm" type="button" id="ePicGet">' + IC.refresh + '<span>Page picture</span></button>' : "") + '</div><div class="muted" id="ePicHint" style="font-size:13px;margin-top:6px" hidden>Drag the picture to move it. Pinch or scroll to zoom.</div><input type="file" id="ePicIn" accept="image/*" hidden></div>' +
     toggleHtml("ePin", "Pin to the top", "Pinned links also appear in the quick launcher", d.pin) +
     toggleHtml("eLater", "Reading list", "Keep it to read later", d.later);
   const m = modal({ title: isNew ? "Add a link" : "Edit link", body: html, wide: false, focus: !isNew, actions: [{ label: "Cancel" }, { label: isNew ? "Save" : "Save changes", cls: "pri", fn: save }] });
@@ -122,13 +122,19 @@ function openEditor(link, pre){
   // Fetches the page's own picture again (a link's picture is only read when it is first saved).
   if (q("#ePicGet")) q("#ePicGet").onclick = async () => {
     const b = q("#ePicGet"), u = cleanUrl(urlIn.value) || link.url, t = q("#ePicGet span");
+    d.pic = ""; st = null; drawPic();   // any saved picture of your own goes
     b.disabled = true; t.textContent = "Looking…";
     const r = await ask("fetchMeta", [u], null, 30000);
     b.disabled = false; t.textContent = "Page picture";
     if (!r || r.err || !r.img) { toast("No picture found on that page"); return; }
     if (!byId(link.id)) return;
     link.img = String(r.img); persist(); render(); paintCover();
-    toast(d.pic ? "Page picture updated. Your own card picture still shows first" : "Picture updated");
+    // load it into the move and zoom box so it can be placed like your own photo
+    b.disabled = true; t.textContent = "Loading…";
+    const im = await ask("fetchImage", [link.img], null, 30000);
+    b.disabled = false; t.textContent = "Page picture";
+    if (im && im.data) { st = null; loadSt(im.data, true); toast("Page picture loaded. Drag to move, pinch to zoom"); }
+    else toast("Picture updated");
   };
   picIn.onchange = () => {
     const f = picIn.files && picIn.files[0]; picIn.value = ""; if (!f) return;
