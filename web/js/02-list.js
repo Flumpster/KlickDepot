@@ -1,0 +1,520 @@
+"use strict";
+// ---- the library: sidebar, link list, selecting and opening ----
+let view = { t: "all", id: "" };
+let query = "";
+let shown = 120;
+const sel = new Set();
+let selecting = false, selManual = false;
+
+const VIEW_NAMES = { all: "All links", pinned: "Pinned", later: "Reading list", recent: "Recently opened", dead: "Dead links", inbox: "No folder" };
+const SORTS = { new: "Newest first", old: "Oldest first", az: "A to Z", most: "Most opened", recent: "Recently opened", mine: "My order" };
+let reordering = false, folderReordering = false;
+const GRIP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>';
+const sortFns = {
+  new: (a, b) => b.added - a.added,
+  old: (a, b) => a.added - b.added,
+  az: (a, b) => (a.title || domain(a.url)).localeCompare(b.title || domain(b.url), undefined, { sensitivity: "base" }),
+  most: (a, b) => (b.n - a.n) || (b.added - a.added),
+  recent: (a, b) => (b.opened - a.opened) || (b.added - a.added),
+  mine: () => 0
+};
+const isDead = l => !!(l.st && !l.st.ok);
+const isMoved = l => !!(l.st && l.st.ok && l.st.to);
+
+function inView(l){
+  switch (view.t) {
+    case "pinned": return l.pin;
+    case "later": return l.later;
+    case "recent": return l.opened > 0;
+    case "dead": return isDead(l) || isMoved(l);
+    case "inbox": return !l.folder;
+    case "folder": return view.set.has(l.folder);
+    case "tag": return hasTag(l, view.id);
+    default: return true;
+  }
+}
+function matches(l, terms){
+  if (!terms.length) return true;
+  const hay = (l.title + " " + l.url + " " + l.desc + " " + l.note + " " + l.tags.join(" ") + " " + (l.folder ? folderPath(l.folder) : "")).toLowerCase();
+  return terms.every(t => hay.includes(t));
+}
+function visibleLinks(){
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (view.t === "folder") view.set = folderIds(view.id);
+  const sortKey = view.t === "recent" ? "recent" : db.settings.sort;
+  return db.links.filter(l => (terms.length ? true : inView(l)) && matches(l, terms)).sort(sortFns[sortKey] || sortFns.new);
+}
+function viewTitle(){
+  if (query) return "Search";
+  if (view.t === "folder") return folderName(view.id) || "Folder";
+  if (view.t === "tag") return "#" + view.id;
+  return VIEW_NAMES[view.t] || "All links";
+}
+function setView(t, id){
+  view = { t, id: id || "" };
+  shown = 120; clearSel(); reordering = false;
+  closeDrawer();
+  render();
+  $("content").scrollTop = 0;
+}
+
+// ---- sidebar ----
+function sideItem(t, id, icon, name, count, extra){
+  const on = !query && view.t === t && (t !== "folder" && t !== "tag" || view.id === id);
+  return '<button class="side-item' + (on ? " on" : "") + (extra || "") + '" data-view="' + t + '" data-id="' + esc(id || "") + '">' + icon + '<span class="nm">' + esc(name) + '</span>' + (count != null ? '<span class="ct">' + count + '</span>' : "") + '</button>';
+}
+function renderSide(){
+  const L = db.links;
+  const unread = L.filter(l => l.later && !l.read).length;
+  const dead = L.filter(l => isDead(l) || isMoved(l)).length;
+  let h = '<div class="side-h"><span>Library</span></div>';
+  h += sideItem("all", "", IC.layers, "All links", L.length);
+  h += sideItem("pinned", "", IC.pin, "Pinned", L.filter(l => l.pin).length);
+  h += sideItem("later", "", IC.later, "Reading list", unread ? unread + " new" : L.filter(l => l.later).length);
+  h += sideItem("recent", "", IC.clock, "Recently opened", L.filter(l => l.opened).length);
+  if (db.folders.length) h += sideItem("inbox", "", IC.inbox, "No folder", L.filter(l => !l.folder).length);
+  if (dead) h += sideItem("dead", "", IC.alert, "Dead links", dead, " bad");
+  h += '<div class="side-h"><span>Folders</span><span class="side-btns"><button class="fre' + (folderReordering ? ' on' : '') + '" data-act="reorderFolders" aria-label="' + (folderReordering ? 'Done' : 'Reorder folders') + '">' + GRIP + (folderReordering ? '<span>Done</span>' : '') + '</button><button class="addbtn" data-act="newFolder" aria-label="New folder">' + IC.folderPlus + '<span>New folder</span></button></span></div>';
+  const tree = folderTree();
+  if (!tree.length) h += '<div class="muted" style="padding:2px 12px 6px;font-size:13.5px">No folders yet</div>';
+  tree.forEach(({ f, depth }) => {
+    const ids = folderIds(f.id);
+    const n = L.filter(l => ids.has(l.folder)).length;
+    h += sideItem("folder", f.id, IC.folder, f.name, n).replace('class="side-item', 'data-depth="' + depth + '" data-par="' + esc(f.parent || "") + '" style="padding-left:' + (10 + depth * 18) + 'px" class="side-item').replace(/<\/button>$/, (folderReordering ? '<span class="grip fgrip" aria-label="Drag to move">' + GRIP + '</span>' : "") + '</button>');
+  });
+  const tags = allTags();
+  if (tags.length) {
+    h += '<div class="side-h"><span>Tags</span></div><div class="tagcloud">';
+    tags.slice(0, 40).forEach(t => { h += '<button class="tagpill' + (!query && view.t === "tag" && view.id.toLowerCase() === t.name.toLowerCase() ? " on" : "") + '" data-view="tag" data-id="' + esc(t.name) + '">' + esc(t.name) + ' <i>' + t.n + '</i></button>'; });
+    h += '</div>';
+  }
+  $("side").innerHTML = h;
+  document.body.classList.toggle("freordering", folderReordering);
+}
+
+// ---- cards, rows and tiles ----
+function faviconHtml(l, cls){
+  return l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : "";
+}
+function flagsHtml(l){
+  let f = "";
+  if (l.pin) f += '<span class="flag pin" title="Pinned">' + IC.pin + '</span>';
+  if (l.later && !l.read) f += '<span class="flag unread">' + IC.later + 'Unread</span>';
+  else if (l.later) f += '<span class="flag" title="In the reading list">' + IC.later + '</span>';
+  if (isDead(l)) f += '<span class="flag dead">' + IC.alert + 'Dead</span>';
+  else if (isMoved(l)) f += '<span class="flag moved">Moved</span>';
+  if (l.note) f += '<span class="flag" title="Has a note">' + IC.note + '</span>';
+  return f;
+}
+function cardHtml(l){
+  const d = domain(l.url), h = linkHue(l);
+  const fold = l.folder ? '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' : "";
+  return '<article class="card' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '">' +
+    '<div class="prev" style="--h:' + h + '"><div class="ph"><span>' + esc(letter(l)) + '</span></div>' +
+    ((l.pic || l.img) ? '<img class="pv fb" src="' + esc(l.pic || l.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : "") +
+    '<div class="flags">' + flagsHtml(l) + '</div>' +
+    '<div class="fav"><b>' + esc(letter(l)) + '</b>' + (l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;background:#fff;width:100%;height:100%;padding:5px">' : "") + '</div>' +
+    '<button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>' +
+    '<div class="cbody"><div class="ttl">' + esc(l.title || d) + '</div>' +
+    '<div class="meta"><span class="dm">' + esc(d) + '</span>' + fold + '</div>' +
+    (l.tags.length ? '<div class="tags">' + l.tags.slice(0, 4).map(t => '<span class="tg">' + esc(t) + '</span>').join("") + (l.tags.length > 4 ? '<span class="tg">+' + (l.tags.length - 4) + '</span>' : "") + '</div>' : "") +
+    (l.note ? '<div class="note">' + esc(l.note) + '</div>' : "") + '</div></article>';
+}
+function rowHtml(l){
+  const d = domain(l.url), h = linkHue(l);
+  const st = isDead(l) ? '<span class="dotst bad" title="Dead"></span>' : isMoved(l) ? '<span class="dotst moved" title="Moved"></span>' : (l.st ? '<span class="dotst ok" title="Working"></span>' : "");
+  return '<div class="row' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '" style="--h:' + h + '">' +
+    '<div class="ric"><b>' + esc(letter(l)) + '</b>' + (l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute">' : "") + '</div>' +
+    '<div class="rb"><div class="ttl">' + esc(l.title || d) + '</div><div class="meta"><span class="dm">' + esc(d) + '</span>' +
+    (l.folder ? '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' : "") +
+    (l.tags.length ? '<span class="dot"></span><span class="dm">' + esc(l.tags.slice(0, 3).join(", ")) + '</span>' : "") + '</div></div>' +
+    '<div class="rt">' + (l.pin ? '<span style="color:var(--accent)">' + IC.pin.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + (l.later && !l.read ? '<span style="color:var(--accent)">' + IC.later.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + st + '</div>' +
+    '<button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
+}
+function tileHtml(l){
+  const d = domain(l.url);
+  return '<div class="tile' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '" style="--h:' + linkHue(l) + '" role="button" tabindex="0"><div class="ic"><span class="ltr">' + esc(letter(l)) + '</span>' +
+    (l.pic ? '<img src="' + esc(l.pic) + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' : l.icon ? '<img class="fb" src="' + esc(l.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;background:var(--surface);width:100%;height:100%;padding:11px">' : "") + '</div><span class="nm">' + esc(l.title || d) + '</span><button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
+}
+
+function renderMain(){
+  const list = visibleLinks();
+  const total = db.links.length;
+  const mode = db.settings.view;
+  let h = '<div class="head"><div><h1>' + esc(viewTitle()) + '</h1><div class="sub">' + (query ? plural(list.length, "result") + ' for “' + esc(query) + '”' : plural(list.length, "link")) + '</div></div><div class="grow"></div>';
+  if (query || view.t === "recent" || list.length < 2) reordering = false;
+  if (list.length > 1 && !query && view.t !== "recent") h += '<button class="btn openall reorderbtn' + (reordering ? ' on' : '') + '" data-act="reorder">' + GRIP + '<span class="rlbl">' + (reordering ? 'Done' : 'Reorder') + '</span></button>';
+  if (list.length) h += '<button class="btn openall" data-act="select"' + (reordering ? ' disabled' : '') + '>' + IC.select + 'Select</button>';
+  if (view.t === "folder" && list.length) h += '<button class="btn openall" data-act="openAll"' + (reordering ? ' disabled' : '') + '>' + IC.tabs + 'Open all</button>';
+  if (view.t !== "recent" && total > 1) h += '<select class="sortsel" id="sortSel" aria-label="Sort"' + (reordering ? ' disabled' : '') + '>' + Object.keys(SORTS).map(k => '<option value="' + k + '"' + (db.settings.sort === k ? " selected" : "") + '>' + SORTS[k] + '</option>').join("") + '</select>';
+  h += '<div class="seg" role="group" aria-label="Layout">' + [["cards", IC.cards, "Cards"], ["list", IC.list, "List"], ["grid", IC.grid, "Launcher"]].map(([k, ic, nm]) => '<button data-layout="' + k + '" class="' + (mode === k ? "on" : "") + '" aria-label="' + nm + '" title="' + nm + '">' + ic + '</button>').join("") + '</div></div>';
+  h += '<div id="clipHost"></div>';
+  if (!total) {
+    h += '<div class="empty">' + EMPTY_ART + '<h2>Your depot is empty</h2><p>Save links, sort them into folders and open them in the built-in browser or any browser on your device.</p><div class="acts"><button class="btn pri" data-act="add">' + IC.plus + 'Add a link</button><button class="btn" data-act="import">' + IC.upload + 'Import bookmarks</button></div></div>';
+  } else if (!list.length) {
+    h += '<div class="empty">' + EMPTY_ART + '<h2>' + (query ? "Nothing matches" : view.t === "dead" ? "No dead links" : "Nothing here yet") + '</h2><p>' +
+      (query ? "Try a different word, or search by tag, folder or domain." : view.t === "dead" ? "Run the link checker from the menu to look for links that no longer work." : view.t === "later" ? "Add links to your reading list from the ⋯ menu on any link." : view.t === "pinned" ? "Pin a link from its ⋯ menu to keep it at the top." : "Links you add or move here will show up in this list.") + '</p></div>';
+  } else {
+    const pinned = (!query && (view.t === "all" || view.t === "folder" || view.t === "inbox")) ? list.filter(l => l.pin) : [];
+    if (pinned.length) h += '<div class="sec-t">' + IC.pin + 'Pinned</div><div class="strip" id="pinStrip">' + pinned.map(tileHtml).join("") + '</div><div class="sec-t">' + IC.layers + (view.t === "all" ? "Everything" : "Everything else") + '</div>';
+    const rest = pinned.length ? list.filter(l => !l.pin) : list;
+    const part = rest.slice(0, shown);
+    h += '<div id="items" class="' + (mode === "list" ? "rows" : mode === "grid" ? "grid-tiles" : "cards") + '">' + part.map(mode === "list" ? rowHtml : mode === "grid" ? tileHtml : cardHtml).join("") + '</div>';
+    if (rest.length > shown) h += '<button class="btn more-btn" data-act="showMore">Show ' + Math.min(120, rest.length - shown) + ' more</button>';
+  }
+  const top = $("content").scrollTop;
+  $("content").innerHTML = h;
+  $("content").scrollTop = top;
+  document.body.classList.toggle("reordering", reordering);
+  if (reordering) document.querySelectorAll("#items > [data-id], #pinStrip > [data-id]").forEach(el => el.insertAdjacentHTML("afterbegin", '<span class="grip" aria-label="Drag to move">' + GRIP + '</span>'));
+  renderClip();
+}
+function renderSel(){
+  const bar = $("selbar");
+  document.body.classList.toggle("selecting", selecting);
+  document.querySelectorAll('[data-act="select"]').forEach(b => b.classList.toggle("on", selecting));
+  if (!selecting) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const vis = visibleLinks(), allSel = vis.length > 0 && vis.every(l => sel.has(l.id));
+  const allPinned = sel.size > 0 && db.links.filter(l => sel.has(l.id)).every(l => l.pin);
+  const b = (act, ic, nm) => '<button class="icon-btn" data-sel="' + act + '" aria-label="' + nm + '" title="' + nm + '">' + ic + '<span>' + nm + '</span></button>';
+  bar.innerHTML = '<button class="icon-btn" data-sel="cancel" aria-label="Cancel">' + IC.x + '</button><span class="cnt">' + sel.size + '<span class="w"> selected</span></span>' +
+    b("all", IC.select, allSel ? "None" : "All") + b("open", IC.tabs, "Open") + b("move", IC.folder, "Move") + b("tag", IC.tag, "Tag") + b("pin", IC.pin, allPinned ? "Unpin" : "Pin") + b("del", IC.trash, "Delete");
+}
+function render(){
+  const q = $("q"); if (q.value !== query) q.value = query;
+  $("qClear").hidden = !query;
+  renderSide(); renderMain(); renderSel();
+}
+
+// ---- selecting ----
+function clearSel(){ sel.clear(); selecting = false; selManual = false; }
+// Changes the marks in place so the icons are not rebuilt (rebuilding them made some flicker)
+function syncSel(){
+  document.querySelectorAll("#content .tile[data-id], #content .card[data-id], #content .row[data-id]").forEach(el => el.classList.toggle("sel", sel.has(el.dataset.id)));
+  renderSel();
+}
+function startSel(id){ selecting = true; selManual = !id; if (id) sel.add(id); syncSel(); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {} }
+function toggleSel(id){ if (sel.has(id)) sel.delete(id); else sel.add(id); if (!sel.size && !selManual) selecting = false; syncSel(); }
+function selected(){ return db.links.filter(l => sel.has(l.id)); }
+async function selAction(a){
+  const L = selected();
+  if (a === "cancel") { clearSel(); render(); return; }
+  if (a === "all") { const vis = visibleLinks(); if (vis.length && vis.every(l => sel.has(l.id))) vis.forEach(l => sel.delete(l.id)); else vis.forEach(l => sel.add(l.id)); syncSel(); return; }
+  if (!L.length) return;
+  if (a === "open") {
+    await openMany(L);
+    clearSel(); render();
+  } else if (a === "move") {
+    const fid = await pickFolder("Move " + plural(L.length, "link"), null);
+    if (fid === undefined) return;
+    withUndo("Moved " + plural(L.length, "link"), () => L.forEach(l => { l.folder = fid; })); clearSel(); render();
+  } else if (a === "tag") {
+    const t = await promptBox("Add a tag", "Tag for " + plural(L.length, "link"), "", "Add");
+    if (t) { const tag = canonTag(t); L.forEach(l => { if (!hasTag(l, tag)) l.tags.push(tag); }); persist(); clearSel(); render(); toast("Tagged " + plural(L.length, "link")); }
+  } else if (a === "pin") {
+    const on = !L.every(l => l.pin); L.forEach(l => { l.pin = on; }); persist(); clearSel(); render(); toast(on ? "Pinned" : "Unpinned");
+  } else if (a === "del") {
+    if (!(await confirmBox("Delete " + plural(L.length, "link") + "?", "They are removed from your depot. You can undo right after.", "Delete", true))) return;
+    withUndo("Deleted " + plural(L.length, "link"), () => { db.links = db.links.filter(l => !sel.has(l.id)); }); clearSel(); render();
+  }
+}
+
+// ---- opening ----
+function chooseOpenHow(n){
+  return new Promise(res => {
+    menuSheet("Open " + plural(n, "link"), [
+      { icon: IC.tabs, label: "In KlickDepot, one tab each", fn: () => res("internal") },
+      { icon: IC.ext, label: "In another browser", fn: () => res("external") }
+    ]);
+  });
+}
+async function openMany(L){
+  if (!L.length) return;
+  const m = db.settings.openMode;
+  const how = m === "external" || m === "internal" ? m : await chooseOpenHow(L.length);
+  if (!how) return;
+  const cap = how === "external" ? 10 : 40, over = L.length > cap;
+  if (how === "external" ? L.length > 3 : L.length > 12) {
+    const ok = await confirmBox("Open " + (over ? "the first " + cap : "all " + L.length) + " links?", (how === "external" ? "Each one opens in your other browser." : "They open as tabs in the built-in browser.") + (over ? " The rest are left out. Open them in another go." : ""), "Open", false);
+    if (!ok) return;
+  }
+  const part = L.slice(0, cap);
+  if (NATIVE) nat(how === "external" ? "openExternalMany" : "openInternalMany", JSON.stringify(part.map(l => ({ url: l.url, title: l.title }))));
+  else part.slice(0, 8).forEach(l => window.open(l.url, "_blank", "noopener"));
+  part.forEach(markOpened); persist();
+}
+function markOpened(l){ l.opened = now(); l.n = (l.n || 0) + 1; if (l.later) l.read = true; }
+function effectiveMode(l){ return l.openIn !== "default" ? l.openIn : db.settings.openMode; }
+function openLink(l, how){
+  how = how || effectiveMode(l);
+  if (how === "ask") { openAsk(l); return; }
+  markOpened(l); persist();
+  if (how === "external") openExternal(l.url); else openInternal(l.url, l.title);
+  setTimeout(render, 250);
+}
+function openAsk(l){
+  menuSheet(l.title || domain(l.url), [
+    { icon: IC.tabs, label: "Open in KlickDepot", fn: () => openLink(l, "internal") },
+    { icon: IC.ext, label: "Open in another browser", fn: () => openLink(l, "external") }
+  ], l.url);
+}
+function linkMenu(l){
+  menuSheet(l.title || domain(l.url), [
+    { icon: IC.tabs, label: "Open in KlickDepot", fn: () => openLink(l, "internal") },
+    { icon: IC.ext, label: "Open in another browser", fn: () => openLink(l, "external") },
+    "-",
+    { icon: IC.edit, label: "Edit", fn: () => openEditor(l) },
+    { icon: IC.pin, label: l.pin ? "Unpin" : "Pin", fn: () => { l.pin = !l.pin; persist(); render(); toast(l.pin ? "Pinned" : "Unpinned"); } },
+    { icon: IC.later, label: l.later ? "Remove from reading list" : "Add to reading list", fn: () => { l.later = !l.later; if (l.later) l.read = false; persist(); render(); toast(l.later ? "Added to the reading list" : "Removed from the reading list"); } },
+    l.later ? { icon: IC.check, label: l.read ? "Mark as unread" : "Mark as read", fn: () => { l.read = !l.read; persist(); render(); } } : null,
+    { icon: IC.folder, label: "Move to folder", small: l.folder ? folderName(l.folder) : "", fn: async () => { const f = await pickFolder("Move to folder", l.folder); if (f !== undefined) { l.folder = f; persist(); render(); toast("Moved"); } } },
+    "-",
+    { icon: IC.copy, label: "Copy link", fn: () => copyText(l.url, "Link copied") },
+    { icon: IC.share, label: "Share", fn: () => shareLink(l) },
+    { icon: IC.refresh, label: "Check this link", fn: () => checkOne(l) },
+    isMoved(l) ? { icon: IC.link, label: "Use the new address", fn: () => { l.url = l.st.to; l.st = null; persist(); render(); toast("Address updated"); } } : null,
+    "-",
+    { icon: IC.select, label: "Select", fn: () => startSel(l.id) },
+    { icon: IC.trash, label: "Delete", danger: true, fn: () => withUndo("Link deleted", () => { db.links = db.links.filter(x => x.id !== l.id); }) }
+  ], l.url);
+}
+
+function folderMenu(f){
+  menuSheet(f.name, [
+    { icon: IC.edit, label: "Rename", fn: () => folderAct(f, "ren") },
+    { icon: IC.folderPlus, label: "New subfolder", fn: () => folderAct(f, "sub") },
+    { icon: IC.moveto, label: "Move", fn: () => folderAct(f, "mov") },
+    "-",
+    { icon: IC.trash, label: "Delete", danger: true, fn: () => folderAct(f, "del") }
+  ]);
+}
+
+// ---- the clipboard offer ----
+let clipSeen = lsGet("kd.clipSeen", "");
+function checkClipboard(){
+  if (!NATIVE || !db.settings.clip || typeof Android.clipboard !== "function") return;
+  let t = ""; try { t = String(Android.clipboard() || "").trim(); } catch (e) {}
+  if (!/^https?:\/\/\S+$/i.test(t) || t === clipSeen) return;
+  const u = cleanUrl(t); if (!u || findByUrl(u)) return;
+  clipOffer = u; renderClip();
+}
+let clipOffer = "";
+function renderClip(){
+  const host = $("clipHost"); if (!host) return;
+  if (!clipOffer || findByUrl(clipOffer)) { host.innerHTML = ""; return; }
+  host.innerHTML = '<div class="banner">' + IC.clip + '<div class="bt"><b>' + esc(domain(clipOffer)) + '</b><span class="muted">Link on your clipboard. Save it?</span></div><button class="btn sm pri" data-act="clipSave">Save</button><button class="icon-btn" data-act="clipNo" aria-label="Dismiss" style="width:36px;height:36px">' + IC.x + '</button></div>';
+}
+function clipDismiss(){ clipSeen = clipOffer; lsSet("kd.clipSeen", clipSeen); clipOffer = ""; renderClip(); }
+
+// ---- events ----
+let pressT = 0, pressId = "", pressX = 0, pressY = 0, swallow = false;
+function bindList(){
+  const c = $("content");
+  initReorder(); initFolderReorder();
+  c.addEventListener("click", e => {
+    if (swallow) { swallow = false; return; }
+    const act = e.target.closest("[data-act]");
+    const item = e.target.closest("[data-id]");
+    if (act && act.dataset.act !== "menu") { listAct(act.dataset.act); return; }
+    const lay = e.target.closest("[data-layout]");
+    if (lay) { db.settings.view = lay.dataset.layout; persist(); render(); return; }
+    if (!item || reordering) return;
+    const l = byId(item.dataset.id); if (!l) return;
+    if (act && act.dataset.act === "menu") { if (selecting) toggleSel(l.id); else linkMenu(l); return; }
+    if (selecting) toggleSel(l.id); else openLink(l);
+  });
+  c.addEventListener("change", e => { if (e.target.id === "sortSel") { db.settings.sort = e.target.value; persist(); render(); } });
+  c.addEventListener("contextmenu", e => { if (reordering) { e.preventDefault(); return; } const item = e.target.closest("[data-id]"); if (item) { e.preventDefault(); if (lastPointer === "touch" || swallow) return; const l = byId(item.dataset.id); if (l) linkMenu(l); } });
+  let lastPointer = "";
+  c.addEventListener("pointerdown", e => {
+    lastPointer = e.pointerType;
+    if (reordering) return;
+    const item = e.target.closest("[data-id]"); if (!item || e.target.closest("[data-act]") || e.button > 0) return;
+    pressId = item.dataset.id; pressX = e.clientX; pressY = e.clientY;
+    clearTimeout(pressT);
+    pressT = setTimeout(() => { if (pressId) { swallow = true; if (!selecting) startSel(pressId); else toggleSel(pressId); pressId = ""; } }, 480);
+  });
+  const cancel = () => { clearTimeout(pressT); pressId = ""; };
+  c.addEventListener("pointermove", e => { if (pressId && (Math.abs(e.clientX - pressX) > 8 || Math.abs(e.clientY - pressY) > 8)) cancel(); });
+  c.addEventListener("pointerup", () => { cancel(); setTimeout(() => { swallow = false; }, 60); });
+  c.addEventListener("pointercancel", cancel);
+  c.addEventListener("scroll", cancel, { passive: true });
+  c.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.classList.contains("tile")) { const l = byId(e.target.dataset.id); if (l) openLink(l); } });
+
+  { let fT = 0, fId = "", fX = 0, fY = 0, fDone = false; const side = $("side");
+    const fCancel = () => { clearTimeout(fT); fId = ""; };
+    side.addEventListener("pointerdown", e => {
+      const it = e.target.closest('[data-view="folder"]'); if (!it || e.button > 0 || folderReordering) return;
+      fId = it.dataset.id; fX = e.clientX; fY = e.clientY; fDone = false; clearTimeout(fT);
+      fT = setTimeout(() => { const f = folderById(fId); fId = ""; if (f) { fDone = true; folderMenu(f); } }, 480);
+    });
+    side.addEventListener("pointermove", e => { if (fId && (Math.abs(e.clientX - fX) > 8 || Math.abs(e.clientY - fY) > 8)) fCancel(); });
+    side.addEventListener("pointerup", fCancel); side.addEventListener("pointercancel", fCancel); side.addEventListener("scroll", fCancel, { passive: true });
+    side.addEventListener("contextmenu", e => { if (e.target.closest('[data-view="folder"]')) e.preventDefault(); });
+    side.addEventListener("click", e => { if (fDone) { fDone = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+  $("side").addEventListener("click", e => {
+    const v = e.target.closest("[data-view]");
+    if (v && folderReordering) return;
+    if (v) { query = ""; setView(v.dataset.view, v.dataset.id); return; }
+    const a = e.target.closest("[data-act]"); if (a) listAct(a.dataset.act);
+  });
+  $("selbar").addEventListener("click", e => { const b = e.target.closest("[data-sel]"); if (b) selAction(b.dataset.sel); });
+  $("q").addEventListener("input", e => { query = e.target.value; shown = 120; $("qClear").hidden = !query; renderSide(); renderMain(); });
+  $("qClear").addEventListener("click", () => { query = ""; $("q").value = ""; render(); });
+  $("fab").addEventListener("click", () => openEditor(null));
+  $("menuBtn").addEventListener("click", openDrawer);
+  $("scrim").addEventListener("click", closeDrawer);
+  $("toolsBtn").addEventListener("click", toolsMenu);
+}
+function applyOrder(ids){
+  const set = new Set(ids), slots = [], byId = new Map(db.links.map(l => [l.id, l]));
+  db.links.forEach((l, i) => { if (set.has(l.id)) slots.push(i); });
+  slots.forEach((slot, k) => { db.links[slot] = byId.get(ids[k]); });
+}
+function toggleReorder(){
+  if (!reordering) {
+    clearSel();
+    if (db.settings.sort !== "mine") { applyOrder(visibleLinks().map(l => l.id)); db.settings.sort = "mine"; persist(); }
+    reordering = true;
+  } else reordering = false;
+  render();
+}
+function toggleFolderReorder(){
+  if (!folderReordering && !db.settings.folderMine) { db.folders = folderTree().map(x => x.f); db.settings.folderMine = true; persist(); }
+  folderReordering = !folderReordering;
+  renderSide();
+}
+function applyFolderOrder(parent, ids){
+  const set = new Set(ids), slots = [], byId = new Map(db.folders.map(f => [f.id, f]));
+  db.folders.forEach((f, i) => { if (set.has(f.id)) slots.push(i); });
+  slots.forEach((slot, k) => { db.folders[slot] = byId.get(ids[k]); });
+}
+function initFolderReorder(){
+  const side = $("side");
+  side.addEventListener("pointerdown", e => {
+    const grip = e.target.closest(".fgrip"); if (!grip || !folderReordering) return;
+    const el = grip.parentElement, box = side; e.preventDefault();
+    const depthOf = n => +n.dataset.depth, par = el.dataset.par, dep = depthOf(el);
+    const items = () => [...box.querySelectorAll('[data-view="folder"]')];
+    const blockEnd = n => { let last = n, k = n.nextElementSibling; while (k && k.dataset && k.dataset.view === "folder" && depthOf(k) > depthOf(n)) { last = k; k = k.nextElementSibling; } return last; };
+    // the folder's own subfolders stay with it, tucked away while it is carried
+    const carried = []; { let k = el.nextElementSibling; while (k && k.dataset && k.dataset.view === "folder" && depthOf(k) > dep) { carried.push(k); k = k.nextElementSibling; } }
+    const carryBlock = [el, ...carried];
+    const r0 = el.getBoundingClientRect(), grab = { x: e.clientX - r0.left, y: e.clientY - r0.top };
+    let x = e.clientX, y = e.clientY, raf = 0, lock = 0;
+    carried.forEach(k => { k.style.display = "none"; });
+    el.classList.add("dragging"); el.style.transition = "none"; el.style.pointerEvents = "none";
+    const place = () => {
+      el.style.transform = "none";
+      const r = el.getBoundingClientRect();
+      el.style.transform = "translate(" + (x - grab.x - r.left) + "px," + (y - grab.y - r.top) + "px) scale(1.03)";
+    };
+    const reorder = target => {
+      const kids = items().filter(k => k !== el && !carried.includes(k));
+      const first = new Map(kids.map(k => [k, k.getBoundingClientRect()]));
+      const before = el.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING;
+      if (before) blockEnd(target).after(el); else target.before(el);
+      kids.forEach(k => { k.style.transition = "none"; k.style.transform = "none"; });
+      const last = new Map(kids.map(k => [k, k.getBoundingClientRect()]));
+      kids.forEach(k => { const a = first.get(k), b = last.get(k), dy = a.top - b.top; if (Math.abs(dy) > 1) k.style.transform = "translateY(" + dy + "px)"; });
+      void box.offsetWidth;
+      kids.forEach(k => { if (k.style.transform !== "none") { k.style.transition = "transform .18s ease"; k.style.transform = "none"; } });
+      setTimeout(() => kids.forEach(k => { k.style.transition = ""; k.style.transform = ""; }), 220);
+      lock = performance.now() + 140;
+    };
+    const step = () => {
+      raf = 0;
+      const r = box.getBoundingClientRect(), edge = y < r.top + 60 || y > r.bottom - 60;
+      if (y < r.top + 60) box.scrollTop -= 12; else if (y > r.bottom - 60) box.scrollTop += 12;
+      place();
+      if (performance.now() >= lock) {
+        const under = document.elementFromPoint(x, y), t = under && under.closest('[data-view="folder"]');
+        if (t && t !== el && !carried.includes(t) && t.dataset.par === par && depthOf(t) === dep) { reorder(t); place(); }
+      }
+      if (edge) raf = requestAnimationFrame(step);
+    };
+    const move = ev => { x = ev.clientX; y = ev.clientY; if (!raf) raf = requestAnimationFrame(step); };
+    const done = () => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", done); window.removeEventListener("pointercancel", done);
+      cancelAnimationFrame(raf);
+      el.style.transition = "transform .16s ease"; el.style.transform = "none";
+      const ids = items().filter(k => k.dataset.par === par && depthOf(k) === dep).map(k => k.dataset.id);
+      applyFolderOrder(par, ids); persist();
+      setTimeout(() => renderSide(), 170);
+    };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", done); window.addEventListener("pointercancel", done);
+    place();
+  });
+}
+function initReorder(){
+  const c = $("content");
+  c.addEventListener("pointerdown", e => {
+    const grip = e.target.closest(".grip"); if (!grip || !reordering) return;
+    const el = grip.parentElement, box = el.parentElement; if (!box) return;
+    e.preventDefault();
+    const r0 = el.getBoundingClientRect(), grab = { x: e.clientX - r0.left, y: e.clientY - r0.top };
+    let x = e.clientX, y = e.clientY, raf = 0, lock = 0;
+    el.classList.add("dragging"); el.style.transition = "none"; el.style.pointerEvents = "none";
+    // the picked-up item follows the finger exactly, wherever its slot in the list is
+    const place = () => {
+      el.style.transform = "none";
+      const r = el.getBoundingClientRect();
+      el.style.transform = "translate(" + (x - grab.x - r.left) + "px," + (y - grab.y - r.top) + "px) scale(1.04)";
+    };
+    // the others slide to their new places
+    const reorder = target => {
+      const kids = [...box.children].filter(k => k !== el && k.dataset && k.dataset.id);
+      const first = new Map(kids.map(k => [k, k.getBoundingClientRect()]));
+      const all = [...box.children];
+      if (all.indexOf(el) < all.indexOf(target)) target.after(el); else target.before(el);
+      kids.forEach(k => { k.style.transition = "none"; k.style.transform = "none"; });
+      const last = new Map(kids.map(k => [k, k.getBoundingClientRect()]));
+      kids.forEach(k => {
+        const a = first.get(k), b = last.get(k), dx = a.left - b.left, dy = a.top - b.top;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) k.style.transform = "translate(" + dx + "px," + dy + "px)";
+      });
+      void box.offsetWidth;
+      kids.forEach(k => { if (k.style.transform !== "none") { k.style.transition = "transform .18s ease"; k.style.transform = "none"; } });
+      setTimeout(() => kids.forEach(k => { k.style.transition = ""; k.style.transform = ""; }), 220);
+      lock = performance.now() + 140;
+    };
+    const step = () => {
+      raf = 0;
+      const r = c.getBoundingClientRect(), edge = y < r.top + 70 || y > r.bottom - 70;
+      if (y < r.top + 70) c.scrollTop -= 14; else if (y > r.bottom - 70) c.scrollTop += 14;
+      place();
+      if (performance.now() >= lock) {
+        const under = document.elementFromPoint(x, y), t = under && under.closest("[data-id]");
+        if (t && t !== el && t.parentElement === box) { reorder(t); place(); }
+      }
+      if (edge) raf = requestAnimationFrame(step);
+    };
+    const move = ev => { x = ev.clientX; y = ev.clientY; if (!raf) raf = requestAnimationFrame(step); };
+    const done = () => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", done); window.removeEventListener("pointercancel", done);
+      cancelAnimationFrame(raf);
+      // settle into the slot
+      el.style.transition = "transform .16s ease"; el.style.transform = "none";
+      setTimeout(() => { el.classList.remove("dragging"); el.style.transition = ""; el.style.transform = ""; el.style.pointerEvents = ""; }, 170);
+      applyOrder([...box.children].filter(k => k.dataset && k.dataset.id).map(k => k.dataset.id)); persist();
+    };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", done); window.addEventListener("pointercancel", done);
+    place();
+  });
+}
+function listAct(a){
+  if (a === "add") openEditor(null);
+  else if (a === "import") importDialog();
+  else if (a === "newFolder") newFolderFlow();
+  else if (a === "reorder") toggleReorder();
+  else if (a === "reorderFolders") toggleFolderReorder();
+  else if (a === "select") { if (selecting) { clearSel(); render(); } else { startSel(""); } }
+  else if (a === "openAll") { openMany(visibleLinks()); setTimeout(render, 250); }
+  else if (a === "showMore") { shown += 120; renderMain(); }
+  else if (a === "clipSave") quickSave(clipOffer);
+  else if (a === "clipNo") clipDismiss();
+}
+function openDrawer(){ document.body.classList.add("drawer"); $("scrim").hidden = false; }
+function closeDrawer(){ document.body.classList.remove("drawer"); $("scrim").hidden = true; }

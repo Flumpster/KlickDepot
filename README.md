@@ -1,0 +1,161 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/banner.png">
+  <img src="docs/banner-light.png" alt="KlickDepot: save your links, sort them and open them in the built-in browser or any browser" width="100%">
+</picture>
+
+<br>
+
+**[Download the latest version](https://github.com/Flumpster/KlickDepot/releases/latest)**
+
+Android &nbsp;|&nbsp; Dark and light themes &nbsp;|&nbsp; Phone and tablet layouts
+
+</div>
+
+---
+
+## What is it?
+
+**KlickDepot** is a link depot. Save the links you care about, sort them into folders, tag them, keep notes on them, and open any of them in the app's own tabbed browser or in whatever browser you like. Your links stay on your device. There is no account, no ads and no tracking.
+
+Tap the **+** button (or share a link to KlickDepot from any app), and the link is saved with its title, a preview and an icon fetched from the page.
+
+## Screenshots
+
+<div align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library.png"><img src="docs/screenshots/library-light.png" alt="Your library in KlickDepot" width="760"></picture>
+</div>
+
+<br>
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/edit.png" alt="Adding a link" width="420"></td>
+    <td align="center"><img src="docs/screenshots/launcher.png" alt="Launcher view with pinned links" width="420"></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/reading-lt.png" alt="Reading list" width="420"></td>
+    <td align="center"><img src="docs/screenshots/select.png" alt="Selecting several links" width="420"></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/dead.png" alt="Dead and moved links" width="420"></td>
+    <td align="center"><img src="docs/screenshots/dupes-lt.png" alt="Merging duplicates" width="420"></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/folders.png" alt="Folders" width="420"></td>
+    <td align="center"><img src="docs/screenshots/settings.png" alt="Settings" width="420"></td>
+  </tr>
+</table>
+
+<br>
+
+<div align="center">
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/phone-1.png" alt="Phone: your library" width="280"></td>
+    <td align="center"><img src="docs/screenshots/phone-2.png" alt="Phone: light theme" width="280"></td>
+    <td align="center"><img src="docs/screenshots/phone-3.png" alt="Phone: menu and folders" width="280"></td>
+  </tr>
+</table>
+
+</div>
+
+## Features
+
+### Saving links
+- **Add a link** by typing it, pasting it, or sharing it to KlickDepot from any app. When you copy a link, a small bar offers to save it.
+- Titles, descriptions, previews and icons are fetched from the page itself. Tracking parts of the address are stripped.
+- **Write a note** on any link.
+- **Reading list.** Mark links to read later. They show as unread until you open them.
+
+### Sorting them
+- **Folders inside folders**, as many as you like.
+- **Tags.** Add as many as you want to a link and tap one to see everything with it.
+- **Pin your favourites.** Pinned links get a quick launcher at the top.
+- **Search** covers titles, addresses, tags, notes and folders as you type.
+- **Sort** by newest, oldest, A to Z, most opened or recently opened.
+- **Cards, list or launcher.** The buttons next to Sort switch the layout. It remembers your choice.
+- **Select several links** (long-press one) to move, tag, pin, add to the reading list, delete or open them together.
+
+### Opening links
+- **Open in the built-in browser** with tabs, back and forward, a search or address bar, desktop site, downloads you choose where to save, and tabs that are remembered after a restart.
+- **Open in another browser.** Choose Chrome, Firefox or anything else installed, or let Android ask each time. Set a default for everything or a different choice for a single link.
+- **Open all.** Select links and tap Open, or tap **Open all** on a folder page (subfolders included). Choose the built-in browser or your other browser.
+- On wide screens the browser menu can move the tabs from the top to the side.
+- If a page can't be reached you get a clear page with **Try again** and **Open in another browser**.
+- Pages on your own network (such as a router or a PS5 web page) work too. Android asks once for permission to reach local devices.
+
+### Keeping it tidy
+- **Link checker** finds links that no longer work and links that moved, and lets you fix or delete them in one tap.
+- **Duplicates.** Spots the same page saved twice, even with tracking parts or a trailing slash, and merges the copies, keeping every tag and note.
+- **Undo** after deleting, merging or moving.
+
+### Backup and import
+- **Back up** everything to a file you choose, and restore it any time.
+- **Import bookmarks** from Chrome, Firefox or Edge, or paste a list of links. Folders and tags come across.
+- **Export** back out as browser bookmarks.
+
+### Look and feel
+- Dark and light themes.
+- Phone layout with a slide-out menu, and a two-pane layout on tablets.
+- **Updates:** the app checks GitHub for a newer release when it starts and again when you come back to it after an hour. If there is one, tap **Download** to see a progress bar. The download is checked against the fingerprint in the release and installs straight away. When it has finished you get a "tap to open it again" notification.
+
+## Download
+
+Grab the latest build from the **[Releases page](../../releases/latest)**.
+
+| Platform | Download |
+|---|---|
+| Android | [KlickDepot.apk](../../releases/latest/download/KlickDepot.apk) |
+
+**Installing on Android:** copy the APK to your device, open it and allow installs from this source when asked.
+
+**Check your download (optional).** Each release also has `SHA256SUMS-android.txt`, which lists the expected fingerprint of the APK. On Linux or Mac, put the file and its list in one folder and run `sha256sum -c SHA256SUMS-android.txt`. On Windows, run `certutil -hashfile KlickDepot.apk SHA256` and compare the result with the list.
+
+## How it works
+
+- Your links, folders and settings are stored on your own device. Nothing is sent anywhere except the pages you ask it to open or check.
+- Previews, link checks and updates go straight from your device to the sites and to GitHub.
+- The app is a native Android shell around a web interface. The built-in browser is made of native Android web views, one per tab, and the pages in it never get access to the app's own data.
+
+## Building it yourself
+
+Everything builds on GitHub with no tools needed on your own machine. Builds run when you publish a release (a new `v*` tag) or when you start a workflow by hand from the **Actions** tab. A separate check builds the app on every push to `main` to make sure the code compiles.
+
+| Folder or file | What it is |
+|---|---|
+| `web/` | The app interface: `index.html`, `style.css` and the `js/` folder (the page script, in numbered files that load in order) |
+| `android/` | The Android app: a native shell around a WebView, with the tabbed browser. The code is under `android/app/src/main/java/app/flump/klickdepot/` |
+| `docs/` | The banner and screenshots used in this README |
+| `.github/workflows/` | The build workflow and the code check |
+| `LICENSE` | The licence (MIT) |
+
+**Test builds.** Pushing a branch called `test-android` or `test-all` builds the app and keeps the file as a downloadable workflow artifact, without making a release.
+
+**Making a release.** Open **Releases → Draft a new release**, type a new tag such as `v0.1.0` under **Choose a tag**, add a title, and tap **Publish release**. The workflow starts by itself and attaches the APK to that release when it finishes. Use a new tag for every later release. The tag becomes the app's version, so always count upwards. If a build fails, the release and its tag are removed again so the number can be reused.
+
+**Signing the Android app.** Release APKs are signed with a private key that is never stored in the repository. Add these four values under **Settings → Secrets and variables → Actions**:
+
+`KEYSTORE_BASE64` · `KEYSTORE_PASSWORD` · `KEY_ALIAS` · `KEY_PASSWORD`
+
+Without them the build stops, so nothing is ever signed with a debug key.
+
+## Built with
+
+- A single HTML, CSS and JavaScript interface, with no frameworks and nothing to download at run time
+- **Android:** Kotlin, using a WebView and a native tabbed browser
+- **Builds:** GitHub Actions
+
+## Licence
+
+Released under the [MIT licence](LICENSE). You are free to use, copy, change and share it, as long as the licence notice stays with it.
+
+---
+
+<div align="center">
+
+Made by **Flump**
+
+</div>

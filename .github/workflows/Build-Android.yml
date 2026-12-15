@@ -1,0 +1,125 @@
+name: Build APK
+on:
+  push:
+    tags: ['v*']
+    branches: ['test-android', 'test-all']   # test builds: artifacts only, no release (the release job only runs for v* tags)
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Work out the version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            # test build: the latest release number with -test.N added, so it installs over that release
+            LATEST=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+            V="${LATEST:-0.0.0}-test.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.7"
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The signing secrets are missing. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD under Settings, Secrets and variables, Actions."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+      - name: Build signed APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
+        working-directory: android
+        run: gradle assembleRelease --no-daemon
+      - name: Name the file
+        run: |
+          mkdir out
+          cp android/app/build/outputs/apk/release/app-release.apk out/KlickDepot.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: KlickDepot-apk
+          path: out/KlickDepot.apk
+          retention-days: 3
+  release:
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get the APK (try 1)
+        id: get1
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: KlickDepot-*
+          path: dist
+          merge-multiple: true
+      - name: Wait before trying again
+        if: steps.get1.outcome == 'failure'
+        run: sleep 20
+      - name: Get the APK (try 2)
+        id: get2
+        if: steps.get1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: KlickDepot-*
+          path: dist
+          merge-multiple: true
+      - name: Wait before the last try
+        if: steps.get1.outcome == 'failure' && steps.get2.outcome == 'failure'
+        run: sleep 45
+      - name: Get the APK (try 3)
+        if: steps.get1.outcome == 'failure' && steps.get2.outcome == 'failure'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: KlickDepot-*
+          path: dist
+          merge-multiple: true
+      - name: Publish to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "KlickDepot $GITHUB_REF_NAME" --generate-notes || true
+          (cd dist && sha256sum * > "../SHA256SUMS-android.txt")
+          for try in 1 2 3 4; do
+            gh release upload "$GITHUB_REF_NAME" dist/* "SHA256SUMS-android.txt" --repo "$GITHUB_REPOSITORY" --clobber && exit 0
+            echo "Upload failed (try $try of 4), waiting before trying again..."
+            sleep $((try * 15))
+          done
+          echo "Could not upload to the release after 4 tries."
+          exit 1
+  # A broken release never stays up, so the version number can be used again.
+  cleanup:
+    needs: [build, release]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.build.result == 'failure' || needs.release.result == 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Remove the release and its tag if the build failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag || \
+            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ":refs/tags/${GITHUB_REF_NAME}" || true
