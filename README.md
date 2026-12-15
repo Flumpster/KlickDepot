@@ -68,24 +68,30 @@ Tap the **+** button (or share a link to KlickDepot from any app), and the link 
 - **Add a link** by typing it, pasting it, or sharing it to KlickDepot from any app. When you copy a link, a small bar offers to save it.
 - Titles, descriptions, previews and icons are fetched from the page itself. Tracking parts of the address are stripped.
 - **Write a note** on any link.
+- **Make it yours.** Give a link a colour, your own card picture (move and zoom it), or a pin icon for the launcher. "Page picture" fetches the page's picture again.
 - **Reading list.** Mark links to read later. They show as unread until you open them.
 
 ### Sorting them
 - **Folders inside folders**, as many as you like.
 - **Tags.** Add as many as you want to a link and tap one to see everything with it.
-- **Pin your favourites.** Pinned links get a quick launcher at the top.
+- **Pin your favourites.** Pinned links get a row at the top of each folder. A setting in Settings shows them as cards instead of small tiles.
+- **Reorder** links and folders by dragging, and drag links in or out of the Pinned row.
 - **Search** covers titles, addresses, tags, notes and folders as you type.
 - **Sort** by newest, oldest, A to Z, most opened or recently opened.
 - **Cards, list or launcher.** The buttons next to Sort switch the layout. It remembers your choice.
 - **Select several links** (long-press one) to move, tag, pin, add to the reading list, delete or open them together.
 
 ### Opening links
-- **Open in the built-in browser** with tabs, back and forward, a search or address bar, desktop site, downloads you choose where to save, and tabs that are remembered after a restart.
+- **Open in the built-in browser** with tabs, back and forward, a search or address bar, desktop site, downloads you choose where to save, and tabs that are remembered after a restart. A new tab shows a start page with your pinned links and a search box.
+- **Private browsing.** A separate set of private tabs that leave nothing behind, are hidden from recent apps and can't be screenshotted.
 - **Open in another browser.** Choose Chrome, Firefox or anything else installed, or let Android ask each time. Set a default for everything or a different choice for a single link.
 - **Open all.** Select links and tap Open, or tap **Open all** on a folder page (subfolders included). Choose the built-in browser or your other browser.
 - On wide screens the browser menu can move the tabs from the top to the side.
 - If a page can't be reached you get a clear page with **Try again** and **Open in another browser**.
 - Pages on your own network (such as a router or a PS5 web page) work too. Android asks once for permission to reach local devices.
+
+### Private folder
+- A locked **Private folder** for links you want kept apart. It opens with your fingerprint, face or PIN, and it is left out of normal backups. It can be hidden in Settings.
 
 ### Keeping it tidy
 - **Link checker** finds links that no longer work and links that moved, and lets you fix or delete them in one tap.
@@ -93,7 +99,8 @@ Tap the **+** button (or share a link to KlickDepot from any app), and the link 
 - **Undo** after deleting, merging or moving.
 
 ### Backup and import
-- **Back up** everything to a file you choose, and restore it any time.
+- **Back up** everything to a file you choose, and restore it any time. Choose a normal backup or one **encrypted with a passphrase** (the only kind that includes the Private folder).
+- **Send a backup to the cloud** through Android's share list.
 - **Import bookmarks** from Chrome, Firefox or Edge, or paste a list of links. Folders and tags come across.
 - **Export** back out as browser bookmarks.
 
@@ -118,6 +125,7 @@ Grab the latest build from the **[Releases page](../../releases/latest)**.
 
 - Your links, folders and settings are stored on your own device. Nothing is sent anywhere except the pages you ask it to open or check.
 - Previews, link checks and updates go straight from your device to the sites and to GitHub.
+- The Private folder is a lock on the screen, not encryption, and it is not kept in normal backups, so use an encrypted backup if you want it saved.
 - The app is a native Android shell around a web interface. The built-in browser is made of native Android web views, one per tab, and the pages in it never get access to the app's own data.
 
 ## Building it yourself
@@ -156,6 +164,6 @@ Released under the [MIT licence](LICENSE). You are free to use, copy, change and
 
 <div align="center">
 
-Made by **Flump**
+Made with ❤️ by **Flump**
 
 </div>
