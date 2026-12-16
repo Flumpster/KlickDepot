@@ -354,8 +354,24 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private val sitePermReq = 4350
+    private var sitePermDone: ((Boolean) -> Unit)? = null
+
+    /** Asks Android for the permissions a site needs (camera, microphone, location). done(true) when every one is granted. */
+    fun askAndroidPerms(perms: Array<String>, done: (Boolean) -> Unit) {
+        val need = perms.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (need.isEmpty()) { done(true); return }
+        sitePermDone?.invoke(false)
+        sitePermDone = done
+        requestPermissions(need.toTypedArray(), sitePermReq)
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == sitePermReq) {
+            val cb = sitePermDone; sitePermDone = null
+            cb?.invoke(grantResults.isNotEmpty() && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED })
+        }
     }
 
     // ---------- file choosers, saving files and downloads ----------
@@ -753,6 +769,9 @@ class MainActivity : Activity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun setThemeMode(mode: String) { runOnUiThread { browser.themeMode = mode } }
 
         @JavascriptInterface
         fun setTheme(theme: String) { runOnUiThread { applyTheme(theme != "light") } }

@@ -1361,6 +1361,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         val shareUrl = if (Shield.stripOn) Shield.stripTracking(url) ?: url else url
         items.add(MItem("Shield", null, true, if (!adsOn) "Ad blocking is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
+        items.add(MItem("Theme", null, true, when (themeMode) { "light" -> "Light"; "dark" -> "Dark"; else -> "Device" }) { showThemeMenu() })
         items.add(MItem("Copy link", null, hasPage) { act.copyText(shareUrl) })
         if (resources.configuration.screenWidthDp < 600) {
             items.add(MItem("Share", null, hasPage) { act.shareText(shareUrl, t.title) })
@@ -1620,9 +1621,35 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         override fun onShowFileChooser(webView: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean =
             act.chooseFile(callback, params)
 
-        override fun onPermissionRequest(request: PermissionRequest) { request.deny(); Shield.count(Shield.PERMS); post { act.toast("Blocked a camera or microphone request") } }
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val want = request.resources.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }
+            if (want.isEmpty()) { request.deny(); return }
+            val host = request.origin?.host ?: ""
+            val what = if (want.size == 2) "camera and microphone" else if (want[0] == PermissionRequest.RESOURCE_VIDEO_CAPTURE) "camera" else "microphone"
+            val need = ArrayList<String>()
+            if (want.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) need.add(android.Manifest.permission.CAMERA)
+            if (want.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) need.add(android.Manifest.permission.RECORD_AUDIO)
+            post {
+                sitePermission(host, what, Shield.camMode) { ok ->
+                    if (!ok) { request.deny(); return@sitePermission }
+                    act.askAndroidPerms(need.toTypedArray()) { granted ->
+                        try { if (granted) request.grant(want.toTypedArray()) else request.deny() } catch (e: Exception) { }
+                    }
+                }
+            }
+        }
 
-        override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) { callback.invoke(origin, false, false); Shield.count(Shield.PERMS); post { act.toast("Blocked a location request") } }
+        override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+            val host = try { Uri.parse(origin).host ?: origin } catch (e: Exception) { origin }
+            post {
+                sitePermission(host, "location", Shield.locMode) { ok ->
+                    if (!ok) { callback.invoke(origin, false, false); return@sitePermission }
+                    act.askAndroidPerms(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) { granted ->
+                        callback.invoke(origin, granted, false)
+                    }
+                }
+            }
+        }
 
         override fun onShowCustomView(view: View, callback: CustomViewCallback) {
             if (customView != null) { callback.onCustomViewHidden(); return }
@@ -1725,6 +1752,26 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             Triple("Moved to HTTPS", Shield.total(Shield.HTTPS), 0xFFE5484D.toInt()),
             Triple("Permission requests", Shield.total(Shield.PERMS), 0xFF9B7BFF.toInt())
         )
+        val bhead = LinearLayout(ctx)
+        bhead.orientation = LinearLayout.HORIZONTAL
+        bhead.gravity = Gravity.CENTER_VERTICAL
+        bhead.setPadding(0, dp(4), 0, dp(2))
+        val bh = text("BLOCKED", 11f, mutedC)
+        bh.letterSpacing = 0.08f
+        bhead.addView(bh, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val bshow = text("Show stats  ▾", 13f, accent, true)
+        bshow.setPadding(dp(8), dp(8), 0, dp(8))
+        bhead.addView(bshow)
+        box.addView(bhead)
+        val blockedBox = LinearLayout(ctx)
+        blockedBox.orientation = LinearLayout.VERTICAL
+        blockedBox.visibility = View.GONE
+        box.addView(blockedBox)
+        bhead.setOnClickListener {
+            val open = blockedBox.visibility != View.VISIBLE
+            blockedBox.visibility = if (open) View.VISIBLE else View.GONE
+            bshow.text = if (open) "Hide stats  ▴" else "Show stats  ▾"
+        }
         fun row(label: String, value: String, dot: Int) {
             val r = LinearLayout(ctx)
             r.orientation = LinearLayout.HORIZONTAL
@@ -1734,12 +1781,8 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             r.addView(dv, LinearLayout.LayoutParams(dp(9), dp(9)).also { it.rightMargin = dp(10) })
             r.addView(text(label, 15f, inkC), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             r.addView(text(value, 15f, mutedC, true))
-            box.addView(r)
+            blockedBox.addView(r)
         }
-        val bh = text("BLOCKED", 11f, mutedC)
-        bh.letterSpacing = 0.08f
-        bh.setPadding(0, dp(4), 0, dp(2))
-        box.addView(bh)
         row("On this page", t.blocked.toString(), mutedC)
         cats.forEach { row(it.first, it.second.toString(), it.third) }
         val sec = text("PROTECTION", 11f, mutedC)
@@ -1771,7 +1814,37 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         toggle("Block third-party cookies", "May break some sign-ins", Shield.thirdOff) { Shield.thirdOff = it; applyShield() }
         toggle("Reduce fingerprinting", "Gives sites a generic device", Shield.fpOn) { Shield.fpOn = it }
         toggle("Warn about dangerous sites", "Android safe browsing", Shield.safeOn) { Shield.safeOn = it; applyShield() }
-        val note = text("Camera, microphone and location are always blocked. Fingerprinting and cookie changes apply to pages you open next.", 12f, mutedC)
+        fun choice(label: String, caption: String, cur: String, change: (String) -> Unit) {
+            val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
+            col.setPadding(0, dp(7), 0, dp(7))
+            col.addView(text(label, 15f, inkC))
+            col.addView(text(caption, 12f, mutedC))
+            val seg = LinearLayout(ctx); seg.orientation = LinearLayout.HORIZONTAL
+            seg.setPadding(0, dp(8), 0, 0)
+            val opts = listOf("ask" to "Ask", "always" to "Always", "off" to "Off")
+            val views = ArrayList<TextView>()
+            fun paint(sel: String) {
+                views.forEachIndexed { i, v ->
+                    val on = opts[i].first == sel
+                    v.setTextColor(if (on) (if (light) 0xFFFFFFFF.toInt() else 0xFF1A1300.toInt()) else inkC)
+                    v.background = rounded(if (on) accent else lineC, 14)
+                }
+            }
+            opts.forEach { (k, n) ->
+                val v = text(n, 14f, inkC, true)
+                v.gravity = Gravity.CENTER
+                v.setPadding(dp(18), dp(7), dp(18), dp(7))
+                v.setOnClickListener { change(k); paint(k) }
+                views.add(v)
+                seg.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(8) })
+            }
+            paint(cur)
+            col.addView(seg)
+            box.addView(col)
+        }
+        choice("Camera and microphone", "What to do when a site asks", Shield.camMode) { Shield.camMode = it }
+        choice("Location", "What to do when a site asks", Shield.locMode) { Shield.locMode = it }
+        val note = text("Fingerprinting and cookie changes apply to pages you open next.", 12f, mutedC)
         note.setPadding(0, dp(10), 0, dp(8)); box.addView(note)
         val sc = android.widget.ScrollView(ctx)
         sc.addView(box)
@@ -1779,6 +1852,67 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             .setPositiveButton("Done", null)
             .setNeutralButton("Clear data…") { _, _ -> showClearData() }
             .create().also { it.show(); themeDialog(it) }
+    }
+
+    // sites the person allowed during this session, so a call doesn't ask again at every reload
+    private val sitePermOk = HashSet<String>()
+
+    /** Applies the Shield setting for camera, microphone or location. Off blocks, Always allows and Ask shows a box. */
+    private fun sitePermission(host: String, what: String, mode: String, done: (Boolean) -> Unit) {
+        if (mode == "off") { Shield.count(Shield.PERMS); act.toast("Blocked a $what request"); done(false); return }
+        if (mode == "always" || sitePermOk.contains("$host/$what")) { done(true); return }
+        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        var answered = false
+        val name = if (host.isEmpty()) "This page" else host
+        AlertDialog.Builder(ctx).setTitle("Use your $what?")
+            .setMessage("$name wants to use your $what.")
+            .setPositiveButton("Allow") { _, _ -> answered = true; sitePermOk.add("$host/$what"); done(true) }
+            .setNegativeButton("Block") { _, _ -> answered = true; Shield.count(Shield.PERMS); done(false) }
+            .setOnDismissListener { if (!answered) { Shield.count(Shield.PERMS); done(false) } }
+            .create().also { it.show(); themeDialog(it) }
+    }
+
+    /** The app's theme setting, sent by the library: "system", "light" or "dark". */
+    var themeMode = "system"
+
+    /** The same three-way switch as Appearance in the app's settings: Device, Dark, Light. */
+    private fun showThemeMenu() {
+        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        val box = LinearLayout(ctx)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(24), dp(8), dp(24), dp(4))
+        val label = TextView(ctx); label.text = "Theme"; label.textSize = 15f; label.setTextColor(inkC)
+        label.setPadding(0, 0, 0, dp(10))
+        box.addView(label)
+        val seg = LinearLayout(ctx)
+        seg.orientation = LinearLayout.HORIZONTAL
+        seg.setPadding(dp(3), dp(3), dp(3), dp(3))
+        seg.background = GradientDrawable().also { it.cornerRadius = dp(12).toFloat(); it.setColor(chipC); it.setStroke(dp(1), lineC) }
+        val opts = listOf("system" to "Device", "dark" to "Dark", "light" to "Light")
+        val views = ArrayList<TextView>()
+        fun paint() {
+            val cur = if (themeMode == "dark" || themeMode == "light") themeMode else "system"
+            views.forEachIndexed { n, v ->
+                val on = opts[n].first == cur
+                v.setTextColor(if (on) accent else mutedC)
+                v.background = if (on) GradientDrawable().also { it.cornerRadius = dp(9).toFloat(); it.setColor((accent and 0x00FFFFFF) or 0x24000000); it.setStroke(dp(1), accent) } else null
+            }
+        }
+        opts.forEach { (k, n) ->
+            val v = TextView(ctx)
+            v.text = n; v.textSize = 14f; v.setTypeface(null, android.graphics.Typeface.BOLD)
+            v.gravity = Gravity.CENTER
+            v.setOnClickListener {
+                themeMode = k
+                act.js("try{db.settings.theme='" + k + "';persist();applyTheme();}catch(e){}")
+                paint()
+            }
+            views.add(v)
+            seg.addView(v, LinearLayout.LayoutParams(0, dp(34), 1f).also { if (views.size > 1) it.leftMargin = dp(2) })
+        }
+        paint()
+        box.addView(seg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        AlertDialog.Builder(ctx).setView(box).setPositiveButton("Done", null).create().also { it.show(); themeDialog(it) }
     }
 
     private fun showClearData() {

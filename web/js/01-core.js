@@ -365,6 +365,7 @@ function applyTheme(){
   const t = db.settings.theme;
   const dark = t === "dark" || (t !== "light" && (!darkQuery || darkQuery.matches));
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  nat("setThemeMode", t || "system");
   nat("setTheme", dark ? "dark" : "light");
 }
 if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener("change", () => { if (db.settings.theme === "system") applyTheme(); });

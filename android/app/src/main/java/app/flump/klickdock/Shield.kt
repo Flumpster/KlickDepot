@@ -64,6 +64,15 @@ object Shield {
         get() = !::prefs.isInitialized || prefs.getBoolean("safe", true)
         set(v) { if (::prefs.isInitialized) prefs.edit().putBoolean("safe", v).apply() }
 
+    /** What to do when a site asks for the camera and microphone, or for the location: "ask", "always" or "off". */
+    var camMode: String
+        get() = if (::prefs.isInitialized) prefs.getString("cam", "ask") ?: "ask" else "ask"
+        set(v) { if (::prefs.isInitialized) prefs.edit().putString("cam", v).apply() }
+
+    var locMode: String
+        get() = if (::prefs.isInitialized) prefs.getString("loc", "ask") ?: "ask" else "ask"
+        set(v) { if (::prefs.isInitialized) prefs.edit().putString("loc", v).apply() }
+
     // ---------- counters ----------
 
     @Synchronized fun count(kind: Int) {

@@ -112,7 +112,7 @@ The **Shield** in the browser menu shows what has been blocked on the page, this
 - **Block third-party cookies**, off until you switch it on, because some sign-ins need them.
 - **Reduce fingerprinting** gives sites a generic device and adds a little noise to canvas readouts. It is off until you switch it on.
 - **Dangerous site warning** from Android's safe browsing.
-- Camera, microphone and location requests from pages are always blocked, and counted.
+- **Camera, microphone and location.** When a site asks, you get a box with Allow and Block. In the Shield you can switch each to Ask, Always or Off. Blocked requests are counted.
 
 ### Private folder
 - A locked **Private folder** for links you want kept apart. It opens with your fingerprint, face or PIN, and it is left out of normal backups. It can be hidden in Settings.
@@ -129,7 +129,7 @@ The **Shield** in the browser menu shows what has been blocked on the page, this
 - **Export** back out as browser bookmarks.
 
 ### Look and feel
-- Dark and light themes.
+- Dark and light themes, following your device or set by hand. The browser menu has a **Theme** item (Device, Dark or Light) so you can switch without leaving the browser.
 - Phone layout with a slide-out menu, and a two-pane layout on tablets.
 - **About** has its own item in the menu with the version, a check for updates and the links.
 - **Updates:** the app checks GitHub for a newer release when it starts and again when you come back to it after an hour. If there is one, tap **Download** to see a progress bar. The download is checked against the fingerprint in the release and installs straight away. When it has finished you get a "tap to open it again" notification.
