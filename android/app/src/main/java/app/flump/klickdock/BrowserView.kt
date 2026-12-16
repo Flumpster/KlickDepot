@@ -1219,7 +1219,17 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
         items.add(MItem("Paste", null, clip.isNotEmpty()) { address.text.replace(a, b, clip) })
         if (address.text.isNotEmpty()) items.add(MItem("Select all") { address.selectAll() })
-        showThemedMenu(address, false, items, null, false, true)
+        // the menu sits under the middle of the selected text, or the cursor when nothing is selected
+        val lay = address.layout
+        var box: android.graphics.Rect? = null
+        if (lay != null) {
+            val xy = IntArray(2); address.getLocationOnScreen(xy)
+            val base = xy[0] + address.totalPaddingLeft - address.scrollX
+            val x1 = base + lay.getPrimaryHorizontal(a).toInt()
+            val x2 = base + lay.getPrimaryHorizontal(b).toInt()
+            box = android.graphics.Rect(minOf(x1, x2), xy[1], maxOf(x1, x2), xy[1] + address.height)
+        }
+        showThemedMenu(address, false, items, null, false, true, box, true)
     }
 
     private fun showEngineMenu() {
@@ -1280,7 +1290,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private class MItem(val label: String, val on: Boolean? = null, val enabled: Boolean = true, val sub: String? = null, val side: String? = null, val run: () -> Unit)
 
     /** A menu in the app's colours, so it matches the light and dark switch (the stock popup can't be themed). */
-    private fun showThemedMenu(anchor: View, endAlign: Boolean, items: List<MItem>, title: String? = null, center: Boolean = false, keepFocus: Boolean = false, at: android.graphics.Rect? = null) {
+    private fun showThemedMenu(anchor: View, endAlign: Boolean, items: List<MItem>, title: String? = null, center: Boolean = false, keepFocus: Boolean = false, at: android.graphics.Rect? = null, mid: Boolean = false) {
         val col = LinearLayout(context)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(0, dp(6), 0, dp(6))
@@ -1371,7 +1381,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (center) {
             p.showAtLocation(host, Gravity.CENTER, 0, 0)
         } else {
-            var x = if (endAlign) loc[0] + aw - w else if (at != null) loc[0] + aw / 2 else loc[0]
+            var x = if (endAlign) loc[0] + aw - w else if (at != null && mid) loc[0] + aw / 2 - w / 2 else if (at != null) loc[0] + aw / 2 else loc[0]
             x = x.coerceIn(dp(8), sw - w - dp(8))
             var y = loc[1] + ah + dp(4)
             if (y + h > sh - dp(8)) y = (loc[1] - h - dp(4)).coerceAtLeast(dp(8))
@@ -1439,6 +1449,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     // ---------- web clients ----------
 
+    /** Sites the person chose to open despite a certificate warning. Kept only until the app closes. */
+    private val sslOk = HashSet<String>()
+
     private fun client(t: Tab) = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val u = request.url
@@ -1455,6 +1468,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (scheme == "kd") {
                 if (u.host == "retry") { t.web.loadUrl(cleanUrl(t, t.url)) }
                 else if (u.host == "external") { act.openExternal(t.url, false) }
+                else if (u.host == "sslok") { hostOf(t.url).let { if (it.isNotEmpty()) sslOk.add(it) }; t.web.loadUrl(t.url) }
                 else if (u.host == "http") { Shield.allowHttp(hostOf(t.url)); t.httpOriginal = null; t.upgraded = null; t.web.loadUrl(t.url) }
                 return true
             }
@@ -1518,9 +1532,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+            val bad = hostOf(error.url ?: "")
+            // a picture, script or frame on the page with a bad certificate must not replace the page. Only the page's own address gets the error screen.
+            val pageHost = hostOf(view.url ?: t.url)
+            if (bad != pageHost && bad != hostOf(t.url)) { handler.cancel(); return }
+            if (bad.isNotEmpty() && sslOk.contains(bad)) { handler.proceed(); return }
             handler.cancel()
             t.url = error.url ?: t.url
-            view.loadDataWithBaseURL(null, errorPage(t.url, "The site’s security certificate can’t be trusted, so the page wasn’t opened."), "text/html", "utf-8", null)
+            view.loadDataWithBaseURL(null, errorPage(t.url, "The site’s security certificate can’t be trusted, so the page wasn’t opened.", "Can’t open this page", "<a href=\"kd://sslok\">Continue anyway (not safe)</a>"), "text/html", "utf-8", null)
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
@@ -1820,7 +1839,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val dm = act.resources.displayMetrics
         val winDp = (maxOf(dm.widthPixels, 1) / dm.density).toInt()
         val sideways = act.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val cols = if (winDp >= 900) 3 else if (winDp >= 560 || sideways) 2 else 1
+        val cols = if (winDp >= 560 || sideways) 2 else 1
         val wide = cols > 1
         val items = ArrayList<View>()   // the protection settings, laid out in two columns on wide screens so nothing needs scrolling
         fun toggle(label: String, caption: String, isOn: Boolean, change: (Boolean) -> Unit) {
@@ -1902,7 +1921,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             .create().also {
                 it.show(); themeDialog(it)
                 if (wide) {
-                    val w = (winDp - 48).coerceAtMost(if (cols == 3) 1000 else 760)
+                    val w = (winDp - 48).coerceAtMost(760)
                     it.window?.setLayout(dp(w), ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
             }

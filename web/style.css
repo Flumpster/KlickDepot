@@ -516,7 +516,6 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
 
 /* phones only: pinned cards drop the bottom-left site icon, get a small menu button and a small round pin badge */
 @media (max-width: 560px) {
-  .strip.pcards .card .fav { display: none; }
   .strip.pcards .card .more { width: 24px; height: 24px; border-radius: 12px; right: 5px; top: 5px; }
   .strip.pcards .card .more svg { width: 14px; height: 14px; }
   .strip.pcards .flags { left: 5px; top: 5px; }
@@ -536,3 +535,6 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
 .card .meta { overflow: hidden; }
 .card .meta .dm { flex: 0 1 auto; min-width: 4ch; }
 .card .meta .fold { flex: 0 0 auto; }
+
+/* cards on every screen: no site icon tile at the bottom left of the picture */
+.card .fav { display: none; }

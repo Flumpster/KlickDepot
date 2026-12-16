@@ -125,6 +125,7 @@ function aboutSection(box){
     } catch (e) { msg.textContent = "Couldn’t reach GitHub. Check your internet connection and try again."; }
     chk.disabled = false;
   };
+  chk.click();   // a quick check as soon as About opens
 }
 function updateNote(){ return latestRel ? "Version " + latestRel.version + " is available." : "Checks GitHub for newer versions."; }
 const LATER = "kd.updlater";
