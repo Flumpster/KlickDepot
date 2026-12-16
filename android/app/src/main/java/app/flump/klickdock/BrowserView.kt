@@ -1076,21 +1076,22 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         } catch (ex: Exception) { }
         val html = "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>" +
             "html,body{margin:0;background:" + hex(bgC) + ";color:" + hex(inkC) + ";font-family:sans-serif;-webkit-tap-highlight-color:transparent}" +
-            "body{padding:6vh 16px 40px;text-align:center}" +
+            "body{padding:6vh 16px 28px;text-align:center;display:flex;flex-direction:column;align-items:center;min-height:100vh;box-sizing:border-box}" +
             ".br{display:flex;align-items:center;justify-content:center;gap:14px;font-weight:800;font-size:34px;letter-spacing:-.02em;margin:2vh 0 5vh}" +
             ".br svg{width:56px;height:56px}.br em{font-style:normal}.br em b{color:" + hex(accent) + "}" +
-            ".g{display:flex;flex-wrap:wrap;justify-content:center;gap:22px 10px;max-width:760px;margin:0 auto;overflow:hidden}.g.all{max-height:none!important}" +
+            ".g{display:flex;flex-wrap:wrap;justify-content:center;gap:22px 10px;width:100%;max-width:760px;margin:0 auto;overflow:hidden}.g.all{max-height:none!important}" +
             ".sa[hidden]{display:none}.sa{display:inline-flex;align-items:center;gap:8px;margin:26px auto 0;padding:10px 18px;border:0;border-radius:20px;background:transparent;color:" + hex(inkC) + ";font-size:16px}.sa:active{background:" + hex(chipC) + "}.sa svg{width:16px;height:16px;transition:transform .2s}.g.all+.sa svg{transform:rotate(180deg)}" +
             "a{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}" +
             "a{width:88px;color:" + hex(inkC) + ";text-decoration:none;font-size:13px}" +
             "a i{position:relative;display:grid;place-items:center;width:64px;height:64px;margin:0 auto 8px;border-radius:50%;background:" + hex(chipC) + ";font-style:normal;overflow:hidden}" +
             "a i b{font-size:26px}a i img{position:absolute;width:38px;height:38px;border-radius:9px;object-fit:contain;background:" + hex(chipC) + "}" +
             "a i img.own{width:100%;height:100%;border-radius:0;object-fit:cover}a:active i{box-shadow:0 0 0 2px " + hex(accent) + "}" +
-            ".sh{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:12px 20px;border:1px solid " + hex(lineC) + ";border-radius:24px;background:" + hex(chipC) + ";color:" + hex(inkC) + ";font-size:15px}.sh:active{box-shadow:0 0 0 2px " + hex(accent) + "}" +
+            ".sp{flex:1;min-height:28px}.sh{display:flex;align-items:center;gap:10px;padding:12px 20px;border:1px solid " + hex(lineC) + ";border-radius:24px;background:" + hex(chipC) + ";color:" + hex(inkC) + ";font-size:15px}.sh:active{box-shadow:0 0 0 2px " + hex(accent) + "}" +
             "a span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}" +
             "</style></head><body><div class=\"br\">" + logo + "<em>Klick<b>Dock</b></em></div><div class=\"g\">" + tiles + "</div>" +
-            "<div class=\"sh\" id=\"sh\" onclick=\"KDStart.shield()\">\uD83D\uDEE1\uFE0F <span id=\"shc\" style=\"display:inline\"></span></div>" +
             "<button class=\"sa\" id=\"sa\" hidden><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 9l6 6 6-6\"/></svg><span id=\"sat\">Show all</span></button>" +
+            "<div class=\"sp\"></div>" +
+            "<div class=\"sh\" id=\"sh\" onclick=\"KDStart.shield()\">\uD83D\uDEE1\uFE0F <span id=\"shc\" style=\"display:inline\"></span></div>" +
             "<script>var g=document.querySelector('.g'),sa=document.getElementById('sa'),held=false,tm=0;" +
             "function fit(){var a=g.querySelectorAll('a'),tops=[];g.classList.remove('all');g.style.maxHeight='none';for(var i=0;i<a.length;i++){var t=a[i].offsetTop;if(tops.indexOf(t)<0)tops.push(t)}" +
             "tops.sort(function(x,y){return x-y});if(tops.length>2){g.style.maxHeight=(tops[2]-g.offsetTop-22)+'px';sa.hidden=false}else{sa.hidden=true}document.getElementById('sat').textContent='Show all'}" +
@@ -1265,7 +1266,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     /** One row of the app's own menus. */
-    private class MItem(val label: String, val on: Boolean? = null, val enabled: Boolean = true, val sub: String? = null, val run: () -> Unit)
+    private class MItem(val label: String, val on: Boolean? = null, val enabled: Boolean = true, val sub: String? = null, val side: String? = null, val run: () -> Unit)
 
     /** A menu in the app's colours, so it matches the light and dark switch (the stock popup can't be themed). */
     private fun showThemedMenu(anchor: View, endAlign: Boolean, items: List<MItem>, title: String? = null, center: Boolean = false, keepFocus: Boolean = false) {
@@ -1317,6 +1318,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 lp.leftMargin = dp(16)
                 row.addView(box, lp)
             }
+            if (it0.side != null) {
+                val sv = android.widget.TextView(context)
+                sv.text = it0.side
+                sv.textSize = 14f
+                sv.setTextColor(accent)
+                sv.setPadding(dp(16), 0, 0, 0)
+                row.addView(sv)
+            }
             row.isEnabled = it0.enabled
             if (it0.enabled) row.setOnClickListener { pw?.dismiss(); it0.run() }
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (it0.sub != null) 52 else 40)))
@@ -1364,7 +1373,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         val shareUrl = if (Shield.stripOn) Shield.stripTracking(url) ?: url else url
         items.add(MItem("Shield", null, true, if (!adsOn) "Ad blocking is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
-        items.add(MItem("Theme", null, true, when (themeMode) { "light" -> "Light"; "dark" -> "Dark"; else -> "Device" }) { showThemeMenu() })
+        items.add(MItem("Theme", null, true, null, when (themeMode) { "light" -> "Light"; "dark" -> "Dark"; else -> "Device" }) { showThemeMenu() })
         items.add(MItem("Copy link", null, hasPage) { act.copyText(shareUrl) })
         if (resources.configuration.screenWidthDp < 600) {
             items.add(MItem("Share", null, hasPage) { act.shareText(shareUrl, t.title) })
@@ -1793,6 +1802,8 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         sec.setPadding(0, dp(16), 0, dp(2))
         box.addView(sec)
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        val wide = act.resources.configuration.screenWidthDp >= 600
+        val items = ArrayList<View>()   // the protection settings, laid out in two columns on wide screens so nothing needs scrolling
         fun toggle(label: String, caption: String, isOn: Boolean, change: (Boolean) -> Unit) {
             val r = LinearLayout(ctx)
             r.orientation = LinearLayout.HORIZONTAL
@@ -1809,7 +1820,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             sw.setOnCheckedChangeListener { _, v -> change(v) }
             r.addView(sw)
             r.setOnClickListener { sw.toggle() }
-            box.addView(r)
+            items.add(r)
         }
         toggle("HTTPS-only mode", "Opens sites securely", Shield.httpsOn) { Shield.httpsOn = it }
         toggle("Remove tracking parameters", "Cleans links you open and share", Shield.stripOn) { Shield.stripOn = it }
@@ -1843,10 +1854,24 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             }
             paint(cur)
             col.addView(seg)
-            box.addView(col)
+            items.add(col)
         }
         choice("Camera and microphone", "What to do when a site asks", Shield.camMode) { Shield.camMode = it }
         choice("Location", "What to do when a site asks", Shield.locMode) { Shield.locMode = it }
+        if (wide) {
+            var k = 0
+            while (k < items.size) {
+                val rowL = LinearLayout(ctx); rowL.orientation = LinearLayout.HORIZONTAL
+                for (c in 0..1) {
+                    val v = items.getOrNull(k + c)
+                    val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    if (c == 0) lp.rightMargin = dp(14) else lp.leftMargin = dp(14)
+                    rowL.addView(v ?: View(ctx), lp)
+                }
+                box.addView(rowL)
+                k += 2
+            }
+        } else items.forEach { box.addView(it) }
         val note = text("Fingerprinting and cookie changes apply to pages you open next.", 12f, mutedC)
         note.setPadding(0, dp(10), 0, dp(8)); box.addView(note)
         val sc = android.widget.ScrollView(ctx)
@@ -1854,7 +1879,13 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         AlertDialog.Builder(ctx).setView(sc)
             .setPositiveButton("Done", null)
             .setNeutralButton("Clear data…") { _, _ -> showClearData() }
-            .create().also { it.show(); themeDialog(it) }
+            .create().also {
+                it.show(); themeDialog(it)
+                if (wide) {
+                    val w = (act.resources.configuration.screenWidthDp - 48).coerceAtMost(760)
+                    it.window?.setLayout(dp(w), ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+            }
     }
 
     // sites the person allowed during this session, so a call doesn't ask again at every reload

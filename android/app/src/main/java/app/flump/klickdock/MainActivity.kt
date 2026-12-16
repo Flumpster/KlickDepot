@@ -677,6 +677,10 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun showBrowser() { runOnUiThread { browser.show() } }
 
+        /** The library asks the browser to step aside (its tabs stay) so a box it wants to show, like the update prompt, is seen. */
+        @JavascriptInterface
+        fun hideBrowser() { runOnUiThread { if (browser.isOpen) browser.hide() } }
+
         @JavascriptInterface
         fun openExternal(url: String, chooser: Boolean) { this@MainActivity.openExternal(url, chooser) }
 

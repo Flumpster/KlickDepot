@@ -142,6 +142,7 @@ async function atStart(attempt){
   try { const l = JSON.parse(lsGet(LATER, "{}")); if (l.v === rel.version && now() - l.t < 864e5) return; } catch (e) {}
   for (let k = 0; modals.length && k < 120; k++) await sleep(1000);   // wait for any open box (like the copied link offer) to close
   if (modals.length) return;
+  nat("hideBrowser");   // the box lives in the library, so a browser covering it steps aside (its tabs stay)
   // only tapping Later snoozes it, so a box that gets closed by something else doesn't hide the update
   const ans = await new Promise(res => modal({ title: "Update available", body: '<p class="muted" style="margin:6px 0 8px">' + esc("Version " + rel.version + " is ready. You have " + appVersion + ". Download it now?") + '</p>', cancelValue: false, onClose: v => res(v),
     actions: [{ label: "Later", value: "later" }, { label: "Download", cls: "pri", value: true }] }));

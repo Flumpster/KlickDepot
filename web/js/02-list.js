@@ -231,10 +231,12 @@ function renderSel(){
   if (!selecting) { bar.hidden = true; return; }
   bar.hidden = false;
   const vis = visibleLinks(), allSel = vis.length > 0 && vis.every(l => sel.has(l.id));
-  const allPinned = sel.size > 0 && db.links.filter(l => sel.has(l.id)).every(l => l.pin);
+  const selL = db.links.filter(l => sel.has(l.id)), pinnedN = selL.filter(l => l.pin).length;
+  const unpinMode = pinnedN * 2 > selL.length;   // mostly pinned: the button unpins, otherwise it pins
+  const pinName = (unpinMode ? "Unpin" : "Pin") + (pinnedN > 0 && pinnedN < selL.length ? " " + (unpinMode ? pinnedN : selL.length - pinnedN) : "");
   const b = (act, ic, nm) => '<button class="icon-btn" data-sel="' + act + '" aria-label="' + nm + '" title="' + nm + '">' + ic + '<span>' + nm + '</span></button>';
   bar.innerHTML = '<button class="icon-btn" data-sel="cancel" aria-label="Cancel">' + IC.x + '</button><span class="cnt">' + sel.size + '<span class="w"> selected</span></span>' +
-    b("all", IC.select, allSel ? "None" : "All") + b("open", IC.tabs, "Open") + b("move", IC.folder, "Move") + b("tag", IC.tag, "Tag") + b("pin", IC.pin, allPinned ? "Unpin" : "Pin") + b("del", IC.trash, "Delete");
+    b("all", IC.select, allSel ? "None" : "All") + b("open", IC.tabs, "Open") + b("move", IC.folder, "Move") + b("tag", IC.tag, "Tag") + b("pin", IC.pin, pinName) + b("del", IC.trash, "Delete");
 }
 function render(){
   const q = $("q"); if (q.value !== query) q.value = query;
@@ -268,7 +270,8 @@ async function selAction(a){
     const t = await promptBox("Add a tag", "Tag for " + plural(L.length, "link"), "", "Add");
     if (t) { const tag = canonTag(t); L.forEach(l => { if (!hasTag(l, tag)) l.tags.push(tag); }); persist(); clearSel(); render(); toast("Tagged " + plural(L.length, "link")); }
   } else if (a === "pin") {
-    const on = !L.every(l => l.pin); L.forEach(l => { l.pin = on; }); persist(); clearSel(); render(); toast(on ? "Pinned" : "Unpinned");
+    const on = !(L.filter(l => l.pin).length * 2 > L.length);   // same rule as the button label
+    const ch = L.filter(l => !!l.pin !== on); ch.forEach(l => { l.pin = on; }); persist(); clearSel(); render(); toast((on ? "Pinned " : "Unpinned ") + plural(ch.length, "link"));
   } else if (a === "del") {
     if (!(await confirmBox("Delete " + plural(L.length, "link") + "?", "They are removed from your library. You can undo right after.", "Delete", true))) return;
     withUndo("Deleted " + plural(L.length, "link"), () => { trashLinks(db.links.filter(l => sel.has(l.id))); db.links = db.links.filter(l => !sel.has(l.id)); }); clearSel(); render();
