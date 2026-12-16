@@ -29,6 +29,7 @@ object AdProxy {
 
     fun mark(host: String) { marks[host.lowercase()] = System.currentTimeMillis() + HOLD }
     fun unmark(host: String) { marks.remove(host.lowercase()) }
+    fun clearMarks() { marks.clear() }
 
     private fun refused(host: String): Boolean {
         val h = host.lowercase()

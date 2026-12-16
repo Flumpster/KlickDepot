@@ -813,6 +813,8 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun setHues(json: String) { runOnUiThread { browser.setHues(json) } }
+        @JavascriptInterface
+        fun setSuggest(json: String) { runOnUiThread { browser.setSuggest(json) } }
 
         @JavascriptInterface
         fun setStart(json: String) { runOnUiThread { browser.setStart(json) } }

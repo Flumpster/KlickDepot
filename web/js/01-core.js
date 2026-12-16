@@ -207,7 +207,9 @@ function pushStart(){ try {
   const pins = pinItems((db.links || []).filter(l => !isPrivLink(l)), false);
   const s = JSON.stringify({ logo: LOGO, pins }); if (s !== lastStart) { lastStart = s; nat("setStart", s); }
 } catch (e) {} }
-function pushHues(){ pushStart(); try { const s = JSON.stringify((db.links || []).map(l => [l.url, domain(l.url), linkHue(l)])); if (s !== lastHues) { lastHues = s; nat("setHues", s); } } catch (e) {} }
+let lastSug = "";
+function pushSuggest(){ try { const s = JSON.stringify((db.links || []).filter(l => !isPrivLink(l)).map(l => [l.url, (l.title || "").slice(0, 120)])); if (s !== lastSug) { lastSug = s; nat("setSuggest", s); } } catch (e) {} }
+function pushHues(){ pushSuggest(); pushStart(); try { const s = JSON.stringify((db.links || []).map(l => [l.url, domain(l.url), linkHue(l)])); if (s !== lastHues) { lastHues = s; nat("setHues", s); } } catch (e) {} }
 window.addEventListener("pagehide", flush);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 const byId = id => db.links.find(l => l.id === id);

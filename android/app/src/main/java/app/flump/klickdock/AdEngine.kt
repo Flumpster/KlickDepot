@@ -17,6 +17,9 @@ class AdEngine {
         const val T_PING = 512
         const val T_WS = 1024
         const val T_ALL = 2047
+        const val R_HIT = 1
+        const val R_ALLOW = 2
+        const val R_BLOCKED = 4
         const val T_POPUP = 2048   // only rules written with $popup, never part of T_ALL
         private const val HIDE = "{display:none!important}\n"
 
@@ -91,7 +94,8 @@ class AdEngine {
 
     // ---------- reading lists ----------
 
-    fun addList(text: String) {
+    /** [bare] is for lists the person added themselves: lines that are just a domain name block that site. Hosts file lines ("0.0.0.0 example.com") work in every list. */
+    fun addList(text: String, bare: Boolean = false) {
         var start = 0
         val n = text.length
         while (start < n) {
@@ -104,8 +108,23 @@ class AdEngine {
             if (line.isEmpty()) continue
             val c0 = line[0]
             if (c0 == '!' || c0 == '[') continue
-            try { addLine(line) } catch (e: Exception) { }
+            if (c0 == '#' && (line == "#" || line.startsWith("# ") || (bare && !line.startsWith("##") && !line.startsWith("#@") && !line.startsWith("#?") && !line.startsWith("#$") && !line.startsWith("#%")))) continue
+            try { if (!addHostLine(line, bare)) addLine(line) } catch (e: Exception) { }
         }
+    }
+
+    private fun hostOk(h: String) = h.length in 4..253 && h.contains('.') && h.all { (it in 'a'..'z') || (it in '0'..'9') || it == '.' || it == '-' || it == '_' } && !h.startsWith(".") && !h.endsWith(".")
+
+    /** Hosts file lines and (for the person's own lists) bare domain names. True when the line was one of those. */
+    private fun addHostLine(line: String, bare: Boolean): Boolean {
+        val l = line.substringBefore(" #").trim().lowercase()
+        val parts = l.split(' ', '\t').filter { it.isNotEmpty() }
+        if (parts.size >= 2 && (parts[0] == "0.0.0.0" || parts[0] == "127.0.0.1" || parts[0] == "::" || parts[0] == "::1")) {
+            for (i in 1 until parts.size) { val h = parts[i]; if (h != "localhost" && hostOk(h) && plainHost.add(h)) ruleCount++ }
+            return true
+        }
+        if (bare && parts.size == 1 && hostOk(l)) { if (plainHost.add(l)) ruleCount++; return true }
+        return false
     }
 
     private fun addLine(line: String) {
@@ -263,11 +282,16 @@ class AdEngine {
 
     // ---------- blocking ----------
 
-    fun shouldBlock(url: String, pageHost: String, type: Int): Boolean {
-        if (ruleCount == 0) return false
+    fun shouldBlock(url: String, pageHost: String, type: Int): Boolean = eval(url, pageHost, type, false) and R_BLOCKED != 0
+
+    /** For the "check the filtering" tool: [R_HIT] a blocking rule matches, [R_ALLOW] an exception rule matches, [R_BLOCKED] the request ends up blocked. */
+    fun inspect(url: String, pageHost: String, type: Int): Int = eval(url, pageHost, type, true)
+
+    private fun eval(url: String, pageHost: String, type: Int, full: Boolean): Int {
+        if (ruleCount == 0) return 0
         val u = url.lowercase()
         val host = hostOf(u)
-        if (host.isEmpty()) return false
+        if (host.isEmpty()) return 0
         val third = pageHost.isNotEmpty() && registrable(host) != registrable(pageHost)
         val toks = tokens(u)
         var important = false
@@ -287,21 +311,28 @@ class AdEngine {
             for (r in blockAny) if (matches(r, u, host, pageHost, third, type)) { hit = true; if (r.flags and F_IMPORTANT != 0) important = true }
             for (r in blockRe) if (matches(r, u, host, pageHost, third, type)) { hit = true; if (r.flags and F_IMPORTANT != 0) important = true }
         }
-        if (!hit) return false
-        if (important) return true
-        // exceptions
-        var h = host
-        while (true) {
-            val l = allowHost[h]
-            if (l != null) for (r in l) if (matches(r, u, host, pageHost, third, type)) return false
-            val dot = h.indexOf('.')
-            if (dot < 0) break
-            h = h.substring(dot + 1)
+        if (!hit && !full) return 0
+        // exceptions. An exception written with $important also wins over blocking rules written with $important.
+        var allowed = false
+        var allowedImp = false
+        run {
+            var h = host
+            while (true) {
+                val l = allowHost[h]
+                if (l != null) for (r in l) if (matches(r, u, host, pageHost, third, type)) { allowed = true; if (r.flags and F_IMPORTANT != 0) allowedImp = true }
+                val dot = h.indexOf('.')
+                if (dot < 0) break
+                h = h.substring(dot + 1)
+            }
+            for (t in toks) { val l = allowTok[t]; if (l != null) for (r in l) if (matches(r, u, host, pageHost, third, type)) { allowed = true; if (r.flags and F_IMPORTANT != 0) allowedImp = true } }
+            for (r in allowAny) if (matches(r, u, host, pageHost, third, type)) { allowed = true; if (r.flags and F_IMPORTANT != 0) allowedImp = true }
+            for (r in allowRe) if (matches(r, u, host, pageHost, third, type)) { allowed = true; if (r.flags and F_IMPORTANT != 0) allowedImp = true }
         }
-        for (t in toks) { val l = allowTok[t]; if (l != null) for (r in l) if (matches(r, u, host, pageHost, third, type)) return false }
-        for (r in allowAny) if (matches(r, u, host, pageHost, third, type)) return false
-        for (r in allowRe) if (matches(r, u, host, pageHost, third, type)) return false
-        return true
+        var res = 0
+        if (hit) res = res or R_HIT
+        if (allowed) res = res or R_ALLOW
+        if (hit && (if (important) !allowedImp else !allowed)) res = res or R_BLOCKED
+        return res
     }
 
     private fun tokens(u: String): List<String> {

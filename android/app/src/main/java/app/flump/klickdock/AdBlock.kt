@@ -1,50 +1,50 @@
 package app.flump.klickdock
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
-// Keeps the filter lists on the device, loads them into the blocker and refreshes them every few days.
+// Keeps the filter lists on the device, loads the ones that are switched on into the blocker and refreshes them every few days.
+// The person can switch lists off and add their own (adblock syntax, hosts files or plain domain lists).
 object AdBlock {
-    private val LISTS = listOf(
-        "ubo-filters" to "https://ublockorigin.github.io/uAssets/filters/filters.min.txt",
-        "ubo-badware" to "https://ublockorigin.github.io/uAssets/filters/badware.min.txt",
-        "ubo-privacy" to "https://ublockorigin.github.io/uAssets/filters/privacy.min.txt",
-        "ubo-unbreak" to "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt",
-        "ubo-quick-fixes" to "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt",
-        "easylist" to "https://easylist.to/easylist/easylist.txt",
-        "easyprivacy" to "https://easylist.to/easylist/easyprivacy.txt",
-        "ubo-annoyances" to "https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt",
-        "ubo-cookies" to "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt",
-        "antiadblock" to "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt",
-        "hagezi-light" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/light.txt",
-        "hagezi-xiaomi" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.xiaomi.txt",
-        "hagezi-apple" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.apple.txt",
-        "hagezi-oppo" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.oppo-realme.txt",
-        "hagezi-amazon" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.amazon.txt",
-        "hagezi-tiktok" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.tiktok.txt",
-        "peterlowe" to "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext"
+    class Def(val id: String, val url: String, val title: String, val builtin: Boolean)
+    class Info(val def: Def, val on: Boolean, val count: Int, val updated: Long, val failed: Boolean)
+
+    private val BUILTIN = listOf(
+        Def("ubo-filters", "https://ublockorigin.github.io/uAssets/filters/filters.min.txt", "uBlock Origin filters", true),
+        Def("ubo-badware", "https://ublockorigin.github.io/uAssets/filters/badware.min.txt", "uBlock Origin badware", true),
+        Def("ubo-privacy", "https://ublockorigin.github.io/uAssets/filters/privacy.min.txt", "uBlock Origin privacy", true),
+        Def("ubo-unbreak", "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt", "uBlock Origin unbreak", true),
+        Def("ubo-quick-fixes", "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt", "uBlock Origin quick fixes", true),
+        Def("easylist", "https://easylist.to/easylist/easylist.txt", "EasyList", true),
+        Def("easyprivacy", "https://easylist.to/easylist/easyprivacy.txt", "EasyPrivacy", true),
+        Def("ubo-annoyances", "https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt", "uBlock Origin annoyances", true),
+        Def("ubo-cookies", "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt", "uBlock Origin cookie notices", true),
+        Def("antiadblock", "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt", "Anti-adblock filters", true),
+        Def("hagezi-light", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/light.txt", "HaGeZi Light", true),
+        Def("hagezi-xiaomi", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.xiaomi.txt", "HaGeZi Xiaomi trackers", true),
+        Def("hagezi-apple", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.apple.txt", "HaGeZi Apple trackers", true),
+        Def("hagezi-oppo", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.oppo-realme.txt", "HaGeZi Oppo and Realme trackers", true),
+        Def("hagezi-amazon", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.amazon.txt", "HaGeZi Amazon trackers", true),
+        Def("hagezi-tiktok", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.tiktok.txt", "HaGeZi TikTok trackers", true),
+        Def("peterlowe", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext", "Peter Lowe's ad servers", true)
     )
     private const val MAX_AGE = 3L * 24 * 3600 * 1000
 
     @Volatile private var engine: AdEngine? = null
-    @Volatile private var running = false
+    @Volatile private var starting = false
+    private val worker = Executors.newSingleThreadExecutor()
+    private val counts = ConcurrentHashMap<String, Int>()
+    private val failedIds = ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var note = ""
+    @Volatile private var updated = 0L
 
     fun ready() = engine != null
-
-    // a short plain line for the Shield panel, so a low score can be traced to the lists
-    @Volatile private var note = ""
-    @Volatile private var failed = ""
-    @Volatile private var updated = 0L
-    fun status(): String {
-        val e = engine
-        if (e != null) {
-            val age = if (updated > 0) ((System.currentTimeMillis() - updated) / 3600000L).let { if (it < 1) "just now" else if (it < 48) "${it}h ago" else "${it / 24}d ago" } else "unknown"
-            return "Filter lists: " + e.ruleCount + " rules loaded, updated " + age + (if (failed.isNotEmpty()) ". Not downloaded: $failed" else "")
-        }
-        return "Filter lists not loaded" + (if (note.isNotEmpty()) ": $note" else " yet") + (if (failed.isNotEmpty()) ". Not downloaded: $failed" else "")
-    }
 
     fun shouldBlock(url: String, pageHost: String, type: Int): Boolean {
         val e = engine ?: return false
@@ -66,40 +66,262 @@ object AdBlock {
         return try { e.css(host) } catch (x: Throwable) { "" }
     }
 
-    // loads what is saved, then fetches fresh lists when they are old or missing
-    fun start(ctx: Context) {
-        if (running) return
-        running = true
-        val app = ctx.applicationContext
-        Thread {
-            try {
-                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-                val dir = File(app.filesDir, "adlists").also { it.mkdirs() }
-                if (engine == null) build(dir)
-                val stamp = File(dir, "stamp")
-                val last = try { stamp.readText().trim().toLong() } catch (e: Exception) { 0L }
-                updated = last
-                if (System.currentTimeMillis() - last > MAX_AGE || engine == null || LISTS.any { !File(dir, it.first + ".txt").exists() }) {
-                    var got = 0
-                    val bad = ArrayList<String>()
-                    note = "downloading"
-                    for ((name, url) in LISTS) if (download(url, File(dir, "$name.txt"))) got++ else bad.add(name)
-                    failed = bad.joinToString(", ")
-                    if (got > 0) { val now = System.currentTimeMillis(); stamp.writeText(now.toString()); updated = now; build(dir) } else note = "no list could be downloaded"
-                }
-            } catch (e: Throwable) {
-                note = e.javaClass.simpleName + (e.message?.let { " " + it.take(60) } ?: "")
-            } finally { running = false }
-        }.start()
+    // ---- which lists there are ----
+    private fun cfg(ctx: Context) = ctx.applicationContext.getSharedPreferences("adlists_cfg", Context.MODE_PRIVATE)
+    private fun dirOf(ctx: Context) = File(ctx.applicationContext.filesDir, "adlists").also { it.mkdirs() }
+
+    private fun customDefs(ctx: Context): List<Def> {
+        val out = ArrayList<Def>()
+        try {
+            val a = JSONArray(cfg(ctx).getString("custom", "[]"))
+            for (i in 0 until a.length()) { val o = a.getJSONObject(i); out.add(Def(o.getString("id"), o.getString("url"), o.getString("name"), false)) }
+        } catch (e: Exception) { }
+        return out
     }
 
-    private fun build(dir: File) {
-        val e = AdEngine()
-        for ((name, _) in LISTS) {
-            val f = File(dir, "$name.txt")
-            if (f.exists()) try { e.addList(f.readText()) } catch (x: Exception) { }
+    private fun saveCustom(ctx: Context, list: List<Def>) {
+        val a = JSONArray()
+        list.forEach { a.put(JSONObject().put("id", it.id).put("url", it.url).put("name", it.title)) }
+        cfg(ctx).edit().putString("custom", a.toString()).apply()
+    }
+
+    private fun offSet(ctx: Context): Set<String> {
+        val out = HashSet<String>()
+        try { val a = JSONArray(cfg(ctx).getString("off", "[]")); for (i in 0 until a.length()) out.add(a.getString(i)) } catch (e: Exception) { }
+        return out
+    }
+
+    private fun saveOff(ctx: Context, s: Set<String>) { cfg(ctx).edit().putString("off", JSONArray(s.toList()).toString()).apply() }
+
+    private fun allDefs(ctx: Context): List<Def> = BUILTIN + customDefs(ctx)
+    private fun enabledDefs(ctx: Context): List<Def> { val off = offSet(ctx); return allDefs(ctx).filter { it.id !in off } }
+    private fun fileOf(ctx: Context, d: Def) = File(dirOf(ctx), d.id + ".txt")
+
+    /** Everything the list manager shows. */
+    fun infos(ctx: Context): List<Info> {
+        val off = offSet(ctx)
+        return allDefs(ctx).map { d ->
+            val f = fileOf(ctx, d)
+            Info(d, d.id !in off, counts[d.id] ?: 0, if (f.exists()) f.lastModified() else 0L, d.id in failedIds)
         }
-        if (!e.isEmpty()) engine = e else note = "the saved lists are empty"
+    }
+
+    /** A short plain line for the Shield panel, so a low score can be traced to the lists. */
+    fun status(): String {
+        val e = engine
+        if (e != null) {
+            val age = if (updated > 0) ((System.currentTimeMillis() - updated) / 3600000L).let { if (it < 1) "just now" else if (it < 48) "${it}h ago" else "${it / 24}d ago" } else "unknown"
+            return "Filter lists: " + e.ruleCount + " rules loaded, updated " + age
+        }
+        return "Filter lists not loaded" + (if (note.isNotEmpty()) ": $note" else " yet")
+    }
+
+    // ---- loading and updating ----
+    /** Loads what is saved, then fetches lists that are old or missing. */
+    fun start(ctx: Context) {
+        if (starting) return
+        starting = true
+        val app = ctx.applicationContext
+        worker.execute {
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                refresh(app, false)
+            } catch (e: Throwable) {
+                note = e.javaClass.simpleName + (e.message?.let { " " + it.take(60) } ?: "")
+            } finally { starting = false }
+        }
+    }
+
+    /** Downloads the lists that are switched on when they are old (or when forced), or only the missing ones. Returns how many worked and how many didn't. */
+    private fun refresh(app: Context, force: Boolean): Pair<Int, Int> {
+        if (engine == null) build(app)
+        val stamp = File(dirOf(app), "stamp")
+        val last = try { stamp.readText().trim().toLong() } catch (e: Exception) { 0L }
+        updated = last
+        val defs = enabledDefs(app)
+        val stale = force || System.currentTimeMillis() - last > MAX_AGE || engine == null
+        val todo = if (stale) defs else defs.filter { !fileOf(app, it).exists() }
+        if (todo.isEmpty()) return Pair(0, 0)
+        note = "downloading"
+        var got = 0; var bad = 0
+        for (d in todo) { if (download(d.url, fileOf(app, d))) { got++; failedIds.remove(d.id) } else { bad++; failedIds.add(d.id) } }
+        if (got > 0) {
+            if (stale) { val now = System.currentTimeMillis(); stamp.writeText(now.toString()); updated = now }
+            build(app)
+        } else note = "no list could be downloaded"
+        return Pair(got, bad)
+    }
+
+    private fun countLines(t: String): Int {
+        var n = 0
+        var start = 0
+        while (start < t.length) {
+            var end = t.indexOf('\n', start)
+            if (end < 0) end = t.length
+            if (end > start) { val c = t[start]; if (c != '!' && c != '[' && c != '#' && c != '\r' && c != '\n') n++ else if (c == '#' && start + 1 < t.length && t[start + 1] == '#') n++ }
+            start = end + 1
+        }
+        return n
+    }
+
+    private fun build(app: Context) {
+        val e = AdEngine()
+        val newCounts = HashMap<String, Int>()
+        for (d in enabledDefs(app)) {
+            val f = fileOf(app, d)
+            if (f.exists()) try { val t = f.readText(); e.addList(t, !d.builtin); newCounts[d.id] = countLines(t) } catch (x: Throwable) { }
+        }
+        try { val uf = userFile(app); if (uf.exists()) { val ut = uf.readText(); e.addList(ut, true); newCounts["user"] = countLines(ut) } } catch (x: Throwable) { }
+        counts.clear(); counts.putAll(newCounts)
+        if (!e.isEmpty()) { engine = e; note = "" } else { engine = null; note = "no lists are switched on" }
+    }
+
+    // ---- the list manager's actions, each done in the background and then calling [done] ----
+    fun setOn(ctx: Context, id: String, on: Boolean, done: () -> Unit) {
+        val app = ctx.applicationContext
+        val s = HashSet(offSet(app))
+        if (on) s.remove(id) else s.add(id)
+        saveOff(app, s)
+        worker.execute {
+            try {
+                if (on) { val d = allDefs(app).firstOrNull { it.id == id }; if (d != null && !fileOf(app, d).exists()) { if (download(d.url, fileOf(app, d))) failedIds.remove(id) else failedIds.add(id) } }
+                build(app)
+            } catch (e: Throwable) { }
+            done()
+        }
+    }
+
+    /** Adds a list of the person's own. [done] gets null when it worked, or a short reason. */
+    fun add(ctx: Context, name: String, url: String, done: (String?) -> Unit) {
+        val app = ctx.applicationContext
+        val u = url.trim()
+        if (!(u.startsWith("https://") || u.startsWith("http://")) || u.length < 10) { done("The address needs to start with https://"); return }
+        val all = allDefs(app)
+        if (all.any { it.url.equals(u, ignoreCase = true) }) { done("That list is already there"); return }
+        val title = name.trim().ifEmpty { try { URL(u).host } catch (e: Exception) { "My list" } }.take(60)
+        val d = Def("c" + System.currentTimeMillis(), u, title, false)
+        worker.execute {
+            try {
+                if (!download(u, fileOf(app, d))) { done("Couldn’t download that list"); return@execute }
+                saveCustom(app, customDefs(app) + d)
+                build(app)
+                done(null)
+            } catch (e: Throwable) { done("Couldn’t add that list") }
+        }
+    }
+
+    /** Adds and removes lists picked from the catalogue in one go, with a single rebuild. [done] gets how many couldn't be downloaded. */
+    fun applyCatalog(ctx: Context, add: List<AdCatalog.Cat>, removeIds: List<String>, done: (Int) -> Unit) {
+        val app = ctx.applicationContext
+        worker.execute {
+            var bad = 0
+            try {
+                val cur = ArrayList(customDefs(app))
+                val off = HashSet(offSet(app))
+                for (id in removeIds) { cur.removeAll { it.id == id }; File(dirOf(app), "$id.txt").delete(); failedIds.remove(id); off.remove(id) }
+                for (c in add) {
+                    if (cur.any { it.id == c.id }) continue
+                    val d = Def(c.id, c.url, c.name, false)
+                    if (download(c.url, fileOf(app, d))) cur.add(d) else bad++
+                }
+                saveCustom(app, cur)
+                saveOff(app, off)
+                build(app)
+            } catch (e: Throwable) { }
+            done(bad)
+        }
+    }
+
+    fun remove(ctx: Context, id: String, done: () -> Unit) {
+        val app = ctx.applicationContext
+        saveCustom(app, customDefs(app).filter { it.id != id })
+        val s = HashSet(offSet(app)); if (s.remove(id)) saveOff(app, s)
+        worker.execute {
+            try { File(dirOf(app), "$id.txt").delete(); failedIds.remove(id); build(app) } catch (e: Throwable) { }
+            done()
+        }
+    }
+
+    // ---- the person's own rules (a text box, like "Custom filtering rules" in AdGuard Home) ----
+    private fun userFile(ctx: Context) = File(dirOf(ctx), "user.txt")
+
+    fun userRules(ctx: Context): String = try { userFile(ctx).let { if (it.exists()) it.readText() else "" } } catch (e: Exception) { "" }
+
+    fun setUserRules(ctx: Context, text: String, done: () -> Unit) {
+        val app = ctx.applicationContext
+        worker.execute {
+            try {
+                val f = userFile(app)
+                val tmp = File(f.path + ".tmp")
+                tmp.writeText(text.replace("\r\n", "\n").trimEnd() + "\n")
+                tmp.renameTo(f)
+                build(app)
+                AdProxy.clearMarks()
+            } catch (e: Throwable) { }
+            done()
+        }
+    }
+
+    /** Blocks or unblocks a whole host with one line in the person's rules, and takes out the opposite line if it is there. */
+    fun userHost(ctx: Context, host: String, block: Boolean, done: () -> Unit) {
+        val h = host.trim().lowercase()
+        val rule = (if (block) "" else "@@") + "||" + h + "^\$important"
+        val opposite = (if (block) "@@" else "") + "||" + h + "^\$important"
+        val lines = userRules(ctx).split('\n').map { it.trimEnd('\r') }.filter { it.isNotBlank() && it.trim() != opposite }.toMutableList()
+        if (lines.none { it.trim() == rule }) lines.add(rule)
+        setUserRules(ctx, lines.joinToString("\n"), done)
+    }
+
+    /** Tells which lists block a host name, like "Check the filtering" in AdGuard Home. [done] gets the answer in plain words. */
+    fun check(ctx: Context, input: String, done: (String) -> Unit) {
+        val app = ctx.applicationContext
+        val h = input.trim().lowercase().removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':')
+        if (h.isEmpty() || !h.contains('.')) { done("Type a host name, like ads.example.com"); return }
+        worker.execute {
+            val e = engine
+            if (e == null) { done("The filter lists are not loaded yet"); return@execute }
+            val url = "https://$h/"
+            val r = try { e.inspect(url, "", AdEngine.T_ALL) } catch (x: Throwable) { 0 }
+            val blockers = ArrayList<String>()
+            val excepters = ArrayList<String>()
+            fun test(name: String, text: String, bare: Boolean) {
+                try {
+                    val x = AdEngine(); x.addList(text, bare)
+                    val v = x.inspect(url, "", AdEngine.T_ALL)
+                    if (v and AdEngine.R_BLOCKED != 0) blockers.add(name)
+                    else if (v and AdEngine.R_ALLOW != 0) excepters.add(name)
+                } catch (x: Throwable) { }
+            }
+            try {
+                val uf = userFile(app)
+                if (uf.exists()) test("Your custom rules", uf.readText(), true)
+                val off = offSet(app)
+                for (d in allDefs(app)) {
+                    if (d.id in off) continue
+                    val f = fileOf(app, d)
+                    if (f.exists()) test(d.title, f.readText(), !d.builtin)
+                }
+            } catch (x: Throwable) { }
+            val sb = StringBuilder()
+            if (r and AdEngine.R_BLOCKED != 0) {
+                sb.append("Blocked")
+                if (blockers.isNotEmpty()) sb.append(" by:\n").append(blockers.joinToString("\n") { "• $it" })
+            } else {
+                sb.append("Not blocked")
+                if (r and AdEngine.R_HIT != 0) sb.append(". A rule matches but an exception allows it")
+                if (excepters.isNotEmpty()) sb.append("\nAllowed by:\n").append(excepters.joinToString("\n") { "• $it" })
+            }
+            done(sb.toString())
+        }
+    }
+
+    /** Downloads every list that is switched on again. [done] gets how many worked and how many didn't. */
+    fun update(ctx: Context, done: (Int, Int) -> Unit) {
+        val app = ctx.applicationContext
+        worker.execute {
+            val r = try { refresh(app, true) } catch (e: Throwable) { Pair(0, 1) }
+            done(r.first, r.second)
+        }
     }
 
     private fun download(url: String, dest: File): Boolean {
@@ -115,7 +337,10 @@ object AdBlock {
                 while (true) { val n = ins.read(buf); if (n < 0) break; total += n; if (total > 25_000_000L) throw Exception("too big"); out.write(buf, 0, n) }
             } }
             c.disconnect()
-            if (total < 200) { tmp.delete(); return false }
+            if (total < 20) { tmp.delete(); return false }
+            // a web page instead of a list
+            val head = tmp.inputStream().use { val b = ByteArray(200); val n = it.read(b); String(b, 0, maxOf(n, 0)).trimStart() }
+            if (head.startsWith("<")) { tmp.delete(); return false }
             tmp.renameTo(dest)
         } catch (e: Exception) { false }
     }
