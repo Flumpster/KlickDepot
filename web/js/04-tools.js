@@ -10,7 +10,8 @@ function toolsMenu(){
     { icon: IC.download, label: "Backup and restore", fn: backupDialog },
     "-",
     SHOW_NAT ? { icon: IC.full, label: db.settings.fullscreen ? "Exit full screen" : "Full screen", fn: () => { db.settings.fullscreen = !db.settings.fullscreen; persist(); nat("setLibFull", !!db.settings.fullscreen); } } : null,
-    { icon: IC.gear, label: "Settings", fn: settingsDialog }
+    { icon: IC.gear, label: "Settings", fn: settingsDialog },
+    { icon: IC.info, label: "About", fn: aboutDialog }
   ]);
 }
 

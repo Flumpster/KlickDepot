@@ -115,9 +115,9 @@ function flagsHtml(l){
   let f = "";
   if (l.pin) f += '<span class="flag pin" title="Pinned">' + IC.pin + '</span>';
   if (l.later && !l.read) f += '<span class="flag unread">' + IC.later + 'Unread</span>';
-  else if (l.later) f += '<span class="flag" title="In the reading list">' + IC.later + '</span>';
-  if (isDead(l)) f += '<span class="flag dead">' + IC.alert + 'Dead</span>';
-  else if (isMoved(l)) f += '<span class="flag moved">Moved</span>';
+  else if (l.later) f += '<span class="flag" title="In the reading list">' + IC.later + 'Read</span>';
+  if (isDead(l)) f += '<span class="flag dead">' + IC.linkoff + 'Dead</span>';
+  else if (isMoved(l)) f += '<span class="flag moved">' + IC.link + 'Moved</span>';
   if (l.note) f += '<span class="flag" title="Has a note">' + IC.note + '</span>';
   return f;
 }
@@ -620,3 +620,46 @@ function listAct(a){
 }
 function openDrawer(){ document.body.classList.add("drawer"); $("scrim").hidden = false; }
 function closeDrawer(){ document.body.classList.remove("drawer"); $("scrim").hidden = true; }
+
+// ---- card labels: when they do not fit beside the menu button, the last ones fold into a +N chip ----
+function fitFlags(){
+  document.querySelectorAll("#content .card .flags").forEach(box => {
+    box.querySelectorAll(".flagx").forEach(x => x.remove());
+    box.closest(".card").querySelectorAll(".flagpop").forEach(x => x.remove());
+    const fl = [...box.querySelectorAll(".flag")];
+    fl.forEach(f => f.classList.remove("fit-hide"));
+    const card = box.closest(".card"), more = card.querySelector(".more");
+    const room = card.clientWidth - box.offsetLeft - (more ? more.offsetWidth + 16 : 10);
+    const width = () => fl.filter(f => !f.classList.contains("fit-hide")).reduce((s, f, i) => s + f.offsetWidth + (i ? 6 : 0), 0);
+    if (fl.length < 2 || width() <= room) return;
+    const chip = document.createElement("span");
+    chip.className = "flag flagx"; chip.setAttribute("role", "button");
+    box.appendChild(chip);
+    let hid = [];
+    while (fl.length - hid.length > 1) {
+      const f = fl[fl.length - 1 - hid.length];
+      f.classList.add("fit-hide"); hid.push(f);
+      chip.textContent = "+" + hid.length;
+      if (width() + 6 + chip.offsetWidth <= room) break;
+    }
+    chip.dataset.names = hid.reverse().map(f => (f.textContent.trim() || f.getAttribute("title") || "").replace(/^In the reading list$/, "Read")).join(", ");
+  });
+}
+let fitQueued = false;
+const fitObs = new MutationObserver(queueFit);
+function queueFit(){ if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; try { fitFlags(); } catch (e) {} fitObs.takeRecords(); }); }
+fitObs.observe($("content") || document.body, { childList: true, subtree: true });
+window.addEventListener("resize", queueFit);
+document.addEventListener("click", e => {
+  const x = e.target.closest && e.target.closest(".flagx"), had = document.querySelector(".flagpop");
+  const hadCard = had && had.parentElement;
+  if (had) had.remove();
+  if (!x) return;
+  e.stopPropagation(); e.preventDefault();
+  const box = x.parentElement, card = box.closest(".card");
+  if (hadCard === card) return;
+  const pop = document.createElement("div");
+  pop.className = "flagpop"; pop.style.left = (box.offsetLeft + x.offsetLeft) + "px"; pop.style.top = (box.offsetTop + x.offsetTop + x.offsetHeight + 3) + "px";
+  box.querySelectorAll(".flag.fit-hide").forEach(f => { const c = f.cloneNode(true); c.classList.remove("fit-hide"); if (!c.textContent.trim() && c.title) c.appendChild(document.createTextNode(c.title === "In the reading list" ? "Read" : c.title === "Has a note" ? "Note" : c.title)); pop.appendChild(c); });
+  card.appendChild(pop); const over = pop.offsetLeft + pop.offsetWidth - (card.clientWidth - 8); if (over > 0) pop.style.left = Math.max(8, pop.offsetLeft - over) + "px"; fitObs.takeRecords();
+}, true);

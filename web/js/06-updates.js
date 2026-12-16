@@ -110,8 +110,8 @@ async function runUpdate(rel){
 
 let latestRel = null;
 function aboutSection(box){
-  box.innerHTML = '<div class="aboutHead">' + LOGO + '<b>KlickDock</b></div><div class="sw"><div class="st"><b>' + esc(appVersion ? "Version " + appVersion : "Version") + '</b><span id="verMsg">' + esc(updateNote()) + '</span></div><div style="display:flex;gap:8px;flex:none"><button class="btn sm" id="verCheck">Check for updates</button><button class="btn sm pri" id="verGet"' + (latestRel ? "" : " hidden") + '>Update</button></div></div>' +
-    '<p class="muted" style="font-size:13px;margin:18px 0 0">Made by Flump. Your links stay on this device. No accounts, no ads, no tracking.</p>';
+  box.innerHTML = '<div class="aboutCard"><div class="aboutHead">' + LOGO + '<div class="aboutName"><b>KlickDock</b><span>' + esc(appVersion ? "Version " + appVersion : "Version unknown") + '</span></div></div><div class="aboutUpd"><span id="verMsg">' + esc(updateNote()) + '</span><div class="aboutBtns"><button class="btn sm" id="verCheck">Check for updates</button><button class="btn sm pri" id="verGet"' + (latestRel ? "" : " hidden") + '>Update</button></div></div></div>' +
+    '<p class="muted" style="font-size:13px;margin:14px 2px 0">Made by Flump. Your links stay on this device. No accounts, no ads, no tracking.</p>';
   const msg = box.querySelector("#verMsg"), chk = box.querySelector("#verCheck"), get = box.querySelector("#verGet");
   get.onclick = () => { if (latestRel) runUpdate(latestRel); };
   chk.onclick = async () => {
@@ -126,7 +126,7 @@ function aboutSection(box){
     chk.disabled = false;
   };
 }
-function updateNote(){ return latestRel ? "Version " + latestRel.version + " is available." : (appVersion ? "Checks GitHub for newer versions." : "Version unknown in this view."); }
+function updateNote(){ return latestRel ? "Version " + latestRel.version + " is available." : "Checks GitHub for newer versions."; }
 const LATER = "kd.updlater";
 // Looks quietly a little after the app starts and again when it comes back to the front after an hour away.
 let lastUpdCheck = 0;
