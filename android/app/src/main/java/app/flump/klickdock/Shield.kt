@@ -18,10 +18,11 @@ object Shield {
     const val POPUPS = 1
     const val PARAMS = 2
     const val HTTPS = 3
+    const val PERMS = 4
 
-    private val NAMES = arrayOf("ads", "popups", "params", "https")
+    private val NAMES = arrayOf("ads", "popups", "params", "https", "perms")
     private lateinit var prefs: SharedPreferences
-    private val pending = LongArray(4)
+    private val pending = LongArray(5)
     private val handler = Handler(Looper.getMainLooper())
     private var flushQueued = false
     private val httpOk = HashSet<String>()
@@ -47,6 +48,22 @@ object Shield {
         get() = ::prefs.isInitialized && prefs.getBoolean("strip", true)
         set(v) { if (::prefs.isInitialized) prefs.edit().putBoolean("strip", v).apply() }
 
+    var dntOn: Boolean
+        get() = !::prefs.isInitialized || prefs.getBoolean("dnt", true)
+        set(v) { if (::prefs.isInitialized) prefs.edit().putBoolean("dnt", v).apply() }
+
+    var thirdOff: Boolean
+        get() = ::prefs.isInitialized && prefs.getBoolean("third", false)
+        set(v) { if (::prefs.isInitialized) prefs.edit().putBoolean("third", v).apply() }
+
+    var fpOn: Boolean
+        get() = ::prefs.isInitialized && prefs.getBoolean("fp", false)
+        set(v) { if (::prefs.isInitialized) prefs.edit().putBoolean("fp", v).apply() }
+
+    var safeOn: Boolean
+        get() = !::prefs.isInitialized || prefs.getBoolean("safe", true)
+        set(v) { if (::prefs.isInitialized) prefs.edit().putBoolean("safe", v).apply() }
+
     // ---------- counters ----------
 
     @Synchronized fun count(kind: Int) {
@@ -59,7 +76,7 @@ object Shield {
         if (!::prefs.isInitialized) return
         val e = prefs.edit()
         var sum = 0L
-        for (i in 0..3) {
+        for (i in 0..4) {
             if (pending[i] > 0) {
                 e.putLong("t_" + NAMES[i], prefs.getLong("t_" + NAMES[i], 0L) + pending[i])
                 sum += pending[i]

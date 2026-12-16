@@ -16,6 +16,7 @@ object AdBlock {
         "easylist" to "https://easylist.to/easylist/easylist.txt",
         "easyprivacy" to "https://easylist.to/easylist/easyprivacy.txt",
         "ubo-annoyances" to "https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt",
+        "ubo-cookies" to "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt",
         "antiadblock" to "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt",
         "peterlowe" to "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext"
     )

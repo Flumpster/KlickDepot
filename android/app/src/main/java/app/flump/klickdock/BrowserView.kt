@@ -521,6 +521,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
         return WebResourceResponse(mime, "utf-8", 200, "OK", headers, java.io.ByteArrayInputStream(body))
     }
+    /** Do Not Track and Global Privacy Control for pages that look at them, and a lighter fingerprint when that switch is on. */
+    private val PRIVACY_JS = "(function(){try{if(!window.kdab)return;var d=function(o,k,v){try{Object.defineProperty(o,k,{get:function(){return v},configurable:true})}catch(e){}};" +
+        "if(kdab.dnt()){d(navigator,'doNotTrack','1');d(navigator,'globalPrivacyControl',true);}" +
+        "if(kdab.fp(location.hostname)){d(navigator,'hardwareConcurrency',4);d(navigator,'deviceMemory',8);" +
+        "var n=Math.floor(Math.random()*3)+1;var tdu=HTMLCanvasElement.prototype.toDataURL;HTMLCanvasElement.prototype.toDataURL=function(){try{var c=this.getContext('2d');if(c&&this.width>16&&this.height>16){var p=c.getImageData(0,0,1,1);p.data[0]=(p.data[0]+n)&255;c.putImageData(p,0,0);}}catch(e){}return tdu.apply(this,arguments)};" +
+        "var gid=CanvasRenderingContext2D.prototype.getImageData;CanvasRenderingContext2D.prototype.getImageData=function(){var r=gid.apply(this,arguments);try{if(r.data.length>64)r.data[0]=(r.data[0]+n)&255}catch(e){}return r};}" +
+        "}catch(e){}})();"
     private val CHROME_JS = "try{if(!window.chrome)window.chrome={app:{isInstalled:false},runtime:{}}}catch(e){}"
     private val AD_JS = "(function(){try{if(!location.hostname)return;function go(){if(document.getElementById('kd-ab'))return;var c=window.kdab?kdab.css(location.hostname):'';if(!c)return;var s=document.createElement('style');s.id='kd-ab';s.textContent=c;document.documentElement.appendChild(s)}if(document.documentElement)go();else{var o=new MutationObserver(function(){if(document.documentElement){o.disconnect();go()}});o.observe(document,{childList:true})}}catch(e){}})();"
 
@@ -588,14 +595,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         s.mediaPlaybackRequiresUserGesture = true
         if (!priv) {
             CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(w, !Shield.thirdOff)
         } else {
             try {
                 val cm = ProfileStore.getInstance().getOrCreateProfile(PRIVATE_PROFILE).cookieManager
                 cm.setAcceptCookie(true)
-                cm.setAcceptThirdPartyCookies(w, true)
+                cm.setAcceptThirdPartyCookies(w, !Shield.thirdOff)
             } catch (e: Exception) { }
         }
+        applySafe(w)
         w.setBackgroundColor(Color.WHITE)
         // sites are shown as they are: no forced dark mode on top of them
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, false) } catch (e: Exception) { }
@@ -606,6 +614,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             @JavascriptInterface
             fun js(host: String): String = if (adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)) AdBlock.js(host) else "[]"
             @JavascriptInterface
+            fun dnt(): Boolean = Shield.dntOn
+            @JavascriptInterface
+            fun fp(host: String): Boolean = Shield.fpOn && !humanCheckHost(host)
+            @JavascriptInterface
             fun wall(host: String): Boolean = adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)
         }, "kdab")
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, AD_JS, setOf("*")) } catch (e: Exception) { }
@@ -615,6 +627,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, WallJs.JS, setOf("*")) } catch (e: Exception) { }
         // a real Chrome has window.chrome, Google's sign-in page looks for it
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com")) } catch (e: Exception) { }
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, PRIVACY_JS, setOf("*")) } catch (e: Exception) { }
         w.webViewClient = client(t)
         w.webChromeClient = chrome(t)
         w.setDownloadListener { u, ua, cd, mime, _ -> act.handleDownload(u, ua, cd, mime) }
@@ -632,6 +645,18 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (t.loaded) return
         t.loaded = true
         if (t.url.isNotEmpty()) t.web.loadUrl(cleanUrl(t, t.url))
+    }
+
+    private fun privacyHeaders(): Map<String, String> = if (Shield.dntOn) mapOf("DNT" to "1", "Sec-GPC" to "1") else emptyMap()
+
+    private fun applySafe(w: WebView) {
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) WebSettingsCompat.setSafeBrowsingEnabled(w.settings, Shield.safeOn) } catch (e: Exception) { }
+    }
+
+    /** Applies the Shield switches that need a change on tabs that are already open. */
+    private fun applyShield() {
+        (normalTabs + privateTabs).forEach { applySafe(it.web); try { CookieManager.getInstance().setAcceptThirdPartyCookies(it.web, !Shield.thirdOff) } catch (e: Exception) { } }
+        try { val cm = ProfileStore.getInstance().getOrCreateProfile(PRIVATE_PROFILE).cookieManager; privateTabs.forEach { cm.setAcceptThirdPartyCookies(it.web, !Shield.thirdOff) } } catch (e: Exception) { }
     }
 
     /** The address a page load should really use: tracking parameters taken out and plain http moved to https. */
@@ -1167,7 +1192,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val c = cleanUrl(t, u)
         t.url = c
         t.loaded = true
-        t.web.loadUrl(c)
+        t.web.loadUrl(c, privacyHeaders())
         act.ensureLocalNet(u)
         showAddress()
         updateNav()
@@ -1603,9 +1628,9 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         override fun onShowFileChooser(webView: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean =
             act.chooseFile(callback, params)
 
-        override fun onPermissionRequest(request: PermissionRequest) { request.deny() }
+        override fun onPermissionRequest(request: PermissionRequest) { request.deny(); Shield.count(Shield.PERMS); post { act.toast("Blocked a camera or microphone request") } }
 
-        override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) { callback.invoke(origin, false, false) }
+        override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) { callback.invoke(origin, false, false); Shield.count(Shield.PERMS); post { act.toast("Blocked a location request") } }
 
         override fun onShowCustomView(view: View, callback: CustomViewCallback) {
             if (customView != null) { callback.onCustomViewHidden(); return }
@@ -1681,6 +1706,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         row("Pop-ups", Shield.total(Shield.POPUPS).toString())
         row("Tracking parameters removed", Shield.total(Shield.PARAMS).toString())
         row("Pages moved to HTTPS", Shield.total(Shield.HTTPS).toString())
+        row("Camera, mic and location requests blocked", Shield.total(Shield.PERMS).toString())
         val since = Shield.since()
         if (since.isNotEmpty()) { val s = text("Counting since $since", 13f, mutedC); s.setPadding(0, dp(6), 0, dp(10)); box.addView(s) }
         fun toggle(label: String, on: Boolean, change: (Boolean) -> Unit) {
@@ -1692,6 +1718,12 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         }
         toggle("HTTPS-only mode", Shield.httpsOn) { Shield.httpsOn = it }
         toggle("Remove tracking parameters", Shield.stripOn) { Shield.stripOn = it }
+        toggle("Send Do Not Track", Shield.dntOn) { Shield.dntOn = it }
+        toggle("Block third-party cookies", Shield.thirdOff) { Shield.thirdOff = it; applyShield() }
+        toggle("Reduce fingerprinting", Shield.fpOn) { Shield.fpOn = it }
+        toggle("Warn about dangerous sites", Shield.safeOn) { Shield.safeOn = it; applyShield() }
+        val note = text("Camera, microphone and location are always blocked. Fingerprinting and cookie changes apply to pages you open next.", 12f, mutedC)
+        note.setPadding(0, dp(8), 0, dp(8)); box.addView(note)
         val sc = android.widget.ScrollView(ctx)
         sc.addView(box)
         AlertDialog.Builder(ctx).setTitle("Shield").setView(sc)
