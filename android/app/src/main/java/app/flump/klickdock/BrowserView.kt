@@ -442,8 +442,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     // ---------- ad blocker ----------
     @Volatile private var adsOn = prefs.getBoolean("adblock", true)
     @Volatile private var adsOff: Set<String> = prefs.getStringSet("adoff", emptySet()) ?: emptySet()
-    init { if (adsOn) AdBlock.start(act) }
-    fun setAdblock(on: Boolean) { adsOn = on; prefs.edit().putBoolean("adblock", on).apply(); if (on) AdBlock.start(act) }
+    init { if (adsOn) { AdBlock.start(act); AdProxy.start(act) } }
+    fun setAdblock(on: Boolean) { adsOn = on; prefs.edit().putBoolean("adblock", on).apply(); if (on) { AdBlock.start(act); AdProxy.start(act) } else AdProxy.stop() }
     // sites the person turned blocking off for in private tabs. Kept in memory only and gone when private mode ends.
     @Volatile private var privAdsOff: Set<String> = emptySet()
     private fun siteOff(host: String, isPriv: Boolean = false): Boolean {
@@ -496,6 +496,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         return (x == "www.google.com" || x == "www.gstatic.com") && path.startsWith("/recaptcha/")
     }
     /** What a blocked request gets back. It fails like a real network error (as uBlock Origin does), except Google ad scripts, which get a harmless stand-in so pages calling them keep working. */
+    /** The Google ad scripts get a harmless stand-in instead of being dropped, because pages call adsbygoogle and googletag straight away. */
+    private fun standIn(r: WebResourceRequest): Boolean {
+        val path = (r.url.path ?: "").lowercase()
+        val host = (r.url.host ?: "").lowercase()
+        val accept = r.requestHeaders["Accept"] ?: ""
+        val ext = path.substringAfterLast('.', "")
+        val adHost = host.contains("googlesyndication") || host.contains("doubleclick") || host.contains("googletagservices") || host.contains("adservice") || path.contains("adsbygoogle") || path.contains("/pagead/")
+        return adHost && (ext == "js" || ext == "mjs" || accept.contains("javascript"))
+    }
     private fun blockedResponse(r: WebResourceRequest, soft: Boolean = false): WebResourceResponse {
         val u = r.url
         val path = (u.path ?: "").lowercase()
@@ -1513,6 +1522,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.isForMainFrame) {
+                request.url.host?.let { AdProxy.unmark(it) }   // opening a site as a page always works
                 if (t.popupFrom != null && popupCheck(t, request.url.toString())) return blockedResponse(request, true)
                 return null
             }
@@ -1525,6 +1535,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (!AdBlock.shouldBlock(u, page, reqType(request))) return null
             t.blocked++
             Shield.count(Shield.ADS)
+            // When the whole host is blocked, the request goes on to the app's own proxy, which drops it, so the page gets a real network error.
+            val h = request.url.host
+            if (h != null && AdProxy.active() && !standIn(request) && AdBlock.shouldBlock(request.url.scheme + "://" + h + "/", page, reqType(request))) {
+                AdProxy.mark(h)
+                return null
+            }
             return blockedResponse(request)
         }
 
