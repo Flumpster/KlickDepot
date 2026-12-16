@@ -400,20 +400,26 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     @Volatile private var adsOff: Set<String> = prefs.getStringSet("adoff", emptySet()) ?: emptySet()
     init { if (adsOn) AdBlock.start(act) }
     fun setAdblock(on: Boolean) { adsOn = on; prefs.edit().putBoolean("adblock", on).apply(); if (on) AdBlock.start(act) }
-    private fun siteOff(host: String): Boolean {
+    // sites the person turned blocking off for in private tabs. Kept in memory only and gone when private mode ends.
+    @Volatile private var privAdsOff: Set<String> = emptySet()
+    private fun siteOff(host: String, isPriv: Boolean = false): Boolean {
+        val set = if (isPriv) privAdsOff else adsOff
         var h = host.removePrefix("www.")
         while (true) {
-            if (h in adsOff) return true
+            if (h in set) return true
             val d = h.indexOf('.'); if (d < 0) return false
             h = h.substring(d + 1)
         }
     }
-    private fun toggleSite(host: String) {
+    private fun toggleSite(host: String, isPriv: Boolean) {
         val h = host.removePrefix("www.")
-        val n = HashSet(adsOff)
-        if (!n.remove(h)) n.add(h)
-        adsOff = n
-        prefs.edit().putStringSet("adoff", n).apply()
+        val n = HashSet(if (isPriv) privAdsOff else adsOff)
+        if (siteOff(h, isPriv)) {
+            // off for this site, maybe through a parent domain: take out every entry that covers it
+            var x = h
+            while (true) { n.remove(x); val d = x.indexOf('.'); if (d < 0) break; x = x.substring(d + 1) }
+        } else n.add(h)
+        if (isPriv) privAdsOff = n else { adsOff = n; prefs.edit().putStringSet("adoff", n).apply() }
     }
     private fun reqType(r: WebResourceRequest): Int {
         val ext = (r.url.path ?: "").lowercase().substringAfterLast('.', "")
@@ -480,7 +486,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         w.visibility = View.GONE
         w.addJavascriptInterface(object {
             @JavascriptInterface
-            fun css(host: String): String = if (adsOn && !siteOff(host)) AdBlock.css(host) else ""
+            fun css(host: String): String = if (adsOn && !siteOff(host, t.priv)) AdBlock.css(host) else ""
         }, "kdab")
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, AD_JS, setOf("*")) } catch (e: Exception) { }
         w.webViewClient = client(t)
@@ -585,7 +591,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (priv) switchMode(false)
         try { ProfileStore.getInstance().getProfile(PRIVATE_PROFILE)?.let { it.cookieManager.removeAllCookies(null); it.webStorage.deleteAllData() } } catch (e: Exception) { }
         privateTabs.toList().forEach { content.removeView(it.web); it.web.stopLoading(); it.web.destroy() }
-        privateTabs.clear()
+        privateTabs.clear(); privAdsOff = emptySet()
         otherCurrent = null
         postDelayed({ wipePrivateProfile(0) }, 400L)
         if (hideIfNoTabs && normalTabs.isEmpty()) { saveTabs(); notifyTabs(); hide() }
@@ -1067,7 +1073,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     private fun openMenu(t: Tab, saved: Boolean) {
-        val url = t.web.url ?: t.url
+        val url = listOf(t.web.url, t.url).firstOrNull { it != null && it.startsWith("http") } ?: (t.web.url ?: t.url)
         val hasPage = url.startsWith("http")
         val items = ArrayList<MItem>()
         items.add(MItem("New tab") { newTab() })
@@ -1086,9 +1092,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             t.web.reload()
         })
         if (adsOn) {
-            val ph = AdEngine.hostOf(url)
-            val off = ph.isNotEmpty() && siteOff(ph)
-            items.add(MItem("Block ads on this site", !off, hasPage && ph.isNotEmpty(), if (off || t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { toggleSite(ph); t.web.reload() })
+            val ph = AdEngine.hostOf(url).ifEmpty { try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" } }
+            val off = ph.isNotEmpty() && siteOff(ph, t.priv)
+            items.add(MItem("Block ads on this site", !off, ph.isNotEmpty(), if (off || t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { toggleSite(ph, t.priv); act.toast(if (siteOff(ph, t.priv)) "Ads allowed on " + ph.removePrefix("www.") else "Blocking ads on " + ph.removePrefix("www.")); t.web.reload() })
         }
         items.add(MItem("Close this tab") { closeTab(t) })
         items.add(MItem("Close all tabs") { closeAll() })
@@ -1137,7 +1143,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             val u = request.url.toString()
             if (!u.startsWith("http")) return null
             val page = AdEngine.hostOf(t.url)
-            if (page.isNotEmpty() && siteOff(page)) return null
+            if (page.isNotEmpty() && siteOff(page, t.priv)) return null
             if (!AdBlock.shouldBlock(u, page, reqType(request))) return null
             t.blocked++
             return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
