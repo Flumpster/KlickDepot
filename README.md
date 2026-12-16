@@ -54,6 +54,13 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 
 <table>
   <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-edit.png"><img src="docs/screenshots/phone-edit-light.png" alt="Phone: adding or editing a link" width="280"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-image.png"><img src="docs/screenshots/phone-image-light.png" alt="Phone: editing a card picture" width="280"></picture></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-1.png"><img src="docs/screenshots/phone-1-light.png" alt="Phone: your library" width="280"></picture></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-2.png"><img src="docs/screenshots/phone-2-light.png" alt="Phone: reading list" width="280"></picture></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-3.png"><img src="docs/screenshots/phone-3-light.png" alt="Phone: menu and folders" width="280"></picture></td>
