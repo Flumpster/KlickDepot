@@ -9,6 +9,7 @@ function toolsMenu(){
     { icon: IC.merge, label: "Find duplicates", fn: dupesDialog },
     { icon: IC.download, label: "Backup and restore", fn: backupDialog },
     "-",
+    SHOW_NAT ? { icon: IC.full, label: db.settings.fullscreen ? "Exit full screen" : "Full screen", fn: () => { db.settings.fullscreen = !db.settings.fullscreen; persist(); nat("setLibFull", !!db.settings.fullscreen); } } : null,
     { icon: IC.gear, label: "Settings", fn: settingsDialog }
   ]);
 }
@@ -342,7 +343,7 @@ function checkDialog(list){
   m.body.addEventListener("click", e => {
     const f = e.target.closest("[data-fix]"), d = e.target.closest("[data-del]");
     if (f) { const l = byId(f.dataset.fix); if (l) { l.url = l.st.to; l.st = null; persist(); render(); f.closest(".res").remove(); } }
-    if (d) { const l = byId(d.dataset.del); if (l) { db.links = db.links.filter(x => x.id !== l.id); persist(); render(); d.closest(".res").remove(); toast("Deleted"); } }
+    if (d) { const l = byId(d.dataset.del); if (l) { trashLinks([l]); db.links = db.links.filter(x => x.id !== l.id); persist(); render(); d.closest(".res").remove(); toast("Deleted"); } }
   });
 }
 

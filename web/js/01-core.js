@@ -44,6 +44,7 @@ const IC = {
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   inbox: svg('<path d="M3 13l3-8h12l3 8v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zM3 13h5l1 3h6l1-3h5"/>'),
   layers: svg('<path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5" />'),
+  full: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
   link: svg('<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>'),
   select: svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>'),
   merge: svg('<path d="M6 4v6a4 4 0 004 4h4a4 4 0 014 4v2M18 4v6M6 20v-2"/>'),
@@ -104,8 +105,8 @@ const plural = (n, a, b) => n + " " + (n === 1 ? a : (b || a + "s"));
 
 // ---- saved data ----
 const KEY = "kd1";
-const DEFAULTS = { lockWhen: "away", theme: "system", openMode: "internal", chooser: false, clip: true, showPriv: true, pinCards: false, adblock: true, view: "cards", sort: "new", engine: "ddg", lastBackup: 0 };
-let db = { v: 1, links: [], folders: [], settings: { ...DEFAULTS } };
+const DEFAULTS = { lockWhen: "away", theme: "system", openMode: "internal", chooser: false, clip: true, showPriv: true, pinCards: false, adblock: true, privPins: false, fullscreen: false, view: "cards", sort: "new", engine: "ddg", lastBackup: 0 };
+let db = { v: 1, links: [], folders: [], settings: { ...DEFAULTS }, trash: [] };
 function fixLink(l){
   if (!l || typeof l !== "object") return null;
   const url = cleanUrl(l.url); if (!url) return null;
@@ -133,7 +134,7 @@ function fixData(j){
 function loadDb(){
   try {
     const j = JSON.parse(lsGet(KEY, ""));
-    if (j && Array.isArray(j.links)) { const d = fixData(j); db = { v: 1, links: d.links, folders: d.folders, settings: { ...DEFAULTS, ...(j.settings || {}) } }; }
+    if (j && Array.isArray(j.links)) { const d = fixData(j); db = { v: 1, links: d.links, folders: d.folders, settings: { ...DEFAULTS, ...(j.settings || {}) }, trash: Array.isArray(j.trash) ? j.trash.map(x => { const l = x && fixLink(x.l); return l ? { at: +x.at || Date.now(), l } : null; }).filter(Boolean) : [] }; }
   } catch (e) {}
 }
 let saveT = 0;
@@ -157,8 +158,19 @@ function flush(){
 // The built-in browser colours each tab letter the same as that link in the library.
 let lastHues = "";
 let lastStart = "";
+// The pinned links the built-in browser's new tab page shows. Icons for the private folder's pins are only ones kept inside the link, nothing is fetched.
+function pinItems(list, own){
+  return list.filter(l => l.pin).sort((a, b) => a.added - b.added).slice(0, 60).map(l => ({ d: l.id, u: l.url, t: (l.title || domain(l.url) || "").slice(0, 60), i: l.ico && l.ico.length < 60000 ? l.ico : (!own && l.icon && l.icon.length < 20000 ? l.icon : ""), o: l.ico ? 1 : 0, h: linkHue(l), c: (l.title || domain(l.url) || "?").trim().charAt(0).toUpperCase() }));
+}
+// Called by the browser when private mode is entered (the lock has just been passed).
+window.__privStart = () => {
+  if (!NATIVE) return;
+  if (!db.settings.privPins) { nat("setStartPriv", ""); return; }
+  const arr = privOpen ? db.links.filter(isPrivLink) : loadPriv();
+  nat("setStartPriv", JSON.stringify({ pins: pinItems(arr, true) }));
+};
 function pushStart(){ try {
-  const pins = (db.links || []).filter(l => l.pin && !isPrivLink(l)).sort((a, b) => a.added - b.added).slice(0, 60).map(l => ({ d: l.id, u: l.url, t: (l.title || domain(l.url) || "").slice(0, 60), i: l.ico && l.ico.length < 60000 ? l.ico : (l.icon && l.icon.length < 20000 ? l.icon : ""), o: l.ico ? 1 : 0, h: linkHue(l), c: (l.title || domain(l.url) || "?").trim().charAt(0).toUpperCase() }));
+  const pins = pinItems((db.links || []).filter(l => !isPrivLink(l)), false);
   const s = JSON.stringify({ logo: LOGO, pins }); if (s !== lastStart) { lastStart = s; nat("setStart", s); }
 } catch (e) {} }
 function pushHues(){ pushStart(); try { const s = JSON.stringify((db.links || []).map(l => [l.url, domain(l.url), linkHue(l)])); if (s !== lastHues) { lastHues = s; nat("setHues", s); } } catch (e) {} }
@@ -177,11 +189,17 @@ const hasTag = (l, t) => l.tags.some(x => x.toLowerCase() === String(t).toLowerC
 function findByUrl(url){ const k = normKey(url); return db.links.find(l => normKey(l.url) === k); }
 
 // Undo for bigger changes: keeps the data from before and puts it back.
+// Deleted links wait in the trash (the last 200) until they are restored or deleted for good. The private folder's links never go there.
+function trashLinks(list){
+  const t = (list || []).filter(l => l && !isPrivLink(l)).map(l => ({ at: Date.now(), l }));
+  if (!t.length) return;
+  db.trash = t.concat(db.trash || []).slice(0, 200);
+}
 function withUndo(label, fn){
-  const before = JSON.stringify({ links: db.links, folders: db.folders });
+  const before = JSON.stringify({ links: db.links, folders: db.folders, trash: db.trash || [] });
   fn();
   persist(); render();
-  toast(label, { action: "Undo", fn: () => { const j = JSON.parse(before); db.links = j.links; db.folders = j.folders; persist(); render(); } });
+  toast(label, { action: "Undo", fn: () => { const j = JSON.parse(before); db.links = j.links; db.folders = j.folders; db.trash = j.trash || []; persist(); render(); } });
 }
 
 // ---- the Android bridge ----

@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Message
 import android.text.InputType
 import android.text.TextUtils
@@ -46,6 +47,8 @@ import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.webkit.ProfileStore
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
@@ -76,6 +79,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var chip: LinearLayout? = null
         var label: TextView? = null
         var priv = false
+        var closing = false
         @Volatile var blocked = 0
     }
 
@@ -202,6 +206,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         addrBox.addView(engBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START).also { it.setMargins(dp(4), dp(4), 0, dp(4)) })
         shareBtn = icon(R.drawable.ic_share, "Share") { current?.let { t -> val u = t.web.url ?: t.url; if (u.startsWith("http")) act.shareText(u, t.title) } }
         closeBtn = icon(R.drawable.ic_close, "Close this tab") { current?.let { closeTab(it) } }
+        closeBtn.setPadding(dp(7), dp(7), dp(7), dp(7))
         layoutBtn = icon(R.drawable.ic_layout_top, "Tabs on top") {
             sideTabs = !sideTabs
             prefs.edit().putBoolean("side", sideTabs).apply()
@@ -244,6 +249,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 address.setText(current?.url ?: "")
                 address.post { address.selectAll() }
             } else showAddress()
+            updateNav()   // while typing, back, forward and reload give way to the search engine button, like on a new tab
         }
         column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
 
@@ -257,11 +263,6 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         addBtn = icon(R.drawable.ic_plus, "New tab") { newTab() }
         topRow.orientation = LinearLayout.HORIZONTAL
         topRow.gravity = Gravity.CENTER_VERTICAL
-        val appIcon = android.widget.ImageView(act)
-        appIcon.setImageResource(brandRes); brandIcons.add(appIcon)
-        appIcon.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        appIcon.isClickable = false
-        topRow.addView(appIcon, LinearLayout.LayoutParams(dp(30), dp(30)).also { it.setMargins(dp(8), 0, dp(4), 0) })
         topRow.addView(strip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         column.addView(topRow, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))   // tabs on top, the address bar under them   // tabs on top, the address bar under them
 
@@ -311,8 +312,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             it.setColorFilter(inkC)
             it.background = ripple(0)
         }
+        // the menu button is an orange circle with orange dots, like the menu buttons in the library
+        moreBtn.setColorFilter(accent)
+        val ring = GradientDrawable()
+        ring.shape = GradientDrawable.OVAL
+        ring.setColor(0)
+        ring.setStroke(dp(2), accent)
+        moreBtn.background = android.graphics.drawable.InsetDrawable(ring, dp(5))
         // the mask lights up while private mode is on
-        maskBtn.contentDescription = if (priv) "Leave private mode" else "Private mode"
+        maskBtn.contentDescription = if (priv) "Exit private mode" else "Private mode"
         if (priv) {
             val lit = GradientDrawable()
             lit.cornerRadius = dp(12).toFloat()
@@ -330,7 +338,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         address.background = null
         progress.progressTintList = android.content.res.ColorStateList.valueOf(accent)
         progress.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0)
-        (normalTabs + privateTabs).forEach { it.web.setBackgroundColor(bgC) }
+        (normalTabs + privateTabs).forEach { it.web.setBackgroundColor(Color.WHITE) }   // pages are drawn on white like in Chrome, a page with no background of its own isn't turned dark
         redrawChips()
         buildStart()
         updateNav()
@@ -388,6 +396,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     private fun newTab() {
+        // an empty tab that hasn't been used yet is the new tab. Another one isn't made until it has a page.
+        tabs.firstOrNull { it.url.isEmpty() && it.web.url == null }?.let { select(it); return }
         if (tabs.size >= maxTabs) { act.toast("Too many tabs open. Close a few first."); return }
         val t = addTab("", false)
         select(t)
@@ -437,13 +447,87 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             else -> AdEngine.T_XHR or AdEngine.T_SCRIPT or AdEngine.T_OTHER
         }
     }
+    /** "Are you human" checks (Cloudflare, hCaptcha, reCAPTCHA, Arkose, GeeTest) never get blocked or hidden. Blocking part of one makes it spin and ask again. */
+    private fun humanCheckHost(h: String): Boolean {
+        val x = h.lowercase()
+        return x == "challenges.cloudflare.com" || x.endsWith(".hcaptcha.com") || x == "hcaptcha.com" || x.endsWith(".arkoselabs.com") ||
+            x.endsWith(".funcaptcha.com") || x.endsWith(".geetest.com") || x == "recaptcha.net" || x.endsWith(".recaptcha.net")
+    }
+    private fun humanCheckUrl(u: Uri): Boolean {
+        val h = u.host ?: return false
+        if (humanCheckHost(h)) return true
+        val path = u.path ?: ""
+        if (path.startsWith("/cdn-cgi/")) return true
+        val x = h.lowercase()
+        return (x == "www.google.com" || x == "www.gstatic.com") && path.startsWith("/recaptcha/")
+    }
+    /** What a blocked request gets back. A script, picture or page that answers normally (and empty) doesn't trip the "this file failed to load" checks sites use to spot a blocker. */
+    private fun blockedResponse(r: WebResourceRequest): WebResourceResponse {
+        val u = r.url
+        val path = (u.path ?: "").lowercase()
+        val host = (u.host ?: "").lowercase()
+        val accept = r.requestHeaders["Accept"] ?: ""
+        val origin = r.requestHeaders["Origin"]
+        val headers = HashMap<String, String>()
+        headers["Access-Control-Allow-Origin"] = origin ?: "*"
+        if (origin != null) headers["Access-Control-Allow-Credentials"] = "true"
+        headers["Cache-Control"] = "no-store"
+        val ext = path.substringAfterLast('.', "")
+        val adHost = host.contains("googlesyndication") || host.contains("doubleclick") || host.contains("googletagservices") || host.contains("adservice") || path.contains("adsbygoogle") || path.contains("/pagead/")
+        val mime: String
+        val body: ByteArray
+        when {
+            ext == "js" || ext == "mjs" || accept.contains("javascript") -> {
+                mime = "application/javascript"
+                body = (if (adHost) "(function(){try{window.adsbygoogle=window.adsbygoogle||{push:function(){}};window.googletag=window.googletag||{cmd:[],apiReady:true,pubads:function(){return{}}};}catch(e){}})();" else "/* blocked */").toByteArray()
+            }
+            ext in setOf("png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "avif", "bmp") || (accept.contains("image/") && !accept.contains("text/html")) -> {
+                mime = "image/gif"
+                body = android.util.Base64.decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", android.util.Base64.DEFAULT)
+            }
+            ext == "css" || accept.contains("text/css") -> { mime = "text/css"; body = ByteArray(0) }
+            accept.contains("text/html") -> { mime = "text/html"; body = ByteArray(0) }
+            ext == "json" -> { mime = "application/json"; body = "{}".toByteArray() }
+            else -> { mime = "text/plain"; body = ByteArray(0) }
+        }
+        return WebResourceResponse(mime, "utf-8", 200, "OK", headers, java.io.ByteArrayInputStream(body))
+    }
+    private val CHROME_JS = "try{if(!window.chrome)window.chrome={app:{isInstalled:false},runtime:{}}}catch(e){}"
     private val AD_JS = "(function(){try{if(!location.hostname)return;function go(){if(document.getElementById('kd-ab'))return;var c=window.kdab?kdab.css(location.hostname):'';if(!c)return;var s=document.createElement('style');s.id='kd-ab';s.textContent=c;document.documentElement.appendChild(s)}if(document.documentElement)go();else{var o=new MutationObserver(function(){if(document.documentElement){o.disconnect();go()}});o.observe(document,{childList:true})}}catch(e){}})();"
 
-    private fun cleanUa(ua: String): String = ua.replace("; wv)", ")").replace(Regex(" Version/\\d+(\\.\\d+)*"), "")
+    /** The page sees the same user agent Chrome sends: no "wv", no Version/4.0, the frozen device part and a Chrome/NNN.0.0.0 version. */
+    private fun cleanUa(ua: String): String {
+        val v = Regex("Chrome/(\\d+)").find(ua)?.groupValues?.get(1) ?: "124"
+        return "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$v.0.0.0 Mobile Safari/537.36"
+    }
 
-    private fun desktopUa(): String {
-        val v = Regex("Chrome/([\\d.]+)").find(defaultUa)?.groupValues?.get(1) ?: "124.0.0.0"
-        return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$v Safari/537.36"
+    private fun chromeMajor(): String = Regex("Chrome/(\\d+)").find(defaultUa)?.groupValues?.get(1) ?: "124"
+
+    private fun desktopUa(): String =
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeMajor()}.0.0.0 Safari/537.36"
+
+    /** Makes the tab look like Chrome to sites. Google's sign-in refuses a web view, and tells by the X-Requested-With header (our package name), the client hint brands (Android WebView) and a missing window.chrome. */
+    private fun chromeLike(w: WebView, desktop: Boolean) {
+        val st = w.settings
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) WebSettingsCompat.setRequestedWithHeaderOriginAllowList(st, emptySet()) } catch (e: Exception) { }
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+                val m = chromeMajor()
+                val full = "$m.0.0.0"
+                fun b(n: String, v: String, f: String) = UserAgentMetadata.BrandVersion.Builder().setBrand(n).setMajorVersion(v).setFullVersion(f).build()
+                val md = UserAgentMetadata.Builder()
+                    .setBrandVersionList(listOf(b("Chromium", m, full), b("Google Chrome", m, full), b("Not_A Brand", "24", "24.0.0.0")))
+                    .setFullVersion(full)
+                    .setPlatform(if (desktop) "Linux" else "Android")
+                    .setPlatformVersion(if (desktop) "6.5.0" else Build.VERSION.RELEASE + ".0.0")
+                    .setMobile(!desktop)
+                    .setArchitecture(if (desktop) "x86" else "")
+                    .setBitness(if (desktop) 64 else UserAgentMetadata.BITNESS_DEFAULT)
+                    .setModel("")
+                    .build()
+                WebSettingsCompat.setUserAgentMetadata(st, md)
+            }
+        } catch (e: Exception) { }
     }
 
     private fun addTab(url: String, activate: Boolean, existing: WebView? = null): Tab {
@@ -471,6 +555,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // new tabs start as desktop sites when the setting says so, and the tab menu can still flip one tab
         t.desktop = prefs.getBoolean("deskdef", false)
         s.userAgentString = if (t.desktop) desktopUa() else defaultUa
+        chromeLike(w, t.desktop)
         s.mediaPlaybackRequiresUserGesture = true
         if (!priv) {
             CookieManager.getInstance().setAcceptCookie(true)
@@ -482,13 +567,17 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 cm.setAcceptThirdPartyCookies(w, true)
             } catch (e: Exception) { }
         }
-        w.setBackgroundColor(bgC)
+        w.setBackgroundColor(Color.WHITE)
+        // sites are shown as they are: no forced dark mode on top of them
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, false) } catch (e: Exception) { }
         w.visibility = View.GONE
         w.addJavascriptInterface(object {
             @JavascriptInterface
-            fun css(host: String): String = if (adsOn && !siteOff(host, t.priv)) AdBlock.css(host) else ""
+            fun css(host: String): String = if (adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)) AdBlock.css(host) else ""
         }, "kdab")
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, AD_JS, setOf("*")) } catch (e: Exception) { }
+        // a real Chrome has window.chrome, Google's sign-in page looks for it
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com")) } catch (e: Exception) { }
         w.webViewClient = client(t)
         w.webChromeClient = chrome(t)
         w.setDownloadListener { u, ua, cd, mime, _ -> act.handleDownload(u, ua, cd, mime) }
@@ -521,9 +610,20 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (!priv) prefs.edit().putInt("cur", tabs.indexOf(t)).apply()
     }
 
+    /** The tab shrinks and fades away first, so closing it can be seen. Then the page behind it changes. */
     private fun closeTab(t: Tab) {
+        if (t.closing) return
+        val chip = t.chip
+        if (chip == null || !chip.isAttachedToWindow) { closeTabNow(t); return }
+        t.closing = true
+        chip.animate().cancel()
+        chip.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(150).withEndAction { closeTabNow(t) }.start()
+    }
+
+    private fun closeTabNow(t: Tab) {
         val i = tabs.indexOf(t)
         if (i < 0) return
+        val wasCurrent = current === t
         tabs.removeAt(i)
         content.removeView(t.web)
         t.web.stopLoading()
@@ -537,9 +637,16 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             hide()
             return
         }
-        if (current === t) select(tabs[minOf(i, tabs.size - 1)]) else redrawChips()
+        if (wasCurrent) {
+            select(tabs[minOf(i, tabs.size - 1)])
+            // the page behind dips and comes back, so the change is seen
+            content.animate().cancel()
+            content.alpha = 0.25f
+            content.animate().alpha(1f).setDuration(180).start()
+        } else redrawChips()
         saveTabs()
         notifyTabs()
+        act.toast(if (tabs.size == 1) "Tab closed. 1 tab open" else "Tab closed. " + tabs.size + " tabs open")
     }
 
     private fun closeAll() {
@@ -581,6 +688,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (privateTabs.isEmpty()) wipePrivateProfile(0)
         switchMode(true)
         if (tabs.isEmpty()) newTab()
+        // the lock was just passed, so the private folder's pins can go to the new tab page, if the setting is on
+        act.js("try{__privStart()}catch(e){}")
     }
 
     /** Closes every private tab and wipes what they left. */
@@ -591,7 +700,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (priv) switchMode(false)
         try { ProfileStore.getInstance().getProfile(PRIVATE_PROFILE)?.let { it.cookieManager.removeAllCookies(null); it.webStorage.deleteAllData() } } catch (e: Exception) { }
         privateTabs.toList().forEach { content.removeView(it.web); it.web.stopLoading(); it.web.destroy() }
-        privateTabs.clear(); privAdsOff = emptySet()
+        privateTabs.clear(); privAdsOff = emptySet(); privStartData = ""
         otherCurrent = null
         postDelayed({ wipePrivateProfile(0) }, 400L)
         if (hideIfNoTabs && normalTabs.isEmpty()) { saveTabs(); notifyTabs(); hide() }
@@ -701,8 +810,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railBox.visibility = if (side) View.VISIBLE else View.GONE
         railLine.visibility = railBox.visibility
         if (side) {
-            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
-            bar.addView(addrBox, addr); bar.addView(closeBtn, btn()); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
+            bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn()); bar.addView(maskBtn, btn())
+            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
+            bar.addView(shareBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(moreBtn, btn())
             railBox.setPadding(0, dp(12), 0, dp(12))
             row.orientation = LinearLayout.VERTICAL
             row.gravity = Gravity.CENTER_HORIZONTAL
@@ -710,6 +820,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             rail.isVerticalScrollBarEnabled = false
             rail.isVerticalFadingEdgeEnabled = true
             rail.setFadingEdgeLength(dp(32))
+            railBox.addView(downBtn, LinearLayout.LayoutParams(dp(48), dp(48)).also { it.bottomMargin = dp(8) })
             rail.addView(row, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             railBox.addView(rail, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             val appIcon = android.widget.ImageView(act)
@@ -719,8 +830,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             railBox.addView(appIcon, LinearLayout.LayoutParams(dp(40), dp(40)).also { it.topMargin = dp(8) })
         } else {
             railBox.setPadding(0, 0, 0, 0)
-            bar.addView(downBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn())
-            bar.addView(addrBox, addr); bar.addView(shareBtn, btn()); bar.addView(moreBtn, btn())
+            bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn()); bar.addView(maskBtn, btn())
+            bar.addView(addrBox, addr); bar.addView(shareBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(moreBtn, btn())
+            topRow.addView(downBtn, 0, LinearLayout.LayoutParams(dp(44), dp(42)).also { it.setMargins(dp(2), 0, dp(2), 0) })
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
             row.setPadding(dp(6), 0, dp(6), 0)
@@ -777,6 +889,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     /** The library sends its logo and the pinned links (oldest pinned first) for the new-tab page. */
     fun setStart(json: String) { startData = json; buildStart() }
 
+    /** The private folder's pinned links, sent after the lock is passed on entering private mode, only when the setting is on. They are never kept. */
+    private var privStartData = ""
+    fun setStartPriv(json: String) { privStartData = json; if (priv) buildStart() }
+
     private fun hex(c: Int) = String.format("#%06X", c and 0xFFFFFF)
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
@@ -800,8 +916,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         try {
             val o = org.json.JSONObject(if (startData.isEmpty()) "{}" else startData)
             logo = o.optString("logo")
-            // private mode shows no saved links and loads no site icons
-            val arr = if (priv) JSONArray() else o.optJSONArray("pins") ?: JSONArray()
+            // private mode shows no saved links (and loads no site icons) unless the private folder's pins were switched on
+            val arr = if (priv) ((try { org.json.JSONObject(if (privStartData.isEmpty()) "{}" else privStartData).optJSONArray("pins") } catch (e: Exception) { null }) ?: JSONArray()) else o.optJSONArray("pins") ?: JSONArray()
             for (i in 0 until arr.length()) {
                 val e = arr.getJSONObject(i)
                 val col = Color.HSVToColor(floatArrayOf(e.optDouble("h", 0.0).toFloat(), if (light) 0.71f else 0.60f, if (light) 0.59f else 0.89f))
@@ -816,7 +932,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             "body{padding:6vh 16px 40px;text-align:center}" +
             ".br{display:flex;align-items:center;justify-content:center;gap:14px;font-weight:800;font-size:34px;letter-spacing:-.02em;margin:2vh 0 5vh}" +
             ".br svg{width:56px;height:56px}.br em{font-style:normal}.br em b{color:" + hex(accent) + "}" +
-            ".g{display:flex;flex-wrap:wrap;justify-content:center;gap:22px 10px;max-width:760px;margin:0 auto;max-height:268px;overflow:hidden}.g.all{max-height:none}" +
+            ".g{display:flex;flex-wrap:wrap;justify-content:center;gap:22px 10px;max-width:760px;margin:0 auto;overflow:hidden}.g.all{max-height:none!important}" +
             ".sa{display:inline-flex;align-items:center;gap:8px;margin:26px auto 0;padding:10px 18px;border:0;border-radius:20px;background:transparent;color:" + hex(inkC) + ";font-size:16px}.sa:active{background:" + hex(chipC) + "}.sa svg{width:16px;height:16px;transition:transform .2s}.g.all+.sa svg{transform:rotate(180deg)}" +
             "a{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}" +
             "a{width:88px;color:" + hex(inkC) + ";text-decoration:none;font-size:13px}" +
@@ -827,7 +943,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             "</style></head><body><div class=\"br\">" + logo + "<em>Klick<b>Depot</b></em></div><div class=\"g\">" + tiles + "</div>" +
             "<button class=\"sa\" id=\"sa\" hidden><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 9l6 6 6-6\"/></svg><span id=\"sat\">Show all</span></button>" +
             "<script>var g=document.querySelector('.g'),sa=document.getElementById('sa'),held=false,tm=0;" +
-            "if(g.scrollHeight>g.clientHeight+2)sa.hidden=false;" +
+            "function fit(){var a=g.querySelectorAll('a'),tops=[];g.classList.remove('all');g.style.maxHeight='none';for(var i=0;i<a.length;i++){var t=a[i].offsetTop;if(tops.indexOf(t)<0)tops.push(t)}" +
+            "tops.sort(function(x,y){return x-y});if(tops.length>2){g.style.maxHeight=(tops[2]-g.offsetTop-22)+'px';sa.hidden=false}else{sa.hidden=true}document.getElementById('sat').textContent='Show all'}" +
+            "fit();window.addEventListener('resize',fit);" +
             "sa.onclick=function(){g.classList.toggle('all');document.getElementById('sat').textContent=g.classList.contains('all')?'Show less':'Show all'};" +
             "g.addEventListener('contextmenu',function(e){e.preventDefault()});" +
             "g.addEventListener('pointerdown',function(e){var a=e.target.closest('a');if(!a)return;held=false;clearTimeout(tm);tm=setTimeout(function(){held=true;KDStart.hold(a.dataset.d,a.dataset.u,a.dataset.t)},520)});" +
@@ -835,10 +953,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             "g.addEventListener('click',function(e){var a=e.target.closest('a');if(!a)return;e.preventDefault();if(held){held=false;return}KDStart.open(a.dataset.u)});" +
             "</script></body></html>"
         sv.loadDataWithBaseURL("https://klickdepot.invalid/", html, "text/html", "utf-8", null)
+        updateNav()   // a blank tab shows this page even when its data arrived after the tab was made
     }
 
     /** Press and hold on a pinned tile: Edit, Unpin, Share or Delete. */
     private fun pinMenu(id: String, url: String, title: String) {
+        if (priv) { showThemedMenu(this, false, listOf(MItem("Share") { act.shareText(url, title) }), title.ifEmpty { hostOf(url) }, center = true); return }
         val q = org.json.JSONObject.quote(id)
         showThemedMenu(this, false, listOf(
             MItem("Edit") { hide(); act.js("try{KD.editLink(" + q + ")}catch(e){}") },
@@ -941,14 +1061,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun updateNav() {
         val w = current?.web
         val blank = current != null && current!!.url.isEmpty() && w?.url == null
-        val nav = if (blank) View.GONE else View.VISIBLE
+        val typing = address.hasFocus()
+        val nav = if (blank || typing) View.GONE else View.VISIBLE
         backBtn.visibility = nav; fwdBtn.visibility = nav; reloadBtn.visibility = nav
-        engBtn.visibility = if (blank) View.VISIBLE else View.GONE
+        engBtn.visibility = if (blank || typing) View.VISIBLE else View.GONE
         startView?.let { sv -> if (blank && sv.visibility != View.VISIBLE) { sv.visibility = View.VISIBLE; sv.bringToFront() } else if (!blank) sv.visibility = View.GONE }
         engBtn.text = curEngine().name.take(1) + "  ▾"
         engBtn.setTextColor(accent)
         engBtn.background = GradientDrawable().also { it.cornerRadius = dp(14).toFloat(); it.setColor(chipOnC) }
-        address.setPadding(if (blank) dp(66) else dp(14), 0, dp(14), 0)
+        address.setPadding(if (blank || typing) dp(66) else dp(14), 0, if (sideMode()) dp(40) else dp(14), 0)
         backBtn.alpha = if (w != null && w.canGoBack()) 1f else 0.35f
         fwdBtn.alpha = if (w != null && w.canGoForward()) 1f else 0.35f
         reloadBtn.setImageResource(if (progress.visibility == View.VISIBLE) R.drawable.ic_close else R.drawable.ic_reload)
@@ -976,8 +1097,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun showMenu() {
         val t = current ?: return
         val url = t.web.url ?: t.url
-        if (url.isEmpty() || priv) { openMenu(t, false); return }
-        act.isSaved(url) { saved -> openMenu(t, saved) }
+        if (url.isEmpty() || priv) { openMenu(t, "none"); return }
+        act.saveState(url) { st -> openMenu(t, st) }
     }
 
     /** One row of the app's own menus. */
@@ -1072,23 +1193,24 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
     }
 
-    private fun openMenu(t: Tab, saved: Boolean) {
+    private fun openMenu(t: Tab, state: String) {
+        val saved = state != "none"
         val url = listOf(t.web.url, t.url).firstOrNull { it != null && it.startsWith("http") } ?: (t.web.url ?: t.url)
         val hasPage = url.startsWith("http")
         val items = ArrayList<MItem>()
-        items.add(MItem("New tab") { newTab() })
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         items.add(MItem("Copy link", null, hasPage) { act.copyText(url) })
-        items.add(MItem("Share", null, hasPage) { act.shareText(url, t.title) })
         if (priv) {
             items.add(MItem("Save to KlickDepot…", null, hasPage) { act.savePrivateLink(url, t.title) })
         } else {
             items.add(MItem(if (saved) "Saved in KlickDepot" else "Save to KlickDepot", null, hasPage && !saved) { act.saveToDepot(url, t.title) })
-            items.add(MItem("Read later in KlickDepot", null, hasPage) { act.saveToDepot(url, t.title, true) })
+            if (state == "later") items.add(MItem("Remove from reading list") { act.removeLater(url) })
+            else items.add(MItem("Read later in KlickDepot", null, hasPage) { act.saveToDepot(url, t.title, true) })
         }
         items.add(MItem("Desktop site", t.desktop) {
             t.desktop = !t.desktop
             t.web.settings.userAgentString = if (t.desktop) desktopUa() else defaultUa
+            chromeLike(t.web, t.desktop)
             t.web.reload()
         })
         if (adsOn) {
@@ -1096,9 +1218,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             val off = ph.isNotEmpty() && siteOff(ph, t.priv)
             items.add(MItem("Block ads on this site", !off, ph.isNotEmpty(), if (off || t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { toggleSite(ph, t.priv); act.toast(if (siteOff(ph, t.priv)) "Ads allowed on " + ph.removePrefix("www.") else "Blocking ads on " + ph.removePrefix("www.")); t.web.reload() })
         }
-        items.add(MItem("Close this tab") { closeTab(t) })
         items.add(MItem("Close all tabs") { closeAll() })
-        if (priv) items.add(MItem("Leave private mode") { leavePrivate(false); act.toast("Private tabs closed and cleared") })
+        if (priv) items.add(MItem("Exit private mode") { leavePrivate(false); act.toast("Private tabs closed and cleared") })
         showThemedMenu(moreBtn, true, items)
     }
 
@@ -1142,11 +1263,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (!adsOn || request.isForMainFrame) return null
             val u = request.url.toString()
             if (!u.startsWith("http")) return null
+            if (humanCheckUrl(request.url)) return null
             val page = AdEngine.hostOf(t.url)
             if (page.isNotEmpty() && siteOff(page, t.priv)) return null
             if (!AdBlock.shouldBlock(u, page, reqType(request))) return null
             t.blocked++
-            return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+            return blockedResponse(request)
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {

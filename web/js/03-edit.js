@@ -31,13 +31,15 @@ function quickSave(url, title, folder, later){
 window.KD = {
   editLink(id){ const l = byId(id); if (l) openEditor(l); },
   unpinLink(id){ const l = byId(id); if (l) { l.pin = false; persist(); render(); } },
-  deleteLink(id){ const l = byId(id); if (l) { db.links = db.links.filter(x => x.id !== id); persist(); render(); } },
+  deleteLink(id){ const l = byId(id); if (l) { trashLinks([l]); db.links = db.links.filter(x => x.id !== id); persist(); render(); } },
   saveFromBrowser(url, title, later){
     const had = findByUrl(url);
     if (had) { if (later && !had.later) { had.later = true; had.read = false; persist(); render(); return "later"; } return "exists"; }
     const l = quickSave(url, title, null, later); return l ? (later ? "later" : "added") : "bad";
   },
   isSaved(url){ return !!findByUrl(url); },
+  saveState(url){ const l = findByUrl(url); return !l ? "none" : l.later ? "later" : "saved"; },
+  removeLater(url){ const l = findByUrl(url); if (!l) return "bad"; l.later = false; persist(); render(); return "ok"; },
   // A link saved from a private tab goes into the private folder, even while that folder is locked.
   savePrivate(url, title){
     const u = cleanUrl(url); if (!u) return "bad";
@@ -79,8 +81,8 @@ function openEditor(link, pre){
     '<div class="fld"><label for="eTag">Tags</label><div class="tagwrap"><div class="chips" id="eChips"><input id="eTag" placeholder="Add a tag" autocomplete="off" autocapitalize="off" enterkeyhint="done"></div><div class="sugs" id="eSugs" hidden></div></div></div>' +
     '<div class="fld"><label for="eNote">Note</label><div class="inline top"><textarea class="field" id="eNote" placeholder="Why you saved it, a login hint, anything">' + esc(d.note) + '</textarea>' + clipBtns("eNote") + '</div></div>' +
     '<div class="fld"><span class="lbl">Open with</span><div class="seg full" id="eOpen">' + [["default", "Default"], ["internal", "KlickDepot"], ["external", "External"], ["ask", "Ask"]].map(([k, n]) => '<button type="button" data-v="' + k + '" class="' + (d.openIn === k ? "on" : "") + '">' + n + '</button>').join("") + '</div><span class="hint" id="eOpenHint"></span></div>' +
-    '<div class="fld"><span class="lbl">Card picture</span><div class="picbox" id="ePicPrev" role="button" tabindex="0"><div class="ph"><span></span></div><img class="fb" id="ePicCur" alt="" referrerpolicy="no-referrer" hidden><div class="picmsg">' + IC.plus + '<b>Choose a photo</b><span>It fills the top of the card</span></div></div><div class="picbtns"><button class="btn sm" type="button" id="ePicPick">' + IC.upload + '<span id="ePicPickT">Choose photo</span></button>' + (link && NATIVE ? '<button class="btn sm" type="button" id="ePicGet">' + IC.refresh + '<span>Page picture</span></button>' : "") + '<button class="btn sm" type="button" id="ePicDel">' + IC.trash + 'Remove</button></div><div class="muted" id="ePicHint" style="font-size:13px;margin-top:6px" hidden>Drag the picture to move it. Pinch or scroll to zoom.</div><input type="file" id="ePicIn" accept="image/*" hidden></div>' +
-    '<div class="fld"><span class="lbl">Pin icon</span><div class="icorow"><div class="icobox" id="eIcoPrev" role="button" tabindex="0"><span class="ltr"></span><img id="eIcoImg" alt="" hidden></div><div class="icoside"><div class="picbtns"><button class="btn sm" type="button" id="eIcoPick">' + IC.upload + '<span id="eIcoPickT">Choose icon</span></button><button class="btn sm" type="button" id="eIcoDel">' + IC.trash + 'Remove</button></div><div class="muted" style="font-size:13px;margin-top:6px">Shown on pins</div><input type="file" id="eIcoIn" accept="image/*" hidden></div></div></div>' +
+    '<div class="fld"><span class="lbl">Card picture</span><div class="picrow"><div class="picbox" id="ePicPrev" role="button" tabindex="0"><div class="ph"><span></span></div><img class="fb" id="ePicCur" alt="" referrerpolicy="no-referrer" hidden></div><div class="picbtns v"><button class="btn sm" type="button" id="ePicPick">' + IC.upload + '<span id="ePicPickT">Choose photo</span></button>' + (link && NATIVE ? '<button class="btn sm" type="button" id="ePicGet">' + IC.refresh + '<span>Page picture</span></button>' : "") + '<button class="btn sm" type="button" id="ePicEdit">' + IC.edit + '<span>Edit</span></button><button class="btn sm" type="button" id="ePicDel">' + IC.trash + '<span>Remove</span></button></div></div><input type="file" id="ePicIn" accept="image/*" hidden></div>' +
+    '<div class="fld"><span class="lbl">Pin icon</span><div class="picrow"><div class="icobox" id="eIcoPrev" role="button" tabindex="0"><span class="ltr"></span><img id="eIcoImg" alt="" hidden></div><div class="picbtns v"><button class="btn sm" type="button" id="eIcoPick">' + IC.upload + '<span id="eIcoPickT">Choose icon</span></button><button class="btn sm" type="button" id="eIcoEdit">' + IC.edit + '<span>Edit</span></button><button class="btn sm" type="button" id="eIcoDel">' + IC.trash + '<span>Remove</span></button></div></div><div class="muted" style="font-size:13px;margin-top:6px">Shown on pins</div><input type="file" id="eIcoIn" accept="image/*" hidden></div>' +
     '<div class="fld"><span class="lbl">Colour</span><div class="swatches" id="eHue">' + [null].concat(PALETTE).map(h => '<button type="button" class="swatch' + (h === null ? " auto" : "") + ((d.hue == null ? null : d.hue) === h ? " on" : "") + '" data-h="' + (h === null ? "" : h) + '" aria-label="' + (h === null ? "Automatic" : "Colour " + h) + '"' + (h === null ? "" : ' style="--h:' + h + '"') + '>' + (h === null ? "A" : "") + '</button>').join("") + '</div></div>' +
     toggleHtml("ePin", "Pin to the top", "Pinned links also appear in the quick launcher", d.pin) +
     toggleHtml("eLater", "Reading list", "Keep it to read later", d.later);
@@ -93,42 +95,17 @@ function openEditor(link, pre){
   const picPrev = q("#ePicPrev"), picIn = q("#ePicIn");
   const paintHue = () => picPrev.style.setProperty("--h", d.hue != null ? d.hue : hue(domain(cleanUrl(urlIn.value) || d.url || "x")));
   paintHue(); urlIn.addEventListener("change", paintHue);
-  // the picture can be moved and zoomed inside the card shape. The saved picture is the cropped result.
-  let pgp = null, preBusy = false, fresh = false;
-  let st = null;   // { im, iw, ih, k, x, y }: k, x and y are in units of the box width
-  const boxSize = () => { const r = picPrev.getBoundingClientRect(); return { w: r.width || 1, h: r.height || 1, l: r.left, t: r.top }; };
-  function clampSt(){
-    const { w, h } = boxSize(), base = Math.max(w / st.iw, h / st.ih) / w;
-    st.k = Math.min(Math.max(st.k, base), base * 8);
-    st.x = Math.min(0, Math.max(st.x, 1 - st.iw * st.k));
-    st.y = Math.min(0, Math.max(st.y, h / w - st.ih * st.k));
+  let pgSrc = "";   // the page's own picture as a data URL, once it has been fetched
+  // a picture from a file is cut to the shape it will be shown in, centred. The Edit button moves, zooms and changes it.
+  function cutTo(im, W, H, mime, qual){
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d"), k = Math.max(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+    g.fillStyle = "#000"; g.fillRect(0, 0, W, H); g.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+    return c.toDataURL(mime, qual);
   }
-  function paintSt(){
-    if (!st) return;
-    clampSt();
-    const w = boxSize().w;
-    picPrev.style.backgroundImage = 'url("' + st.im.src + '")';
-    picPrev.style.backgroundSize = (st.iw * st.k * w) + "px " + (st.ih * st.k * w) + "px";
-    picPrev.style.backgroundPosition = (st.x * w) + "px " + (st.y * w) + "px";
-    // until it is zoomed in, a finger on the picture still scrolls the form
-    picPrev.classList.toggle("zm", st.k > Math.max(w / st.iw, boxSize().h / st.ih) / w * 1.03);
-  }
-  function saveSt(){
-    const { w, h } = boxSize(), W = 720, H = Math.max(1, Math.round(W * h / w)), c = document.createElement("canvas");
-    c.width = W; c.height = H;
-    const g = c.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
-    g.drawImage(st.im, st.x * W, st.y * W, st.iw * st.k * W, st.ih * st.k * W);
-    d.pic = c.toDataURL("image/jpeg", 0.82);
-  }
-  function loadSt(src, save){
-    const im = new Image();
-    im.onload = () => {
-      const { w, h } = boxSize(), iw = im.naturalWidth || 1, ih = im.naturalHeight || 1, k = Math.max(w / iw, h / ih) / w;
-      st = { im, iw, ih, k, x: (1 - iw * k) / 2, y: (h / w - ih * k) / 2 };
-      paintSt(); if (save) { saveSt(); drawPic(); }
-    };
-    im.onerror = () => toast("That file isn’t a picture I can use");
-    im.src = src;
+  async function readPic(file){
+    const src = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = no; fr.readAsDataURL(file); });
+    return loadImg(src);
   }
   // With no picture of your own the box shows what the card shows now: the page's picture, or the letter on the colour.
   function paintCover(){
@@ -138,12 +115,18 @@ function openEditor(link, pre){
   }
   function drawPic(){
     paintCover();
-    picPrev.classList.toggle("has", !!d.pic); q("#ePicDel").hidden = !d.pic; q("#ePicHint").hidden = !(d.pic || pgp);
+    picPrev.classList.toggle("has", !!d.pic);
+    picPrev.style.backgroundImage = d.pic ? 'url("' + d.pic + '")' : "";
+    q("#ePicDel").hidden = !d.pic;
+    q("#ePicEdit").hidden = !(d.pic || pgSrc);
     q("#ePicPickT").textContent = d.pic ? "Change photo" : "Choose photo";
-    if (!d.pic) { st = null; picPrev.classList.remove("zm"); picPrev.style.backgroundImage = ""; picPrev.style.backgroundSize = ""; picPrev.style.backgroundPosition = ""; }
-    else if (!st) loadSt(d.pic, false);
   }
   drawPic();
+  async function editPic(){
+    const src = d.pic || pgSrc; if (!src) { toast("Choose a photo first"); return; }
+    const r = await openImageEditor({ src, ratio: 16 / 9, outW: 720, mime: "image/jpeg", title: "Edit card picture" });
+    if (r) { d.pic = r; drawPic(); }
+  }
   // the icon pins show: a small square picture of its own
   const icoPrev = q("#eIcoPrev"), icoImg = q("#eIcoImg"), icoIn = q("#eIcoIn");
   function drawIco(){
@@ -152,107 +135,54 @@ function openEditor(link, pre){
     icoPrev.querySelector(".ltr").textContent = letter({ title: titleIn.value.trim(), url: cleanUrl(urlIn.value) || d.url || "" });
     if (src) { icoImg.hidden = false; icoImg.src = src; } else { icoImg.hidden = true; icoImg.removeAttribute("src"); }
     icoPrev.classList.toggle("has", !!d.ico);
-    q("#eIcoDel").hidden = !d.ico; q("#eIcoPickT").textContent = d.ico ? "Change icon" : "Choose icon";
+    q("#eIcoDel").hidden = !d.ico; q("#eIcoEdit").hidden = !d.ico; q("#eIcoPickT").textContent = d.ico ? "Change icon" : "Choose icon";
   }
   drawIco();
   titleIn.addEventListener("input", drawIco);
   q("#eIcoPick").onclick = () => icoIn.click();
-  icoPrev.onclick = () => icoIn.click();
+  icoPrev.onclick = () => { if (d.ico) editIco(); else icoIn.click(); };
   q("#eIcoDel").onclick = () => { d.ico = ""; drawIco(); };
-  icoIn.onchange = () => {
+  async function editIco(){
+    if (!d.ico) return;
+    const r = await openImageEditor({ src: d.ico, ratio: 1, outW: 192, mime: "image/png", title: "Edit pin icon" });
+    if (r) { d.ico = r; drawIco(); }
+  }
+  q("#eIcoEdit").onclick = editIco;
+  icoIn.onchange = async () => {
     const f = icoIn.files && icoIn.files[0]; icoIn.value = ""; if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => {
-      const im = new Image();
-      im.onload = () => {
-        const S = 192, c = document.createElement("canvas"); c.width = S; c.height = S;
-        const g = c.getContext("2d"), k = Math.max(S / im.naturalWidth, S / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
-        g.drawImage(im, (S - w) / 2, (S - h) / 2, w, h);
-        d.ico = c.toDataURL("image/png"); drawIco();
-      };
-      im.onerror = () => toast("That file isn’t a picture I can use");
-      im.src = rd.result;
-    };
-    rd.readAsDataURL(f);
+    try { const im = await readPic(f); d.ico = cutTo(im, 192, 192, "image/png"); drawIco(); } catch (e) { toast("That file isn’t a picture I can use"); }
   };
   titleIn.addEventListener("input", paintCover); urlIn.addEventListener("input", paintCover);
   q("#ePicPick").onclick = () => picIn.click();
-  // With no picture of your own, the page picture is fetched in the background so it can be moved and zoomed straight away.
-  // Nothing is saved until you actually move or zoom it.
+  q("#ePicEdit").onclick = editPic;
+  // With no picture of your own, the page picture is fetched in the background so Edit can work on it straight away.
   async function loadPre(){
-    pgp = null; picPrev.classList.remove("pg"); if (!d.pic) q("#ePicHint").hidden = true;
+    pgSrc = ""; drawPic();
     const src = link && link.img;
     if (d.pic || !src || !NATIVE) return;
-    preBusy = true;
     const r = await ask("fetchImage", [src], null, 30000);
-    preBusy = false;
     if (!r || !r.data || d.pic) return;
-    const im = new Image();
-    im.onload = () => { pgp = { im, iw: im.naturalWidth || 1, ih: im.naturalHeight || 1 }; if (!d.pic) { picPrev.classList.add("pg"); q("#ePicHint").hidden = false; } };
-    im.src = r.data;
-  }
-  function activate(){
-    if (d.pic) return !!st;
-    if (!pgp) return false;
-    const { w, h } = boxSize(), k = Math.max(w / pgp.iw, h / pgp.ih) / w;
-    st = { im: pgp.im, iw: pgp.iw, ih: pgp.ih, k, x: (1 - pgp.iw * k) / 2, y: (h / w - pgp.ih * k) / 2 };
-    d.pic = pgp.im.src; fresh = true; drawPic(); paintSt();
-    return true;
+    pgSrc = String(r.data); drawPic();
   }
   loadPre();
-  picPrev.onclick = () => { if (d.pic || pgp || preBusy) return; picIn.click(); };
+  picPrev.onclick = () => { if (d.pic || pgSrc) editPic(); else picIn.click(); };
   q("#ePicDel").onclick = () => { d.pic = ""; drawPic(); loadPre(); };
   // Fetches the page's own picture again (a link's picture is only read when it is first saved).
   if (q("#ePicGet")) q("#ePicGet").onclick = async () => {
     const b = q("#ePicGet"), u = cleanUrl(urlIn.value) || link.url, t = q("#ePicGet span");
-    d.pic = ""; st = null; drawPic();   // any saved picture of your own goes
+    d.pic = ""; drawPic();   // any saved picture of your own goes
     b.disabled = true; t.textContent = "Looking…";
     const r = await ask("fetchMeta", [u], null, 30000);
     b.disabled = false; t.textContent = "Page picture";
     if (!r || r.err || !r.img) { toast("No picture found on that page"); return; }
     if (!byId(link.id)) return;
     link.img = String(r.img); persist(); render(); paintCover();
-    await loadPre(); toast("Page picture updated. Drag or pinch it to place it");
+    await loadPre(); toast("Page picture updated. Tap Edit to adjust it");
   };
-  picIn.onchange = () => {
+  picIn.onchange = async () => {
     const f = picIn.files && picIn.files[0]; picIn.value = ""; if (!f) return;
-    const fr = new FileReader();
-    fr.onload = () => loadSt(String(fr.result), true);
-    fr.readAsDataURL(f);
+    try { const im = await readPic(f); d.pic = cutTo(im, 720, 405, "image/jpeg", 0.85); drawPic(); } catch (e) { toast("That file isn’t a picture I can use"); }
   };
-  { const ptr = new Map(); let moved = false, wheelT = 0;
-    const mid = () => { const a = [...ptr.values()]; return a.length > 1 ? { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) } : { x: a[0].x, y: a[0].y, d: 0 }; };
-    const zoomAt = (cx, cy, ratio) => {
-      const b = boxSize(), px = (cx - b.l) / b.w, py = (cy - b.t) / b.w, ix = (px - st.x) / st.k, iy = (py - st.y) / st.k;
-      st.k *= ratio; st.x = px - ix * st.k; st.y = py - iy * st.k;
-    };
-    picPrev.addEventListener("pointerdown", e => {
-      if (!(d.pic ? st : pgp)) return;   // a tap alone changes nothing, so the picture doesn't flicker
-      ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { picPrev.setPointerCapture(e.pointerId); } catch (x) {}
-      moved = false; e.preventDefault();
-    });
-    picPrev.addEventListener("pointermove", e => {
-      if (!ptr.has(e.pointerId)) return;
-      if (!st && !activate()) return;
-      const before = mid(); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); const after = mid(), w = boxSize().w;
-      if (ptr.size > 1 && before.d > 0 && after.d > 0) zoomAt(before.x, before.y, after.d / before.d);
-      st.x += (after.x - before.x) / w; st.y += (after.y - before.y) / w;
-      moved = true; paintSt();
-    });
-    const up = e => {
-      if (!ptr.delete(e.pointerId)) return;
-      if (ptr.size || !st) return;
-      if (moved) { saveSt(); moved = false; }
-      else if (fresh) { d.pic = ""; st = null; drawPic(); }   // only touched, nothing moved, so nothing is kept
-      fresh = false;
-    };
-    picPrev.addEventListener("pointerup", up); picPrev.addEventListener("pointercancel", up);
-    picPrev.addEventListener("wheel", e => {
-      if (!activate()) return; fresh = false; e.preventDefault();
-      zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); paintSt();
-      clearTimeout(wheelT); wheelT = setTimeout(() => { if (st) saveSt(); }, 250);
-    }, { passive: false });
-  }
   q("#eHue").onclick = e => { const b = e.target.closest("button"); if (!b) return; d.hue = b.dataset.h === "" ? null : +b.dataset.h; paintHue(); drawIco(); q("#eHue").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
   q("#eOpen").onclick = e => { const b = e.target.closest("button"); if (!b) return; openIn = b.dataset.v; q("#eOpen").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); hint(); };
   function drawChips(){

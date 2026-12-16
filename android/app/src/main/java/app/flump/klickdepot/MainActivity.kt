@@ -179,8 +179,15 @@ class MainActivity : Activity() {
     fun browserHidden() { web.requestFocus() }
 
     /** Asks the library whether an address is already saved, on the main thread. */
-    fun isSaved(url: String, cb: (Boolean) -> Unit) {
-        web.evaluateJavascript("(function(){try{return !!KD.isSaved(" + JSONObject.quote(url) + ")}catch(e){return false}})()") { r -> cb(r == "true") }
+    /** "none", "saved" or "later" (saved and on the reading list). */
+    fun saveState(url: String, cb: (String) -> Unit) {
+        web.evaluateJavascript("(function(){try{return KD.saveState(" + JSONObject.quote(url) + ")}catch(e){return 'none'}})()") { r -> cb(r?.trim('"') ?: "none") }
+    }
+
+    fun removeLater(url: String) {
+        web.evaluateJavascript("(function(){try{return KD.removeLater(" + JSONObject.quote(url) + ")}catch(e){return 'bad'}})()") { r ->
+            toast(if (r?.trim('"') == "ok") "Removed from your reading list" else "Couldn’t change that link")
+        }
     }
 
     fun saveToDepot(url: String, title: String, later: Boolean = false) {
@@ -194,19 +201,64 @@ class MainActivity : Activity() {
         }
     }
 
-    fun openExternal(url: String, chooser: Boolean) {
+    /** Set by the library's "Pick the external browser each time" switch. */
+    @Volatile var chooserOn = false
+    /** The library's own "full screen" switch (the system bars hide). Video full screen goes through setFullscreen as before. */
+    @Volatile var libFull = false
+
+    fun openExternal(url: String, chooser: Boolean, usePref: Boolean = true) {
         val uri = Uri.parse(url)
         if (uri.scheme != "http" && uri.scheme != "https") return
         runOnUiThread {
             try {
-                val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
-                if (chooser) startActivity(Intent.createChooser(view, "Open with"))
-                else startActivity(view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                if (chooser || (usePref && chooserOn)) pickBrowser(uri)
+                else startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (e: Exception) {
                 toast("No browser found")
             }
         }
         ensureLocalNet(url)
+    }
+
+    /** Lists the browsers on the device ourselves. Android 12 and later only show the default browser in its own "Open with" list. */
+    private fun pickBrowser(uri: Uri) {
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.w3.org/")).addCategory(Intent.CATEGORY_BROWSABLE)
+        val found = packageManager.queryIntentActivities(probe, PackageManager.MATCH_ALL)
+            .filter { it.activityInfo.packageName != packageName }
+            .distinctBy { it.activityInfo.packageName }
+            .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
+        if (found.isEmpty()) { toast("No browser found"); return }
+        val ctx = android.view.ContextThemeWrapper(this, if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+        val dp = resources.displayMetrics.density
+        val adapter = object : android.widget.BaseAdapter() {
+            override fun getCount() = found.size
+            override fun getItem(i: Int) = found[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getView(i: Int, v: View?, p: android.view.ViewGroup?): View {
+                val row = android.widget.LinearLayout(ctx)
+                row.orientation = android.widget.LinearLayout.HORIZONTAL
+                row.gravity = android.view.Gravity.CENTER_VERTICAL
+                row.setPadding((20 * dp).toInt(), (10 * dp).toInt(), (20 * dp).toInt(), (10 * dp).toInt())
+                val ic = android.widget.ImageView(ctx)
+                ic.setImageDrawable(found[i].loadIcon(packageManager))
+                row.addView(ic, android.widget.LinearLayout.LayoutParams((36 * dp).toInt(), (36 * dp).toInt()))
+                val tv = android.widget.TextView(ctx)
+                tv.text = found[i].loadLabel(packageManager)
+                tv.textSize = 16f
+                tv.setPadding((16 * dp).toInt(), 0, 0, 0)
+                tv.setTextColor(if (dark) 0xFFEEF1F6.toInt() else 0xFF181A20.toInt())
+                row.addView(tv)
+                return row
+            }
+        }
+        val dlg = android.app.AlertDialog.Builder(ctx).setTitle("Open with")
+            .setAdapter(adapter) { _, i ->
+                val ai = found[i].activityInfo
+                try { startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE).setClassName(ai.packageName, ai.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                catch (e: Exception) { toast("Couldn’t open that browser") }
+            }
+            .setNegativeButton("Cancel", null).create()
+        dlg.show()
     }
 
     fun copyText(text: String) {
@@ -230,7 +282,7 @@ class MainActivity : Activity() {
         runOnUiThread {
             var f = window.decorView.systemUiVisibility
             val bits = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            f = if (on) f or bits else f and bits.inv()
+            f = if (on || libFull) f or bits else f and bits.inv()
             window.decorView.systemUiVisibility = f
             requestedOrientation = if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
@@ -581,7 +633,7 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) { }
             // a short gap between each, so the other browser takes them one by one
-            runOnUiThread { list.forEachIndexed { i, u -> Handler(Looper.getMainLooper()).postDelayed({ this@MainActivity.openExternal(u, false) }, i * 600L) } }
+            runOnUiThread { list.forEachIndexed { i, u -> Handler(Looper.getMainLooper()).postDelayed({ this@MainActivity.openExternal(u, false, false) }, i * 600L) } }
         }
 
         @JavascriptInterface
@@ -694,6 +746,15 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun setAdblock(on: Boolean) { runOnUiThread { browser.setAdblock(on) } }
+
+        @JavascriptInterface
+        fun setChooser(on: Boolean) { chooserOn = on }
+
+        @JavascriptInterface
+        fun setLibFull(on: Boolean) { libFull = on; setFullscreen(false) }
+
+        @JavascriptInterface
+        fun setStartPriv(json: String) { runOnUiThread { browser.setStartPriv(json) } }
 
         @JavascriptInterface
         fun setEngine(template: String) {
