@@ -148,7 +148,8 @@ Everything builds on GitHub with no tools needed on your own machine. Builds run
 | `android/` | The Android app: a native shell around a WebView, with the tabbed browser. The code is under `android/app/src/main/java/app/flump/klickdock/` |
 | `docs/` | The banner and screenshots used in this README |
 | `.github/workflows/` | The build workflow and the code check |
-| `LICENSE` | The licence (MIT) |
+| `LICENSE` | The licence (all rights reserved) |
+| `THIRD-PARTY-NOTICES.md` | The licences of the parts that aren't mine |
 
 **Test builds.** Pushing a branch called `test-android` or `test-all` builds the app and keeps the file as a downloadable workflow artifact, without making a release.
 
@@ -168,7 +169,7 @@ Without them the build stops, so nothing is ever signed with a debug key.
 
 ## Licence
 
-Released under the [MIT licence](LICENSE). You are free to use, copy, change and share it, as long as the licence notice stays with it.
+Copyright 2026 Flump. All rights reserved. The code is public so it can be read, but it can't be copied, changed or redistributed without permission. See [LICENSE](LICENSE). Third-party licences are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ---
 
