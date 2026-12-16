@@ -43,7 +43,7 @@ function matches(l, terms){
 function visibleLinks(){
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (view.t === "folder") view.set = folderIds(view.id);
-  const sortKey = view.t === "recent" ? "recent" : db.settings.sort;
+  const sortKey = view.t === "recent" ? (db.settings.recentSort || "recent") : db.settings.sort;
   return db.links.filter(l => (terms.length ? true : inView(l)) && matches(l, terms)).sort(sortFns[sortKey] || sortFns.new);
 }
 function viewTitle(){
@@ -194,7 +194,7 @@ function renderMain(){
   if (list.length > 1 && !query && view.t !== "recent") h += '<button class="btn openall reorderbtn' + (reordering ? ' on' : '') + '" data-act="reorder">' + GRIP + '<span class="rlbl">' + (reordering ? 'Done' : 'Reorder') + '</span></button>';
   if (list.length) h += '<button class="btn openall" data-act="select"' + (reordering ? ' disabled' : '') + '>' + IC.select + 'Select</button>';
   if (view.t === "folder" && list.length) h += '<button class="btn openall" data-act="openAll"' + (reordering ? ' disabled' : '') + '>' + IC.tabs + 'Open all</button>';
-  if (view.t !== "recent" && total > 1) h += '<select class="sortsel" id="sortSel" aria-label="Sort"' + (reordering ? ' disabled' : '') + '>' + Object.keys(SORTS).map(k => '<option value="' + k + '"' + (db.settings.sort === k ? " selected" : "") + '>' + SORTS[k] + '</option>').join("") + '</select>';
+  if (total > 1) { const rv = view.t === "recent", cur = rv ? (db.settings.recentSort || "recent") : db.settings.sort; h += '<select class="sortsel" id="sortSel" aria-label="Sort"' + (reordering ? ' disabled' : '') + '>' + Object.keys(SORTS).filter(k => !rv || k !== "mine").map(k => '<option value="' + k + '"' + (cur === k ? " selected" : "") + '>' + SORTS[k] + '</option>').join("") + '</select>'; }
   h += '<div class="seg" role="group" aria-label="Layout">' + [["cards", IC.cards, "Cards"], ["list", IC.list, "List"], ["grid", IC.grid, "Launcher"]].map(([k, ic, nm]) => '<button data-layout="' + k + '" class="' + (mode === k ? "on" : "") + '" aria-label="' + nm + '" title="' + nm + '">' + ic + '</button>').join("") + '</div></div>';
   h += '<div id="clipHost"></div>';
   if (!total) {
@@ -383,7 +383,7 @@ function bindList(){
     if (act && act.dataset.act === "menu") { linkMenu(l); return; }
     if (selecting) toggleSel(l.id); else openLink(l);
   });
-  c.addEventListener("change", e => { if (e.target.id === "sortSel") { db.settings.sort = e.target.value; persist(); render(); } });
+  c.addEventListener("change", e => { if (e.target.id === "sortSel") { if (view.t === "recent") db.settings.recentSort = e.target.value; else db.settings.sort = e.target.value; persist(); render(); } });
   c.addEventListener("contextmenu", e => { if (reordering) { e.preventDefault(); return; } const item = e.target.closest("[data-id]"); if (item) { e.preventDefault(); if (lastPointer === "touch" || swallow) return; const l = byId(item.dataset.id); if (l) linkMenu(l); } });
   let lastPointer = "";
   c.addEventListener("pointerdown", e => {

@@ -570,8 +570,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         } catch (e: Exception) { }
     }
 
+    /** One unused page engine is made a moment after the app starts, so the first link doesn't wait for it. */
+    private var spare: WebView? = null
+    fun prewarm() { if (spare == null) spare = WebView(act) }
+
     private fun addTab(url: String, activate: Boolean, existing: WebView? = null): Tab {
-        val w = existing ?: WebView(act)
+        val w = existing ?: spare?.also { spare = null } ?: WebView(act)
         val t = Tab(w)
         t.priv = priv
         if (priv) {

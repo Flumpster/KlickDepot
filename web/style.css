@@ -520,6 +520,19 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
   .strip.pcards .card .more { width: 24px; height: 24px; border-radius: 12px; right: 5px; top: 5px; }
   .strip.pcards .card .more svg { width: 14px; height: 14px; }
   .strip.pcards .flags { left: 5px; top: 5px; }
-  .strip.pcards .flag.pin { width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: 12px; justify-content: center; }
+  .card .flag.pin { width: 28px; height: 28px; min-width: 28px; padding: 0; border-radius: 14px; justify-content: center; }
+  .card .flag.pin svg { width: 16px; height: 16px; }
+  .card .flags { left: 6px; top: 6px; }
+  .strip.pcards .flag.pin { width: 24px; height: 24px; min-width: 24px; border-radius: 12px; }
   .strip.pcards .flag.pin svg { width: 14px; height: 14px; }
 }
+
+/* phones: cards show the folder and tags, not the site name */
+@media (max-width: 560px) {
+  .card .meta .dm, .card .meta .dot { display: none; }
+}
+
+/* site name always shortens with dots before the folder name gives way */
+.card .meta { overflow: hidden; }
+.card .meta .dm { flex: 0 1 auto; min-width: 4ch; }
+.card .meta .fold { flex: 0 0 auto; }
