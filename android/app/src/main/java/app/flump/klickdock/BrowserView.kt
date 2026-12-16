@@ -508,10 +508,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         headers["Cache-Control"] = "no-store"
         val ext = path.substringAfterLast('.', "")
         val adHost = host.contains("googlesyndication") || host.contains("doubleclick") || host.contains("googletagservices") || host.contains("adservice") || path.contains("adsbygoogle") || path.contains("/pagead/")
-        // Like uBlock Origin, a blocked request really fails (the page gets a network error, so "blocked" checks and onerror handlers see it).
+        // Like uBlock Origin, a blocked request fails (a redirect to a dead address, so the page gets a network error, so "blocked" checks and onerror handlers see it).
         // Only the Google ad scripts get a harmless stand-in, because pages call adsbygoogle and googletag straight away. Pop-up pages (soft) keep the empty reply.
         val isScript = ext == "js" || ext == "mjs" || accept.contains("javascript")
-        if (!soft && !(adHost && isScript)) return WebResourceResponse("text/plain", "utf-8", null)
+        if (!soft && !(adHost && isScript)) {
+            // WebView can't cancel a request outright, so it is sent to a dead local address. The page gets a real connection error, like with uBlock Origin.
+            headers["Location"] = "http://127.0.0.1:9/"
+            return WebResourceResponse("text/plain", "utf-8", 302, "Found", headers, java.io.ByteArrayInputStream(ByteArray(0)))
+        }
         val mime: String
         val body: ByteArray
         when {
