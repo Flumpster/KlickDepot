@@ -1,4 +1,4 @@
-package app.flump.klickdepot
+package app.flump.klickdock
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -24,7 +24,7 @@ class UpdatedReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
             // blocked in the background
         }
-        notifyOpen(ctx, "KlickDepot was updated", "Tap to open it again")
+        notifyOpen(ctx, "KlickDock was updated", "Tap to open it again")
     }
 
     companion object {

@@ -18,7 +18,7 @@ async function enrich(l, force){
 function quickSave(url, title, folder, later){
   const u = cleanUrl(url); if (!u) { toast("That isn’t a web address"); return null; }
   const ex = findByUrl(u);
-  if (ex) { toast("Already in your depot"); clipOffer = ""; renderClip(); return ex; }
+  if (ex) { toast("Already in your library"); clipOffer = ""; renderClip(); return ex; }
   const l = newLink(u, { title: title || "", folder: folder || null, later: !!later });
   db.links.unshift(l); persist();
   clipOffer = ""; if (view.t === "tag" || view.t === "folder") { /* stay where we are */ }
@@ -27,7 +27,7 @@ function quickSave(url, title, folder, later){
   enrich(l);
   return l;
 }
-// Called by the built-in browser's "Save to KlickDepot" button.
+// Called by the built-in browser's "Save to KlickDock" button.
 window.KD = {
   editLink(id){ const l = byId(id); if (l) openEditor(l); },
   unpinLink(id){ const l = byId(id); if (l) { l.pin = false; persist(); render(); } },
@@ -80,7 +80,7 @@ function openEditor(link, pre){
     '<div class="fld"><label for="eFolder">Folder</label><select class="field" id="eFolder">' + folderOptions(d.folder, true) + '<option value="__new">New folder…</option></select></div>' +
     '<div class="fld"><label for="eTag">Tags</label><div class="tagwrap"><div class="chips" id="eChips"><input id="eTag" placeholder="Add a tag" autocomplete="off" autocapitalize="off" enterkeyhint="done"></div><div class="sugs" id="eSugs" hidden></div></div></div>' +
     '<div class="fld"><label for="eNote">Note</label><div class="inline top"><textarea class="field" id="eNote" placeholder="Why you saved it, a login hint, anything">' + esc(d.note) + '</textarea>' + clipBtns("eNote") + '</div></div>' +
-    '<div class="fld"><span class="lbl">Open with</span><div class="seg full" id="eOpen">' + [["default", "Default"], ["internal", "KlickDepot"], ["external", "External"], ["ask", "Ask"]].map(([k, n]) => '<button type="button" data-v="' + k + '" class="' + (d.openIn === k ? "on" : "") + '">' + n + '</button>').join("") + '</div><span class="hint" id="eOpenHint"></span></div>' +
+    '<div class="fld"><span class="lbl">Open with</span><div class="seg full" id="eOpen">' + [["default", "Default"], ["internal", "KlickDock"], ["external", "External"], ["ask", "Ask"]].map(([k, n]) => '<button type="button" data-v="' + k + '" class="' + (d.openIn === k ? "on" : "") + '">' + n + '</button>').join("") + '</div><span class="hint" id="eOpenHint"></span></div>' +
     '<div class="fld"><span class="lbl">Card picture</span><div class="picrow"><div class="picbox" id="ePicPrev" role="button" tabindex="0"><div class="ph"><span></span></div><img class="fb" id="ePicCur" alt="" referrerpolicy="no-referrer" hidden></div><div class="picbtns v"><button class="btn sm" type="button" id="ePicPick">' + IC.upload + '<span id="ePicPickT">Choose photo</span></button>' + (link && NATIVE ? '<button class="btn sm" type="button" id="ePicGet">' + IC.refresh + '<span>Page picture</span></button>' : "") + '<button class="btn sm" type="button" id="ePicEdit">' + IC.edit + '<span>Edit</span></button><button class="btn sm" type="button" id="ePicDel">' + IC.trash + '<span>Remove</span></button></div></div><input type="file" id="ePicIn" accept="image/*" hidden></div>' +
     '<div class="fld"><span class="lbl">Pin icon</span><div class="picrow"><div class="icobox" id="eIcoPrev" role="button" tabindex="0"><span class="ltr"></span><img id="eIcoImg" alt="" hidden></div><div class="picbtns v"><button class="btn sm" type="button" id="eIcoPick">' + IC.upload + '<span id="eIcoPickT">Choose icon</span></button><button class="btn sm" type="button" id="eIcoEdit">' + IC.edit + '<span>Edit</span></button><button class="btn sm" type="button" id="eIcoDel">' + IC.trash + '<span>Remove</span></button></div></div><div class="muted" style="font-size:13px;margin-top:6px">Shown on pins</div><input type="file" id="eIcoIn" accept="image/*" hidden></div>' +
     '<div class="fld"><span class="lbl">Colour</span><div class="swatches" id="eHue">' + [null].concat(PALETTE).map(h => '<button type="button" class="swatch' + (h === null ? " auto" : "") + ((d.hue == null ? null : d.hue) === h ? " on" : "") + '" data-h="' + (h === null ? "" : h) + '" aria-label="' + (h === null ? "Automatic" : "Colour " + h) + '"' + (h === null ? "" : ' style="--h:' + h + '"') + '>' + (h === null ? "A" : "") + '</button>').join("") + '</div></div>' +
@@ -90,7 +90,7 @@ function openEditor(link, pre){
   const q = s => m.body.querySelector(s);
   const urlIn = q("#eUrl"), titleIn = q("#eTitle"), chips = q("#eChips"), tagIn = q("#eTag"), err = q("#eErr"), folderSel = q("#eFolder");
   let openIn = d.openIn, fetched = "";
-  const hint = () => { q("#eOpenHint").textContent = openIn === "default" ? "Uses your setting: " + ({ internal: "KlickDepot’s browser", external: "the external browser", ask: "ask each time" }[db.settings.openMode]) : ""; };
+  const hint = () => { q("#eOpenHint").textContent = openIn === "default" ? "Uses your setting: " + ({ internal: "KlickDock’s browser", external: "the external browser", ask: "ask each time" }[db.settings.openMode]) : ""; };
   hint();
   const picPrev = q("#ePicPrev"), picIn = q("#ePicIn");
   const paintHue = () => picPrev.style.setProperty("--h", d.hue != null ? d.hue : hue(domain(cleanUrl(urlIn.value) || d.url || "x")));
@@ -300,7 +300,7 @@ async function folderAct(f, what){
   else if (what === "ren") { const n = await promptBox("Rename folder", "Folder name", f.name, "Save"); if (n) { f.name = n.slice(0, 80); persist(); render(); } }
   else if (what === "del") {
     const n = db.links.filter(l => l.folder === f.id).length;
-    if (!(await confirmBox("Delete “" + f.name + "”?", n ? "Its " + plural(n, "link") + " will stay in your depot, moved up one level." : "The folder is empty.", "Delete folder", true))) return;
+    if (!(await confirmBox("Delete “" + f.name + "”?", n ? "Its " + plural(n, "link") + " will stay in your library, moved up one level." : "The folder is empty.", "Delete folder", true))) return;
     db.folders.forEach(x => { if (x.parent === f.id) x.parent = f.parent; });
     db.links.forEach(l => { if (l.folder === f.id) l.folder = f.parent; });
     db.folders = db.folders.filter(x => x.id !== f.id);

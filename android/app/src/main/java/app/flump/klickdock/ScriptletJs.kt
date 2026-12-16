@@ -1,4 +1,4 @@
-package app.flump.klickdepot
+package app.flump.klickdock
 
 /** Runs uBlock Origin style scriptlets (set-constant, abort-on-property-read and so on) at the start of a page. The list of calls for the site comes from AdBlock.js through the kdab bridge. */
 object ScriptletJs {

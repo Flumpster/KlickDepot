@@ -1,4 +1,4 @@
-package app.flump.klickdepot
+package app.flump.klickdock
 
 import android.content.Context
 import java.io.File
@@ -76,7 +76,7 @@ object AdBlock {
         return try {
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 15000; c.readTimeout = 30000
-            c.setRequestProperty("User-Agent", "KlickDepot")
+            c.setRequestProperty("User-Agent", "KlickDock")
             if (c.responseCode != 200) { c.disconnect(); return false }
             val tmp = File(dest.path + ".tmp")
             var total = 0L

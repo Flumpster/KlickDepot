@@ -1,4 +1,4 @@
-/* KlickDepot interface. One file shared by every platform. */
+/* KlickDock interface. One file shared by every platform. */
 :root {
   --bg: #0f1115; --surface: #171a21; --surface2: #1e222b; --surface3: #272c37;
   --line: #2a2f3a; --ink: #eef1f6; --muted: #98a1b3; --faint: #6b7385;

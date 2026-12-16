@@ -1,4 +1,4 @@
-package app.flump.klickdepot
+package app.flump.klickdock
 
 import android.app.Activity
 import android.app.PendingIntent
@@ -54,7 +54,7 @@ class Updater(private val act: Activity) {
             c.instanceFollowRedirects = false
             c.connectTimeout = 15000
             c.readTimeout = 30000
-            c.setRequestProperty("User-Agent", "KlickDepot")
+            c.setRequestProperty("User-Agent", "KlickDock")
             val code = c.responseCode
             if (code in 300..399) {
                 val loc = c.getHeaderField("Location")
@@ -219,13 +219,13 @@ class Updater(private val act: Activity) {
             val session = installer.openSession(id)
             try {
                 f.inputStream().use { input ->
-                    session.openWrite("KlickDepot.apk", 0, f.length()).use { out ->
+                    session.openWrite("KlickDock.apk", 0, f.length()).use { out ->
                         input.copyTo(out)
                         session.fsync(out)
                     }
                 }
                 registerReceiver()
-                UpdatedReceiver.notifyOpen(act, "KlickDepot is updating", "Tap to open it when it's done")
+                UpdatedReceiver.notifyOpen(act, "KlickDock is updating", "Tap to open it when it's done")
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                 val pending = PendingIntent.getBroadcast(act, id, Intent(installAction).setPackage(act.packageName), flags)
                 session.commit(pending.intentSender)

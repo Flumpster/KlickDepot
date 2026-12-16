@@ -2,7 +2,7 @@
 // ---- tools: menu, backup and import, link checker, duplicates ----
 function toolsMenu(){
   const dead = db.links.filter(l => isDead(l)).length;
-  menuSheet("KlickDepot", [
+  menuSheet("KlickDock", [
     { icon: IC.select, label: "Select links", fn: () => { if (!db.links.length) return toast("Nothing to select yet"); startSel(""); selecting = true; render(); } },
     "-",
     { icon: IC.refresh, label: "Check links", small: dead ? dead + " dead" : "", fn: () => checkDialog(visibleLinks()) },
@@ -16,7 +16,7 @@ function toolsMenu(){
 
 // ---- export ----
 function stamp(){ return new Date().toISOString().slice(0, 10); }
-function exportJson(){ return JSON.stringify({ app: "KlickDepot", v: 1, saved: now(), folders: db.folders.filter(f => f.id !== PRIV), links: db.links.filter(l => !isPrivLink(l)), settings: db.settings }, null, 1); }
+function exportJson(){ return JSON.stringify({ app: "KlickDock", v: 1, saved: now(), folders: db.folders.filter(f => f.id !== PRIV), links: db.links.filter(l => !isPrivLink(l)), settings: db.settings }, null, 1); }
 function exportHtml(){
   const out = ["<!DOCTYPE NETSCAPE-Bookmark-file-1>", '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">', "<TITLE>Bookmarks</TITLE>", "<H1>Bookmarks</H1>", "<DL><p>"];
   const one = (l, pad) => out.push(pad + '<DT><A HREF="' + esc(l.url) + '" ADD_DATE="' + Math.floor(l.added / 1000) + '"' + (l.tags.length ? ' TAGS="' + esc(l.tags.join(",")) + '"' : "") + ">" + esc(l.title || domain(l.url)) + "</A>");
@@ -39,7 +39,7 @@ async function encryptText(text, pass){
   const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 310000;
   const key = await passKey(pass, salt, iter);
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text)));
-  return JSON.stringify({ app: "KlickDepot", v: 2, enc: "AES-GCM", kdf: "PBKDF2-SHA256", iter, salt: b64(salt), iv: b64(iv), data: b64(ct) });
+  return JSON.stringify({ app: "KlickDock", v: 2, enc: "AES-GCM", kdf: "PBKDF2-SHA256", iter, salt: b64(salt), iv: b64(iv), data: b64(ct) });
 }
 async function decryptText(env, pass){
   const key = await passKey(pass, unb64(env.salt), env.iter || 310000);
@@ -96,7 +96,7 @@ function parseAnyImport(text, name){
   if (t[0] === "{" || t[0] === "[") {
     const j = JSON.parse(t);
     if (Array.isArray(j)) return { folders: [], links: j.map(x => typeof x === "string" ? { url: x } : { url: x.url || x.href || x.link, title: x.title || x.name, tags: x.tags, note: x.note, added: x.added || x.created || x.date }) };
-    if (Array.isArray(j.links)) return { folders: Array.isArray(j.folders) ? j.folders : [], links: j.links, settings: j.settings, priv: Array.isArray(j.priv) ? j.priv : [], own: j.app === "KlickDepot" };
+    if (Array.isArray(j.links)) return { folders: Array.isArray(j.folders) ? j.folders : [], links: j.links, settings: j.settings, priv: Array.isArray(j.priv) ? j.priv : [], own: j.app === "KlickDock" || j.app === "KlickDepot" };
     if (Array.isArray(j.bookmarks)) return { folders: [], links: j.bookmarks.map(x => ({ url: x.url || x.href, title: x.title || x.name })) };
     throw new Error("unknown json");
   }
@@ -138,7 +138,7 @@ function mergeImport(data, replace){
 }
 function importDialog(){
   const m = modal({ title: "Import bookmarks", body:
-    '<p class="muted" style="margin:6px 0 4px">Choose a KlickDepot backup, a bookmarks file exported from Chrome, Firefox or Edge (.html), a JSON list, or a text file with one link per line.</p>' +
+    '<p class="muted" style="margin:6px 0 4px">Choose a KlickDock backup, a bookmarks file exported from Chrome, Firefox or Edge (.html), a JSON list, or a text file with one link per line.</p>' +
     '<div class="fld"><button class="btn pri" id="impFile" type="button">' + IC.upload + 'Choose a file</button><input type="file" id="impIn" accept=".json,.html,.htm,.txt,application/json,text/html,text/plain" hidden></div>' +
     '<div class="fld"><label for="impPaste">Or paste links</label><textarea class="field" id="impPaste" placeholder="One link per line" spellcheck="false"></textarea><button class="btn" id="impGo" type="button">Add pasted links</button></div>',
     actions: [{ label: "Close" }] });
@@ -236,7 +236,7 @@ function backupChoice(send){
     '<span class="err" id="pwErr" hidden></span>',
     actions: [{ label: "Cancel" }, { label: send ? "Send" : "Save backup", cls: "pri", fn: async mm => {
       const er = mm.body.querySelector("#pwErr"); er.hidden = true;
-      let out, fname = "KlickDepot-backup-" + stamp() + ".json";
+      let out, fname = "KlickDock-backup-" + stamp() + ".json";
       if (enc) {
         if (!(window.crypto && crypto.subtle)) { er.textContent = "This device can’t encrypt a backup here."; er.hidden = false; return false; }
         const a = mm.body.querySelector("#pwA").value, b = mm.body.querySelector("#pwB").value;
@@ -246,7 +246,7 @@ function backupChoice(send){
           const r = await ask("unlock", [], () => ({ ok: true }), 300000);
           if (!r || !r.ok) return false;
         }
-        const text = JSON.stringify({ app: "KlickDepot", v: 2, saved: now(), folders: db.folders.filter(f => f.id !== PRIV), links: db.links.filter(l => !isPrivLink(l)), priv: privateLinksNow(), settings: db.settings });
+        const text = JSON.stringify({ app: "KlickDock", v: 2, saved: now(), folders: db.folders.filter(f => f.id !== PRIV), links: db.links.filter(l => !isPrivLink(l)), priv: privateLinksNow(), settings: db.settings });
         try { out = await encryptText(text, a); } catch (e) { er.textContent = "Couldn’t encrypt the backup."; er.hidden = false; return false; }
       } else out = exportJson();
       const name = send ? await shareTextFile(fname, "application/json", out) : await saveTextFile(fname, "application/json", out);
@@ -271,13 +271,13 @@ function backupDialog(){
     '<button class="mi tall" data-b="save">' + IC.download + '<span class="mt"><b>Save a backup</b><i>Keep a file on this device. You choose encrypted (with your private folder) or normal on the next screen.</i></span></button>' +
     ((NATIVE || window.__DEMO) ? '<button class="mi tall" data-b="cloud">' + IC.upload + '<span class="mt"><b>Send a backup to the cloud</b><i>Google Drive, Dropbox, OneDrive or any other app on your device. Encrypted or normal, you choose next.</i></span></button>' : "") +
     '<button class="mi tall" data-b="html">' + IC.download + '<span class="mt"><b>Export as browser bookmarks</b><i>Links and folders only, as an .html file for Chrome, Firefox or Edge. No notes, pictures or private folder.</i></span></button>' +
-    '<button class="mi tall" data-b="restore">' + IC.upload + '<span class="mt"><b>Import or restore a file</b><i>A KlickDepot backup (encrypted or not), a bookmarks file or a list of links.</i></span></button></div>',
+    '<button class="mi tall" data-b="restore">' + IC.upload + '<span class="mt"><b>Import or restore a file</b><i>A KlickDock backup (encrypted or not), a bookmarks file or a list of links.</i></span></button></div>',
     actions: [{ label: "Close" }] });
   m.body.addEventListener("click", async e => {
     const b = e.target.closest("[data-b]"); if (!b) return;
     if (b.dataset.b === "save") { m.close(); backupChoice(false); }
     else if (b.dataset.b === "cloud") { m.close(); backupChoice(true); }
-    else if (b.dataset.b === "html") { const n = await saveTextFile("KlickDepot-bookmarks-" + stamp() + ".html", "text/html", exportHtml()); if (n) { toast("Bookmarks exported"); m.close(); } }
+    else if (b.dataset.b === "html") { const n = await saveTextFile("KlickDock-bookmarks-" + stamp() + ".html", "text/html", exportHtml()); if (n) { toast("Bookmarks exported"); m.close(); } }
     else { m.close(); importDialog(); }
   });
 }
@@ -368,7 +368,7 @@ function mergeGroup(g){
 }
 function dupesDialog(){
   const groups = dupGroups();
-  if (!groups.length) { modal({ title: "Find duplicates", body: '<div class="empty" style="padding:30px 0 10px">' + EMPTY_ART + '<h2>No duplicates</h2><p>Every link in your depot is saved once. Addresses that differ only by tracking parts, a trailing slash or “www” count as the same.</p></div>', actions: [{ label: "Close", cls: "pri" }] }); return; }
+  if (!groups.length) { modal({ title: "Find duplicates", body: '<div class="empty" style="padding:30px 0 10px">' + EMPTY_ART + '<h2>No duplicates</h2><p>Every link in your library is saved once. Addresses that differ only by tracking parts, a trailing slash or “www” count as the same.</p></div>', actions: [{ label: "Close", cls: "pri" }] }); return; }
   const m = modal({ title: "Find duplicates", wide: true, body: '', actions: [] });
   function draw(){
     const gs = dupGroups();

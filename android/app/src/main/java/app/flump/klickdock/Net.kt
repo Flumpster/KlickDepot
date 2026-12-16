@@ -1,4 +1,4 @@
-package app.flump.klickdepot
+package app.flump.klickdock
 
 import android.text.Html
 import org.json.JSONObject

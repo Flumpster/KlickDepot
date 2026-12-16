@@ -1,6 +1,6 @@
 "use strict";
 // ---- version and update check (looks at the newest release on GitHub) ----
-const REPO = "Flumpster/KlickDepot";
+const REPO = "Flumpster/KlickDock";
 const RELEASES_PAGE = "https://github.com/" + REPO + "/releases/latest";
 let appVersion = "";
 const verParts = v => { const m = String(v).trim().replace(/^v/i, "").match(/^(\d+)\.(\d+)(?:\.(\d+))?/); return m ? [+m[1], +m[2], +(m[3] || 0)] : null; };
@@ -110,7 +110,7 @@ async function runUpdate(rel){
 
 let latestRel = null;
 function aboutSection(box){
-  box.innerHTML = '<div class="aboutHead">' + LOGO + '<b>KlickDepot</b></div><div class="sw"><div class="st"><b>' + esc(appVersion ? "Version " + appVersion : "Version") + '</b><span id="verMsg">' + esc(updateNote()) + '</span></div><div style="display:flex;gap:8px;flex:none"><button class="btn sm" id="verCheck">Check for updates</button><button class="btn sm pri" id="verGet"' + (latestRel ? "" : " hidden") + '>Update</button></div></div>' +
+  box.innerHTML = '<div class="aboutHead">' + LOGO + '<b>KlickDock</b></div><div class="sw"><div class="st"><b>' + esc(appVersion ? "Version " + appVersion : "Version") + '</b><span id="verMsg">' + esc(updateNote()) + '</span></div><div style="display:flex;gap:8px;flex:none"><button class="btn sm" id="verCheck">Check for updates</button><button class="btn sm pri" id="verGet"' + (latestRel ? "" : " hidden") + '>Update</button></div></div>' +
     '<p class="muted" style="font-size:13px;margin:18px 0 0">Made by Flump. Your links stay on this device. No accounts, no ads, no tracking.</p>';
   const msg = box.querySelector("#verMsg"), chk = box.querySelector("#verCheck"), get = box.querySelector("#verGet");
   get.onclick = () => { if (latestRel) runUpdate(latestRel); };

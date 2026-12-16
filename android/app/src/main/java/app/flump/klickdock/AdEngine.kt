@@ -1,4 +1,4 @@
-package app.flump.klickdepot
+package app.flump.klickdock
 
 // A small ad and tracker blocker that reads the same filter lists as uBlock Origin and EasyList.
 // It handles the network rules (the part that stops ads and trackers loading) and the simple hiding rules.

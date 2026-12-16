@@ -1,4 +1,4 @@
-package app.flump.klickdepot
+package app.flump.klickdock
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog
@@ -65,7 +65,7 @@ private val engines = listOf(
 )
 
 /**
- * KlickDepot's own tab browser. It sits over the library and keeps its tabs while hidden.
+ * KlickDock's own tab browser. It sits over the library and keeps its tabs while hidden.
  * Pages here get no bridge to the app. They are ordinary web pages in a WebView.
  */
 @SuppressLint("SetJavaScriptEnabled")
@@ -131,14 +131,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     // colours follow the library's light and dark switch
     // private mode has its own violet look, in light and dark
-    private val bgC: Int get() = if (priv) (if (light) 0xFFF1EDFA.toInt() else 0xFF1D1630.toInt()) else if (light) 0xFFF5F3EF.toInt() else 0xFF0F1115.toInt()
-    private val barC: Int get() = if (priv) (if (light) 0xFFFFFFFF.toInt() else 0xFF2A2140.toInt()) else if (light) 0xFFFFFFFF.toInt() else 0xFF171A21.toInt()
-    private val chipC: Int get() = if (priv) (if (light) 0xFFEAE4F7.toInt() else 0xFF3A2F57.toInt()) else if (light) 0xFFF0EDE7.toInt() else 0xFF1E222B.toInt()
-    private val chipOnC: Int get() = if (priv) (if (light) 0xFFDDD3F2.toInt() else 0xFF4A3D6E.toInt()) else if (light) 0xFFE6E2D9.toInt() else 0xFF2B303C.toInt()
-    private val inkC: Int get() = if (priv) (if (light) 0xFF1E1633.toInt() else 0xFFEAE6F7.toInt()) else if (light) 0xFF181A20.toInt() else 0xFFEEF1F6.toInt()
-    private val mutedC: Int get() = if (priv) (if (light) 0xFF6A5F8C.toInt() else 0xFFB9AEDB.toInt()) else if (light) 0xFF5F6676.toInt() else 0xFF98A1B3.toInt()
-    private val lineC: Int get() = if (priv) (if (light) 0xFFD9D0EE.toInt() else 0xFF3F3460.toInt()) else if (light) 0xFFE1DDD3.toInt() else 0xFF2A2F3A.toInt()
-    val accent: Int get() = if (priv) (if (light) 0xFF7C4DFF.toInt() else 0xFFB79CFF.toInt()) else if (light) 0xFFF5A300.toInt() else 0xFFFFB224.toInt()
+    private val bgC: Int get() = if (priv) (if (light) 0xFFF1EDFA.toInt() else 0xFF1D1630.toInt()) else if (light) 0xFFE8E4DA.toInt() else 0xFF0F1115.toInt()
+    private val barC: Int get() = if (priv) (if (light) 0xFFFFFFFF.toInt() else 0xFF2A2140.toInt()) else if (light) 0xFFDCD6C8.toInt() else 0xFF171A21.toInt()
+    private val chipC: Int get() = if (priv) (if (light) 0xFFEAE4F7.toInt() else 0xFF3A2F57.toInt()) else if (light) 0xFFFFFFFF.toInt() else 0xFF1E222B.toInt()
+    private val chipOnC: Int get() = if (priv) (if (light) 0xFFDDD3F2.toInt() else 0xFF4A3D6E.toInt()) else if (light) 0xFFFFFFFF.toInt() else 0xFF2B303C.toInt()
+    private val inkC: Int get() = if (priv) (if (light) 0xFF1E1633.toInt() else 0xFFEAE6F7.toInt()) else if (light) 0xFF14161C.toInt() else 0xFFEEF1F6.toInt()
+    private val mutedC: Int get() = if (priv) (if (light) 0xFF6A5F8C.toInt() else 0xFFB9AEDB.toInt()) else if (light) 0xFF3A4050.toInt() else 0xFF98A1B3.toInt()
+    private val lineC: Int get() = if (priv) (if (light) 0xFFD9D0EE.toInt() else 0xFF3F3460.toInt()) else if (light) 0xFFA89F8A.toInt() else 0xFF2A2F3A.toInt()
+    val accent: Int get() = if (priv) (if (light) 0xFF7C4DFF.toInt() else 0xFFB79CFF.toInt()) else if (light) 0xFFD17F00.toInt() else 0xFFFFB224.toInt()
 
     // the little app logo follows the light and dark switch too
     private val brandIcons = mutableListOf<android.widget.ImageView>()
@@ -974,7 +974,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             "a i b{font-size:26px}a i img{position:absolute;width:38px;height:38px;border-radius:9px;object-fit:contain;background:" + hex(chipC) + "}" +
             "a i img.own{width:100%;height:100%;border-radius:0;object-fit:cover}a:active i{box-shadow:0 0 0 2px " + hex(accent) + "}" +
             "a span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}" +
-            "</style></head><body><div class=\"br\">" + logo + "<em>Klick<b>Depot</b></em></div><div class=\"g\">" + tiles + "</div>" +
+            "</style></head><body><div class=\"br\">" + logo + "<em>Klick<b>Dock</b></em></div><div class=\"g\">" + tiles + "</div>" +
             "<button class=\"sa\" id=\"sa\" hidden><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 9l6 6 6-6\"/></svg><span id=\"sat\">Show all</span></button>" +
             "<script>var g=document.querySelector('.g'),sa=document.getElementById('sa'),held=false,tm=0;" +
             "function fit(){var a=g.querySelectorAll('a'),tops=[];g.classList.remove('all');g.style.maxHeight='none';for(var i=0;i<a.length;i++){var t=a[i].offsetTop;if(tops.indexOf(t)<0)tops.push(t)}" +
@@ -986,7 +986,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             "['pointerup','pointercancel','pointermove'].forEach(function(n){g.addEventListener(n,function(){clearTimeout(tm)})});" +
             "g.addEventListener('click',function(e){var a=e.target.closest('a');if(!a)return;e.preventDefault();if(held){held=false;return}KDStart.open(a.dataset.u)});" +
             "</script></body></html>"
-        sv.loadDataWithBaseURL("https://klickdepot.invalid/", html, "text/html", "utf-8", null)
+        sv.loadDataWithBaseURL("https://klickdock.invalid/", html, "text/html", "utf-8", null)
         updateNav()   // a blank tab shows this page even when its data arrived after the tab was made
     }
 
@@ -1250,11 +1250,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (!priv) items.add(MItem("Private mode") { togglePrivate() })
         }
         if (priv) {
-            items.add(MItem("Save to KlickDepot…", null, hasPage) { act.savePrivateLink(url, t.title) })
+            items.add(MItem("Save to KlickDock…", null, hasPage) { act.savePrivateLink(url, t.title) })
         } else {
-            items.add(MItem(if (saved) "Saved in KlickDepot" else "Save to KlickDepot", null, hasPage && !saved) { act.saveToDepot(url, t.title) })
+            items.add(MItem(if (saved) "Saved in KlickDock" else "Save to KlickDock", null, hasPage && !saved) { act.saveToDock(url, t.title) })
             if (state == "later") items.add(MItem("Remove from reading list") { act.removeLater(url) })
-            else items.add(MItem("Read later in KlickDepot", null, hasPage) { act.saveToDepot(url, t.title, true) })
+            else items.add(MItem("Read later in KlickDock", null, hasPage) { act.saveToDock(url, t.title, true) })
         }
         items.add(MItem("Desktop site", t.desktop) {
             t.desktop = !t.desktop
@@ -1284,10 +1284,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         items.add(MItem("Open in external browser") { act.openExternal(u, false) })
         items.add(MItem("Copy link") { act.copyText(u) })
         if (priv) {
-            items.add(MItem("Save to KlickDepot…") { act.savePrivateLink(u, "") })
+            items.add(MItem("Save to KlickDock…") { act.savePrivateLink(u, "") })
         } else {
-            items.add(MItem("Save to KlickDepot") { act.saveToDepot(u, "") })
-            items.add(MItem("Read later in KlickDepot") { act.saveToDepot(u, "", true) })
+            items.add(MItem("Save to KlickDock") { act.saveToDock(u, "") })
+            items.add(MItem("Read later in KlickDock") { act.saveToDock(u, "", true) })
         }
         showThemedMenu(this, false, items, hostOf(u), true)
         return true

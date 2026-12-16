@@ -8,11 +8,11 @@ plugins {
 val releaseKeystore: String? = System.getenv("KEYSTORE_FILE")
 
 android {
-    namespace = "app.flump.klickdepot"
+    namespace = "app.flump.klickdock"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "app.flump.klickdepot"
+        applicationId = "app.flump.klickdock"
         minSdk = 24
         targetSdk = 34
         // A release tag such as v0.2.0 sets both numbers. Test builds are named like 0.2.0-test.5 (latest release plus a test number).

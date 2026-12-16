@@ -2,12 +2,12 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/banner.png">
-  <img src="docs/banner-light.png" alt="KlickDepot: save your links, sort them and open them in the built-in browser or any browser" width="100%">
+  <img src="docs/banner-light.png" alt="KlickDock: save your links, sort them and open them in the built-in browser or any browser" width="100%">
 </picture>
 
 <br>
 
-**[Download the latest version](https://github.com/Flumpster/KlickDepot/releases/latest)**
+**[Download the latest version](https://github.com/Flumpster/KlickDock/releases/latest)**
 
 Android &nbsp;|&nbsp; Dark and light themes &nbsp;|&nbsp; Phone and tablet layouts
 
@@ -17,14 +17,14 @@ Android &nbsp;|&nbsp; Dark and light themes &nbsp;|&nbsp; Phone and tablet layou
 
 ## What is it?
 
-**KlickDepot** is a link depot. Save the links you care about, sort them into folders, tag them, keep notes on them, and open any of them in the app's own tabbed browser or in whatever browser you like. Your links stay on your device. There is no account, no ads and no tracking.
+**KlickDock** is a link manager. Save the links you care about, sort them into folders, tag them, keep notes on them, and open any of them in the app's own tabbed browser or in whatever browser you like. Your links stay on your device. There is no account, no ads and no tracking.
 
-Tap the **+** button (or share a link to KlickDepot from any app), and the link is saved with its title, a preview and an icon fetched from the page.
+Tap the **+** button (or share a link to KlickDock from any app), and the link is saved with its title, a preview and an icon fetched from the page.
 
 ## Screenshots
 
 <div align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library.png"><img src="docs/screenshots/library-light.png" alt="Your library in KlickDepot" width="760"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library.png"><img src="docs/screenshots/library-light.png" alt="Your library in KlickDock" width="760"></picture>
 </div>
 
 <br>
@@ -65,7 +65,7 @@ Tap the **+** button (or share a link to KlickDepot from any app), and the link 
 ## Features
 
 ### Saving links
-- **Add a link** by typing it, pasting it, or sharing it to KlickDepot from any app. When you copy a link, a small bar offers to save it.
+- **Add a link** by typing it, pasting it, or sharing it to KlickDock from any app. When you copy a link, a small bar offers to save it.
 - Titles, descriptions, previews and icons are fetched from the page itself. Tracking parts of the address are stripped.
 - **Write a note** on any link.
 - **Make it yours.** Give a link a colour, your own card picture (move and zoom it), or a pin icon for the launcher. "Page picture" fetches the page's picture again.
@@ -116,11 +116,11 @@ Grab the latest build from the **[Releases page](../../releases/latest)**.
 
 | Platform | Download |
 |---|---|
-| Android | [KlickDepot.apk](../../releases/latest/download/KlickDepot.apk) |
+| Android | [KlickDock.apk](../../releases/latest/download/KlickDock.apk) |
 
 **Installing on Android:** copy the APK to your device, open it and allow installs from this source when asked.
 
-**Check your download (optional).** Each release also has `SHA256SUMS-android.txt`, which lists the expected fingerprint of the APK. On Linux or Mac, put the file and its list in one folder and run `sha256sum -c SHA256SUMS-android.txt`. On Windows, run `certutil -hashfile KlickDepot.apk SHA256` and compare the result with the list.
+**Check your download (optional).** Each release also has `SHA256SUMS-android.txt`, which lists the expected fingerprint of the APK. On Linux or Mac, put the file and its list in one folder and run `sha256sum -c SHA256SUMS-android.txt`. On Windows, run `certutil -hashfile KlickDock.apk SHA256` and compare the result with the list.
 
 ## How it works
 
@@ -136,7 +136,7 @@ Everything builds on GitHub with no tools needed on your own machine. Builds run
 | Folder or file | What it is |
 |---|---|
 | `web/` | The app interface: `index.html`, `style.css` and the `js/` folder (the page script, in numbered files that load in order) |
-| `android/` | The Android app: a native shell around a WebView, with the tabbed browser. The code is under `android/app/src/main/java/app/flump/klickdepot/` |
+| `android/` | The Android app: a native shell around a WebView, with the tabbed browser. The code is under `android/app/src/main/java/app/flump/klickdock/` |
 | `docs/` | The banner and screenshots used in this README |
 | `.github/workflows/` | The build workflow and the code check |
 | `LICENSE` | The licence (MIT) |

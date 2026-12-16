@@ -1,5 +1,5 @@
 "use strict";
-// ---- KlickDepot core: helpers, saved data, the Android bridge, dialogs ----
+// ---- KlickDock core: helpers, saved data, the Android bridge, dialogs ----
 // The js/ files load in number order and share one scope.
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

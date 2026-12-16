@@ -1,4 +1,4 @@
-package app.flump.klickdepot
+package app.flump.klickdock
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -60,7 +60,7 @@ class MainActivity : Activity() {
     }
 
     private val bgDark = 0xFF0F1115.toInt()
-    private val bgLight = 0xFFF5F3EF.toInt()
+    private val bgLight = 0xFFE8E4DA.toInt()
     private val appUrl = "https://appassets.androidplatform.net/app/index.html"
 
     // ---------- local network access (Android 17 and later ask for it) ----------
@@ -190,12 +190,12 @@ class MainActivity : Activity() {
         }
     }
 
-    fun saveToDepot(url: String, title: String, later: Boolean = false) {
+    fun saveToDock(url: String, title: String, later: Boolean = false) {
         web.evaluateJavascript("(function(){try{return KD.saveFromBrowser(" + JSONObject.quote(url) + "," + JSONObject.quote(title) + "," + later + ")}catch(e){return 'bad'}})()") { r ->
             when (r?.trim('"')) {
-                "added" -> toast("Saved to KlickDepot")
+                "added" -> toast("Saved to KlickDock")
                 "later" -> toast("Added to your reading list")
-                "exists" -> toast("Already in KlickDepot")
+                "exists" -> toast("Already in KlickDock")
                 else -> toast("Couldn’t save that link")
             }
         }
@@ -381,7 +381,7 @@ class MainActivity : Activity() {
             unlockedAt = System.currentTimeMillis(); ok(); return
         }
         @Suppress("DEPRECATION")
-        val i = km.createConfirmDeviceCredentialIntent("KlickDepot", "Unlock the private areas")
+        val i = km.createConfirmDeviceCredentialIntent("KlickDock", "Unlock the private areas")
         if (i == null) { unlockedAt = System.currentTimeMillis(); ok(); return }
         lockOk = ok; lockNo = no; unlocking = true
         try { startActivityForResult(i, reqLock) } catch (e: Exception) { unlocking = false; lockOk = null; lockNo = null; no() }
@@ -418,12 +418,12 @@ class MainActivity : Activity() {
                 web.evaluateJavascript("(function(){try{return KD.savePrivate(" + JSONObject.quote(url) + "," + JSONObject.quote(title) + ")}catch(e){return 'bad'}})()") { r ->
                     when (r?.trim('"')) {
                         "added" -> toast("Saved to your private folder")
-                        "exists" -> toast("Already in KlickDepot")
+                        "exists" -> toast("Already in KlickDock")
                         else -> toast("Couldn’t save that link")
                     }
                 }
             })
-            row.addView(btn("Library") { saveToDepot(url, title) })
+            row.addView(btn("Library") { saveToDock(url, title) })
             row.addView(android.view.View(ctx), android.widget.LinearLayout.LayoutParams(0, 1, 1f))
             row.addView(btn("Cancel") { })
             d.setView(row)
@@ -468,7 +468,7 @@ class MainActivity : Activity() {
         askName(j)
     }
 
-    /** A box in the app's colours: edit the name, save straight to Downloads/KlickDepot, or open Android's picker to choose another folder. */
+    /** A box in the app's colours: edit the name, save straight to Downloads/KlickDock, or open Android's picker to choose another folder. */
     private fun askName(j: SaveJob) {
         val ctx = android.view.ContextThemeWrapper(this, browser.dialogThemeRes)
         val input = android.widget.EditText(ctx)
@@ -490,7 +490,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel") { _, _ -> finish(true) }
             .setOnCancelListener { finish(true) }
         if (direct) b.setNeutralButton("Choose folder…") { _, _ -> handled = true; j.name = chosen(); pickFolder(j) }
-        if (direct) b.setMessage("Saves to Downloads/KlickDepot")
+        if (direct) b.setMessage("Saves to Downloads/KlickDock")
         val d = b.create()
         d.show(); browser.themeDialog(d)
         input.setTextColor(if (dark) 0xFFEEF1F6.toInt() else 0xFF181A20.toInt())
@@ -513,7 +513,7 @@ class MainActivity : Activity() {
             val v = android.content.ContentValues()
             v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, j.name)
             v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, j.mime)
-            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/KlickDepot")
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/KlickDock")
             contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)
         } catch (e: Exception) { null }
         if (uri == null) { saving = null; j.done(null, false); nextSave(); return }

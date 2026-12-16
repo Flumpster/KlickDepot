@@ -28,7 +28,7 @@
         android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="KlickDepot"
+        android:label="KlickDock"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity
             android:name=".MainActivity"
@@ -40,7 +40,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Share a link to KlickDepot from any app -->
+            <!-- Share a link to KlickDock from any app -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -58,7 +58,7 @@
         </receiver>
         <provider
             android:name=".ShareProvider"
-            android:authorities="app.flump.klickdepot.share"
+            android:authorities="app.flump.klickdock.share"
             android:exported="false"
             android:grantUriPermissions="true" />
     </application>

@@ -45,11 +45,11 @@ window.__shared = () => {
   if (!s || !s.url) return;
   const u = cleanUrl(s.url); if (!u) { toast("That isn’t a web address"); return; }
   const ex = findByUrl(u);
-  if (ex) { toast("Already in your depot"); openEditor(ex); return; }
+  if (ex) { toast("Already in your library"); openEditor(ex); return; }
   const lf = db.settings.lastFolder && folderById(db.settings.lastFolder) ? db.settings.lastFolder : null;
   openEditor(null, { url: u, title: s.title || "", folder: lf });
 };
-// KlickDepot's own browser tells the page when a link was opened from the library, so it can count it.
+// KlickDock's own browser tells the page when a link was opened from the library, so it can count it.
 window.addEventListener("keydown", e => {
   if (e.key === "Escape") { if (!onBack()) $("q").blur(); }
   else if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !modals.length) { e.preventDefault(); $("q").focus(); }
@@ -58,7 +58,7 @@ window.addEventListener("keydown", e => {
 function boot(){
   loadDb();
   if (window.__DEMO && !db.links.length) seedDemo();
-  $("brand").innerHTML = LOGO + '<span>Klick<b>Depot</b></span>';
+  $("brand").innerHTML = LOGO + '<span>Klick<b>Dock</b></span>';
   $("menuBtn").innerHTML = IC.menu;
   $("searchIc").innerHTML = IC.search;
   $("qClear").innerHTML = IC.x;

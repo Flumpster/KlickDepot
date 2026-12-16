@@ -198,7 +198,7 @@ function renderMain(){
   h += '<div class="seg" role="group" aria-label="Layout">' + [["cards", IC.cards, "Cards"], ["list", IC.list, "List"], ["grid", IC.grid, "Launcher"]].map(([k, ic, nm]) => '<button data-layout="' + k + '" class="' + (mode === k ? "on" : "") + '" aria-label="' + nm + '" title="' + nm + '">' + ic + '</button>').join("") + '</div></div>';
   h += '<div id="clipHost"></div>';
   if (!total) {
-    h += '<div class="empty">' + EMPTY_ART + '<h2>Your depot is empty</h2><p>Save links, sort them into folders and open them in the built-in browser or any browser on your device.</p><div class="acts"><button class="btn pri" data-act="add">' + IC.plus + 'Add a link</button><button class="btn" data-act="import">' + IC.upload + 'Import bookmarks</button></div></div>';
+    h += '<div class="empty">' + EMPTY_ART + '<h2>Your library is empty</h2><p>Save links, sort them into folders and open them in the built-in browser or any browser on your device.</p><div class="acts"><button class="btn pri" data-act="add">' + IC.plus + 'Add a link</button><button class="btn" data-act="import">' + IC.upload + 'Import bookmarks</button></div></div>';
   } else if (!list.length) {
     h += '<div class="empty">' + EMPTY_ART + '<h2>' + (query ? "Nothing matches" : view.t === "dead" ? "No dead links" : view.t === "moved" ? "No moved links" : "Nothing here yet") + '</h2><p>' +
       (query ? "Try a different word, or search by tag, folder or domain." : view.t === "dead" ? "Run the link checker from the menu to look for links that no longer work." : view.t === "moved" ? "These are links that still work but now send you to a different address. Run the link checker to find them." : view.t === "later" ? "Add links to your reading list from the ⋯ menu on any link." : view.t === "pinned" ? "Pin a link from its ⋯ menu to keep it at the top." : "Links you add or move here will show up in this list.") + '</p></div>';
@@ -270,7 +270,7 @@ async function selAction(a){
   } else if (a === "pin") {
     const on = !L.every(l => l.pin); L.forEach(l => { l.pin = on; }); persist(); clearSel(); render(); toast(on ? "Pinned" : "Unpinned");
   } else if (a === "del") {
-    if (!(await confirmBox("Delete " + plural(L.length, "link") + "?", "They are removed from your depot. You can undo right after.", "Delete", true))) return;
+    if (!(await confirmBox("Delete " + plural(L.length, "link") + "?", "They are removed from your library. You can undo right after.", "Delete", true))) return;
     withUndo("Deleted " + plural(L.length, "link"), () => { trashLinks(db.links.filter(l => sel.has(l.id))); db.links = db.links.filter(l => !sel.has(l.id)); }); clearSel(); render();
   }
 }
@@ -279,7 +279,7 @@ async function selAction(a){
 function chooseOpenHow(n){
   return new Promise(res => {
     menuSheet("Open " + plural(n, "link"), [
-      { icon: IC.tabs, label: "In KlickDepot, one tab each", fn: () => res("internal") },
+      { icon: IC.tabs, label: "In KlickDock, one tab each", fn: () => res("internal") },
       { icon: IC.ext, label: "In external browser", fn: () => res("external") }
     ]);
   });
@@ -310,13 +310,13 @@ function openLink(l, how){
 }
 function openAsk(l){
   menuSheet(l.title || domain(l.url), [
-    { icon: IC.tabs, label: "Open in KlickDepot", fn: () => openLink(l, "internal") },
+    { icon: IC.tabs, label: "Open in KlickDock", fn: () => openLink(l, "internal") },
     { icon: IC.ext, label: "Open in external browser", fn: () => openLink(l, "external") }
   ], l.url);
 }
 function linkMenu(l){
   menuSheet(l.title || domain(l.url), [
-    { icon: IC.tabs, label: "Open in KlickDepot", fn: () => openLink(l, "internal") },
+    { icon: IC.tabs, label: "Open in KlickDock", fn: () => openLink(l, "internal") },
     { icon: IC.ext, label: "Open in external browser", fn: () => openLink(l, "external") },
     "-",
     { icon: IC.edit, label: "Edit", fn: () => openEditor(l) },

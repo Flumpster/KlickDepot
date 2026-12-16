@@ -1,4 +1,4 @@
-package app.flump.klickdepot
+package app.flump.klickdock
 
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -16,7 +16,7 @@ import java.io.FileNotFoundException
  */
 class ShareProvider : ContentProvider() {
     companion object {
-        const val AUTHORITY = "app.flump.klickdepot.share"
+        const val AUTHORITY = "app.flump.klickdock.share"
         fun dir(ctx: android.content.Context): File = File(ctx.cacheDir, "share").also { it.mkdirs() }
         fun uriFor(name: String): Uri = Uri.parse("content://$AUTHORITY/" + Uri.encode(name))
     }
