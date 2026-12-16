@@ -645,6 +645,31 @@ class MainActivity : Activity() {
             runOnUiThread { tabsChanged(browser.tabCount) }
         }
 
+        /** A second copy of the library as a plain file in the app's own folder, outside the WebView storage, so a storage reset can't take everything. Written safely: temp file first, the old copy kept as lib.prev.json. */
+        @JavascriptInterface
+        fun saveMirror(json: String, allowEmpty: Boolean): Boolean {
+            return try {
+                val dir = java.io.File(filesDir, "library"); dir.mkdirs()
+                val cur = java.io.File(dir, "lib.json"); val prev = java.io.File(dir, "lib.prev.json"); val tmp = java.io.File(dir, "lib.tmp")
+                if (!allowEmpty && !json.contains("\"links\":[{")) return false   // never replace a copy with an empty library unless it was asked for
+                tmp.outputStream().use { it.write(json.toByteArray(Charsets.UTF_8)); it.fd.sync() }
+                if (cur.exists() && cur.length() > 0) { prev.delete(); cur.renameTo(prev) }
+                if (!tmp.renameTo(cur)) { tmp.delete(); return false }
+                if (allowEmpty) prev.delete()
+                true
+            } catch (e: Exception) { false }
+        }
+
+        /** The saved file copy, or an empty string. Falls back to the previous copy if the latest can't be read. */
+        @JavascriptInterface
+        fun loadMirror(): String {
+            val dir = java.io.File(filesDir, "library")
+            for (n in arrayOf("lib.json", "lib.prev.json")) {
+                try { val f = java.io.File(dir, n); if (f.exists() && f.length() > 0) { val t = f.readText(Charsets.UTF_8); org.json.JSONObject(t); return t } } catch (e: Exception) { }
+            }
+            return ""
+        }
+
         @JavascriptInterface
         fun openInternal(url: String, title: String) {
             val u = Uri.parse(url)

@@ -225,7 +225,6 @@ class Updater(private val act: Activity) {
                     }
                 }
                 registerReceiver()
-                UpdatedReceiver.notifyOpen(act, "KlickDock is updating", "Tap to open it when it's done")
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                 val pending = PendingIntent.getBroadcast(act, id, Intent(installAction).setPackage(act.packageName), flags)
                 session.commit(pending.intentSender)

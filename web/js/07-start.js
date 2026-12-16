@@ -69,6 +69,7 @@ function boot(){
   applyTheme(); pushEngine(); pushHues(); nat("setLock", db.settings.lockWhen || "away");
   bindList();
   render();
+  checkSafety();
   getAppVersion().then(v => { appVersion = v; setTimeout(atStart, 1000); });
   setTimeout(() => { window.__shared(); checkClipboard(); }, 400);
   nat("pageReady");

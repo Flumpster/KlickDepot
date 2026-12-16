@@ -1800,6 +1800,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val since = Shield.since()
         if (since.isNotEmpty()) head.addView(text("since $since", 12f, mutedC))
         box.addView(head)
+        if (on) { val st = text(AdBlock.status(), 12f, mutedC); st.setPadding(0, dp(6), 0, 0); box.addView(st) }
         // big number and the week as seven bars
         val hero = LinearLayout(ctx)
         hero.orientation = LinearLayout.HORIZONTAL

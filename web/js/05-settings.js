@@ -51,6 +51,7 @@ function settingsDialog(){
       const pn = KD.privateCount();
       if (!(await confirmBox("Delete everything?", "All " + plural(db.links.filter(l => !isPrivLink(l)).length, "link") + " and " + plural(db.folders.filter(f => f.id !== PRIV).length, "folder") + (pn ? " and the " + plural(pn, "private link") : "") + " are removed. Make a backup first if you might want them back.", "Delete everything", true))) return;
       if (pn) { lockPriv(); lsSet(PKEY, ""); }
+      allowEmpty = true;
       withUndo("Everything deleted", () => { db.links = []; db.folders = []; db.trash = []; view = { t: "all", id: "" }; query = ""; });
       m.close();
     }

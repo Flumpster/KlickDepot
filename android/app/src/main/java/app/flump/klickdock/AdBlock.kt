@@ -27,6 +27,19 @@ object AdBlock {
 
     fun ready() = engine != null
 
+    // a short plain line for the Shield panel, so a low score can be traced to the lists
+    @Volatile private var note = ""
+    @Volatile private var failed = ""
+    @Volatile private var updated = 0L
+    fun status(): String {
+        val e = engine
+        if (e != null) {
+            val age = if (updated > 0) ((System.currentTimeMillis() - updated) / 3600000L).let { if (it < 1) "just now" else if (it < 48) "${it}h ago" else "${it / 24}d ago" } else "unknown"
+            return "Filter lists: " + e.ruleCount + " rules loaded, updated " + age + (if (failed.isNotEmpty()) ". Not downloaded: $failed" else "")
+        }
+        return "Filter lists not loaded" + (if (note.isNotEmpty()) ": $note" else " yet") + (if (failed.isNotEmpty()) ". Not downloaded: $failed" else "")
+    }
+
     fun shouldBlock(url: String, pageHost: String, type: Int): Boolean {
         val e = engine ?: return false
         return try { e.shouldBlock(url, pageHost, type) } catch (x: Throwable) { false }
@@ -59,12 +72,17 @@ object AdBlock {
                 if (engine == null) build(dir)
                 val stamp = File(dir, "stamp")
                 val last = try { stamp.readText().trim().toLong() } catch (e: Exception) { 0L }
-                if (System.currentTimeMillis() - last > MAX_AGE) {
+                updated = last
+                if (System.currentTimeMillis() - last > MAX_AGE || engine == null) {
                     var got = 0
-                    for ((name, url) in LISTS) if (download(url, File(dir, "$name.txt"))) got++
-                    if (got > 0) { stamp.writeText(System.currentTimeMillis().toString()); build(dir) }
+                    val bad = ArrayList<String>()
+                    note = "downloading"
+                    for ((name, url) in LISTS) if (download(url, File(dir, "$name.txt"))) got++ else bad.add(name)
+                    failed = bad.joinToString(", ")
+                    if (got > 0) { val now = System.currentTimeMillis(); stamp.writeText(now.toString()); updated = now; build(dir) } else note = "no list could be downloaded"
                 }
             } catch (e: Throwable) {
+                note = e.javaClass.simpleName + (e.message?.let { " " + it.take(60) } ?: "")
             } finally { running = false }
         }.start()
     }
@@ -75,7 +93,7 @@ object AdBlock {
             val f = File(dir, "$name.txt")
             if (f.exists()) try { e.addList(f.readText()) } catch (x: Exception) { }
         }
-        if (!e.isEmpty()) engine = e
+        if (!e.isEmpty()) engine = e else note = "the saved lists are empty"
     }
 
     private fun download(url: String, dest: File): Boolean {

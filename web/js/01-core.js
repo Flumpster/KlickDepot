@@ -132,11 +132,36 @@ function fixData(j){
   links.forEach(l => { if (l.folder && !ids.has(l.folder)) l.folder = null; });
   return { links, folders };
 }
+// Safety net for the saved links. BAK holds the last good copy, and nothing is ever written over data that could not be read.
+const BAK = "kd1b";
+let dbUnsafe = false, allowEmpty = false;
+function rawGet(k){ try { return localStorage.getItem(k); } catch (e) { dbUnsafe = true; return null; } }
 function loadDb(){
-  try {
-    const j = JSON.parse(lsGet(KEY, ""));
-    if (j && Array.isArray(j.links)) { const d = fixData(j); db = { v: 1, links: d.links, folders: d.folders, settings: { ...DEFAULTS, ...(j.settings || {}) }, trash: Array.isArray(j.trash) ? j.trash.map(x => { const l = x && fixLink(x.l); return l ? { at: +x.at || Date.now(), l } : null; }).filter(Boolean) : [] }; }
-  } catch (e) {}
+  const raw = rawGet(KEY);
+  if (raw) {
+    try {
+      const j = JSON.parse(raw);
+      if (j && Array.isArray(j.links)) {
+        const d = fixData(j);
+        db = { v: 1, links: d.links, folders: d.folders, settings: { ...DEFAULTS, ...(j.settings || {}) }, trash: Array.isArray(j.trash) ? j.trash.map(x => { const l = x && fixLink(x.l); return l ? { at: +x.at || Date.now(), l } : null; }).filter(Boolean) : [] };
+        if (d.links.length && raw.length < 1500000 && rawGet(BAK) !== raw) lsSet(BAK, raw);
+      } else dbUnsafe = true;
+    } catch (e) { dbUnsafe = true; }
+    if (dbUnsafe) lsSet("kd1x", raw);
+  }
+}
+function mirrorRaw(){ try { const r = nat("loadMirror"); return typeof r === "string" ? r : ""; } catch (e) { return ""; } }
+function countOf(raw){ try { const j = JSON.parse(raw || ""); return j && Array.isArray(j.links) ? fixData(j).links.length : 0; } catch (e) { return 0; } }
+// the copy with the most links, from the in-storage copy or the file copy
+function bestCopy(){ const a = rawGet(BAK) || "", b = mirrorRaw(); const na = countOf(a), nb = countOf(b); return nb > na ? { raw: b, n: nb } : { raw: a, n: na }; }
+// Called once at start: explains an unreadable library, or offers the safety copy when the library came up empty.
+function checkSafety(){
+  if (!dbUnsafe && db.links.some(l => !isPrivLink(l))) flush();   // makes sure the file copy exists after an update
+  if (dbUnsafe) { modal({ title: "Your links couldn’t be read", body: '<p class="muted" style="margin:6px 0 8px">Android didn’t let KlickDock read its saved links this time. Nothing has been changed or saved over them. Close KlickDock fully and open it again. If they’re still missing, restore your backup from Backup and restore.</p>', actions: [{ label: "OK", cls: "pri" }] }); return; }
+  const best = bestCopy(), n = best.n;
+  if (!n || db.links.some(l => !isPrivLink(l)) || db.folders.length) return;
+  modal({ title: "Restore your links?", body: '<p class="muted" style="margin:6px 0 8px">' + esc("Your library is empty, but KlickDock kept a safety copy with " + plural(n, "link") + ". Restore it?") + '</p>', cancelValue: false,
+    actions: [{ label: "Not now" }, { label: "Restore", cls: "pri", fn: () => { try { const j = JSON.parse(best.raw); const d = fixData(j); db.links = d.links; db.folders = d.folders; db.settings = { ...DEFAULTS, ...(j.settings || {}) }; db.trash = Array.isArray(j.trash) ? j.trash.map(x => { const l = x && fixLink(x.l); return l ? { at: +x.at || Date.now(), l } : null; }).filter(Boolean) : []; persist(); render(); toast("Links restored"); } catch (e) { toast("The safety copy couldn’t be read"); } } }] });
 }
 let saveT = 0;
 function persist(){ clearTimeout(saveT); saveT = setTimeout(flush, 200); }
@@ -152,8 +177,15 @@ function loadPriv(){
 }
 function flush(){
   clearTimeout(saveT);
+  if (dbUnsafe) return;   // the saved links could not be read, so never write over them
+  if (!db.links.some(l => !isPrivLink(l))) {
+    if (allowEmpty) lsSet(BAK, "");
+    else { const prev = rawGet(KEY); if (prev && prev.length < 1500000) { try { const p = JSON.parse(prev); if (p && Array.isArray(p.links) && p.links.length) lsSet(BAK, prev); } catch (e) {} } }
+  } else allowEmpty = false;
   if (privOpen) lsSet(PKEY, JSON.stringify({ links: db.links.filter(isPrivLink) }));
-  lsSet(KEY, JSON.stringify(Object.assign({}, db, { links: db.links.filter(l => !isPrivLink(l)), folders: db.folders.filter(f => f.id !== PRIV) })));
+  const out = JSON.stringify(Object.assign({}, db, { links: db.links.filter(l => !isPrivLink(l)), folders: db.folders.filter(f => f.id !== PRIV) }));
+  lsSet(KEY, out);
+  nat("saveMirror", out, allowEmpty);   // plain file copy outside the WebView storage
   pushHues();
 }
 // The built-in browser colours each tab letter the same as that link in the library.

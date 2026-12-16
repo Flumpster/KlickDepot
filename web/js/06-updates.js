@@ -64,44 +64,52 @@ async function runUpdate(rel){
   const sums = rel.assets.find(a => a.name.toLowerCase() === "sha256sums-android.txt");
   const mb = n => (n / 1048576).toFixed(1) + " MB";
   const status = async () => { const r = await Promise.resolve(Android.updateStatus()); return typeof r === "string" ? JSON.parse(r) : r; };
-  const fail = msg => updView({ title: "Update failed", text: msg, ok: "Try again", no: "Close", onOk: start, onNo: updHide });
-  const ready = () => updView({ title: "Ready to install", text: "Version " + rel.version + " has been downloaded and checked.", ok: "Install now", no: "Later", onOk: install, onNo: updHide });
+  const fail = msg => view({ title: "Update failed", text: msg, ok: "Try again", no: "Close", onOk: start, onNo: hide });
+  const ready = () => view({ title: "Ready to install", text: "Version " + rel.version + " has been downloaded and checked.", ok: "Install now", no: "Later", onOk: install, onNo: hide });
+  // Close really closes: the loops below stop, so the box does not come back by itself
+  let dead = false;
+  const view = o => { if (!dead) updView(o); };
+  const hide = () => { dead = true; updHide(); };
   const cancel = () => { try { Android.updateCancel(); } catch (e) {} };
   // One bar for the whole update, from nothing to full. The download takes the first part, then installing carries on
   // from where it stopped. It never goes back and never turns into a scanning bar.
   let shown = 0;
-  const go = (o, pct) => { shown = Math.max(shown, Math.min(100, pct)); updView({ ...o, pct: shown }); };
+  const go = (o, pct) => { shown = Math.max(shown, Math.min(100, pct)); view({ ...o, pct: shown }); };
   async function start(){
     if (!sums) { fail("This release has no fingerprint file for the download yet, so it can’t be checked. Try again in a few minutes."); return; }
+    dead = false;
     shown = 0;
     go({ title: "Downloading update", text: "Starting…", no: "Cancel", onNo: cancel }, 0);
     try { await Promise.resolve(Android.updateStart(file.url, sums.url, file.name)); } catch (e) { fail(String(e && e.message || e)); return; }
     for (;;) {
       await sleep(250);
+      if (dead) return;
       let s;
       try { s = await status(); } catch (e) { fail("The update stopped unexpectedly."); return; }
       if (s.phase === "downloading") go({ title: "Downloading update", text: s.total ? mb(s.received) + " of " + mb(s.total) : mb(s.received), no: "Cancel", onNo: cancel }, s.total ? s.received / s.total * 88 : 88 * (1 - Math.exp(-s.received / 2e7)));   // the download is the first 88 percent
-      else if (s.phase === "done") { go({ title: "Installing update", text: "Checked. Handing it to Android…", no: "Close", onNo: updHide }, 90); install(); return; }   // the download passed its check, so go straight to installing
-      else if (s.phase === "idle") { updHide(); return; }   // cancelled
+      else if (s.phase === "done") { go({ title: "Installing update", text: "Checked. Handing it to Android…", no: "Close", onNo: hide }, 90); install(); return; }   // the download passed its check, so go straight to installing
+      else if (s.phase === "idle") { hide(); return; }   // cancelled
       else { fail(s.error || "The download didn’t work."); return; }
     }
   }
   async function install(){
+    dead = false;
     let r;
     try { r = String(await Promise.resolve(Android.updateInstall())); } catch (e) { r = "error:" + e; }
-    if (r === "permission") updView({ title: "One more step", text: "Android needs your OK first. Switch on “Allow from this source” in the screen that opened, then come back and tap Install now.", ok: "Install now", no: "Close", onOk: install, onNo: updHide });
+    if (r === "permission") view({ title: "One more step", text: "Android needs your OK first. Switch on “Allow from this source” in the screen that opened, then come back and tap Install now.", ok: "Install now", no: "Close", onOk: install, onNo: hide });
     else if (r.startsWith("error")) fail(r.slice(6) || "The update couldn’t be installed.");
     else if (r === "none") ready();
     else {
-      go({ title: "Installing update", text: "Waiting for Android…", no: "Close", onNo: updHide }, 92);
+      go({ title: "Installing update", text: "Waiting for Android…", no: "Close", onNo: hide }, 92);
       for (let i = 0; i < 2400; i++) {   // up to 10 minutes; Android replaces and restarts the app when the install finishes
         await sleep(250);
+        if (dead) return;
         let s; try { s = await status(); } catch (e) { return; }
-        if (s.phase === "prompt") go({ title: "Installing update", text: "Follow the Android screen to finish installing.", no: "Close", onNo: updHide }, shown);
+        if (s.phase === "prompt") go({ title: "Installing update", text: "Follow the Android screen to finish installing.", no: "Close", onNo: hide }, shown);
         else if (s.phase === "done") { ready(); return; }   // the install screen was cancelled
         else if (s.phase === "error") { fail(s.error || "Android couldn’t install the update."); return; }
-        else if (s.phase === "installed") { go({ title: "Updated", text: "The new version is installed.", no: "Close", onNo: updHide }, 100); return; }
-        else go({ title: "Installing update", text: "Waiting for Android…", no: "Close", onNo: updHide }, shown + 0.15);   // creeps on slowly so it never looks stuck
+        else if (s.phase === "installed") { go({ title: "Updated", text: "The new version is installed.", no: "Close", onNo: hide }, 100); return; }
+        else go({ title: "Installing update", text: "Waiting for Android…", no: "Close", onNo: hide }, shown + 0.15);   // creeps on slowly so it never looks stuck
       }
     }
   }
