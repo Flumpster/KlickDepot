@@ -31,20 +31,20 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/edit.png" alt="Adding a link" width="420"></td>
-    <td align="center"><img src="docs/screenshots/launcher.png" alt="Launcher view with pinned links" width="420"></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/edit.png"><img src="docs/screenshots/edit-light.png" alt="Adding a link" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/launcher.png"><img src="docs/screenshots/launcher-light.png" alt="Launcher view with pinned links" width="420"></picture></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/reading-lt.png" alt="Reading list" width="420"></td>
-    <td align="center"><img src="docs/screenshots/select.png" alt="Selecting several links" width="420"></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/reading.png"><img src="docs/screenshots/reading-light.png" alt="Reading list" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/select.png"><img src="docs/screenshots/select-light.png" alt="Selecting several links" width="420"></picture></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/dead.png" alt="Dead and moved links" width="420"></td>
-    <td align="center"><img src="docs/screenshots/dupes-lt.png" alt="Merging duplicates" width="420"></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dead.png"><img src="docs/screenshots/dead-light.png" alt="Dead and moved links" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dupes.png"><img src="docs/screenshots/dupes-light.png" alt="Merging duplicates" width="420"></picture></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/folders.png" alt="Folders" width="420"></td>
-    <td align="center"><img src="docs/screenshots/settings.png" alt="Settings" width="420"></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/folders.png"><img src="docs/screenshots/folders-light.png" alt="Folders" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings.png"><img src="docs/screenshots/settings-light.png" alt="Settings" width="420"></picture></td>
   </tr>
 </table>
 
@@ -54,9 +54,9 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/phone-1.png" alt="Phone: your library" width="280"></td>
-    <td align="center"><img src="docs/screenshots/phone-2.png" alt="Phone: light theme" width="280"></td>
-    <td align="center"><img src="docs/screenshots/phone-3.png" alt="Phone: menu and folders" width="280"></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-1.png"><img src="docs/screenshots/phone-1-light.png" alt="Phone: your library" width="280"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-2.png"><img src="docs/screenshots/phone-2-light.png" alt="Phone: reading list" width="280"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-3.png"><img src="docs/screenshots/phone-3-light.png" alt="Phone: menu and folders" width="280"></picture></td>
   </tr>
 </table>
 
