@@ -312,13 +312,6 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             it.setColorFilter(inkC)
             it.background = ripple(0)
         }
-        // the menu button is an orange circle with orange dots, like the menu buttons in the library
-        moreBtn.setColorFilter(accent)
-        val ring = GradientDrawable()
-        ring.shape = GradientDrawable.OVAL
-        ring.setColor(0)
-        ring.setStroke(dp(2), accent)
-        moreBtn.background = android.graphics.drawable.InsetDrawable(ring, dp(5))
         // the mask lights up while private mode is on
         maskBtn.contentDescription = if (priv) "Exit private mode" else "Private mode"
         if (priv) {
@@ -574,8 +567,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         w.addJavascriptInterface(object {
             @JavascriptInterface
             fun css(host: String): String = if (adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)) AdBlock.css(host) else ""
+            @JavascriptInterface
+            fun js(host: String): String = if (adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)) AdBlock.js(host) else "[]"
         }, "kdab")
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, AD_JS, setOf("*")) } catch (e: Exception) { }
+        // uBlock Origin style scriptlets run before the page's own scripts
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, ScriptletJs.JS, setOf("*")) } catch (e: Exception) { }
         // a real Chrome has window.chrome, Google's sign-in page looks for it
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com")) } catch (e: Exception) { }
         w.webViewClient = client(t)
@@ -810,7 +807,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railBox.visibility = if (side) View.VISIBLE else View.GONE
         railLine.visibility = railBox.visibility
         if (side) {
-            bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn()); bar.addView(maskBtn, btn())
+            bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(reloadBtn, btn())
             bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
             bar.addView(shareBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(moreBtn, btn())
             railBox.setPadding(0, dp(12), 0, dp(12))
@@ -830,7 +827,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             railBox.addView(appIcon, LinearLayout.LayoutParams(dp(40), dp(40)).also { it.topMargin = dp(8) })
         } else {
             railBox.setPadding(0, 0, 0, 0)
-            bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(reloadBtn, btn()); bar.addView(maskBtn, btn())
+            bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(reloadBtn, btn())
             bar.addView(addrBox, addr); bar.addView(shareBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(moreBtn, btn())
             topRow.addView(downBtn, 0, LinearLayout.LayoutParams(dp(44), dp(42)).also { it.setMargins(dp(2), 0, dp(2), 0) })
             row.orientation = LinearLayout.HORIZONTAL
@@ -933,7 +930,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             ".br{display:flex;align-items:center;justify-content:center;gap:14px;font-weight:800;font-size:34px;letter-spacing:-.02em;margin:2vh 0 5vh}" +
             ".br svg{width:56px;height:56px}.br em{font-style:normal}.br em b{color:" + hex(accent) + "}" +
             ".g{display:flex;flex-wrap:wrap;justify-content:center;gap:22px 10px;max-width:760px;margin:0 auto;overflow:hidden}.g.all{max-height:none!important}" +
-            ".sa{display:inline-flex;align-items:center;gap:8px;margin:26px auto 0;padding:10px 18px;border:0;border-radius:20px;background:transparent;color:" + hex(inkC) + ";font-size:16px}.sa:active{background:" + hex(chipC) + "}.sa svg{width:16px;height:16px;transition:transform .2s}.g.all+.sa svg{transform:rotate(180deg)}" +
+            ".sa[hidden]{display:none}.sa{display:inline-flex;align-items:center;gap:8px;margin:26px auto 0;padding:10px 18px;border:0;border-radius:20px;background:transparent;color:" + hex(inkC) + ";font-size:16px}.sa:active{background:" + hex(chipC) + "}.sa svg{width:16px;height:16px;transition:transform .2s}.g.all+.sa svg{transform:rotate(180deg)}" +
             "a{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}" +
             "a{width:88px;color:" + hex(inkC) + ";text-decoration:none;font-size:13px}" +
             "a i{position:relative;display:grid;place-items:center;width:64px;height:64px;margin:0 auto 8px;border-radius:50%;background:" + hex(chipC) + ";font-style:normal;overflow:hidden}" +
@@ -1218,6 +1215,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             val off = ph.isNotEmpty() && siteOff(ph, t.priv)
             items.add(MItem("Block ads on this site", !off, ph.isNotEmpty(), if (off || t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { toggleSite(ph, t.priv); act.toast(if (siteOff(ph, t.priv)) "Ads allowed on " + ph.removePrefix("www.") else "Blocking ads on " + ph.removePrefix("www.")); t.web.reload() })
         }
+        items.add(MItem(if (act.libFull) "Exit full screen" else "Full screen") { act.toggleLibFull() })
         items.add(MItem("Close all tabs") { closeAll() })
         if (priv) items.add(MItem("Exit private mode") { leavePrivate(false); act.toast("Private tabs closed and cleared") })
         showThemedMenu(moreBtn, true, items)

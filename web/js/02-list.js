@@ -117,7 +117,8 @@ function flagsHtml(l){
 function cardHtml(l){
   const d = domain(l.url), h = linkHue(l);
   const fold = l.folder ? '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' : "";
-  return '<article class="card' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '">' +
+  const st = isDead(l) ? '<span class="dotst bad" title="Offline"></span>' : isMoved(l) ? '<span class="dotst moved" title="Moved"></span>' : (l.st ? '<span class="dotst ok" title="Working"></span>' : "");
+  return '<article class="card' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '">' + (st ? '<span class="cst">' + st + '</span>' : "") +
     '<div class="prev" style="--h:' + h + '"><div class="ph"><span>' + esc(letter(l)) + '</span></div>' +
     ((l.pic || l.img) ? '<img class="pv fb" loading="lazy" src="' + esc(l.pic || l.img) + '" alt="" referrerpolicy="no-referrer">' : "") +
     '<div class="flags">' + flagsHtml(l) + '</div>' +
@@ -130,13 +131,13 @@ function cardHtml(l){
 }
 function rowHtml(l){
   const d = domain(l.url), h = linkHue(l);
-  const st = isDead(l) ? '<span class="dotst bad" title="Dead"></span>' : isMoved(l) ? '<span class="dotst moved" title="Moved"></span>' : (l.st ? '<span class="dotst ok" title="Working"></span>' : "");
+  const st = isDead(l) ? '<span class="dotst bad" title="Offline"></span>' : isMoved(l) ? '<span class="dotst moved" title="Moved"></span>' : (l.st ? '<span class="dotst ok" title="Working"></span>' : "");
   return '<div class="row' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '" style="--h:' + h + '">' +
     '<div class="ric"><b>' + esc(letter(l)) + '</b>' + (l.icon ? '<img class="fb" decoding="sync" src="' + esc(l.icon) + '" alt="" referrerpolicy="no-referrer" style="position:absolute">' : "") + '</div>' +
-    '<div class="rb"><div class="ttl">' + esc(l.title || d) + '</div><div class="meta"><span class="dm">' + esc(d) + '</span>' +
+    '<div class="rb"><div class="ttl">' + (st || '<span class="dotst none" title="Not checked yet"></span>') + esc(l.title || d) + '</div><div class="meta"><span class="dm">' + esc(d) + '</span>' +
     (l.folder ? '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' : "") +
     (l.tags.length ? '<span class="dot"></span><span class="dm">' + esc(l.tags.slice(0, 3).join(", ")) + '</span>' : "") + '</div></div>' +
-    '<div class="rt">' + st + (l.pin ? '<span style="color:var(--accent)">' + IC.pin.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + (l.later && !l.read ? '<span style="color:var(--accent)">' + IC.later.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + '</div>' +
+    '<div class="rt">' + (l.pin ? '<span style="color:var(--accent)">' + IC.pin.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + (l.later && !l.read ? '<span style="color:var(--accent)">' + IC.later.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + '</div>' +
     '<button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
 }
 function tileHtml(l){

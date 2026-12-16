@@ -75,10 +75,13 @@ class AdEngine {
     private var genericCount = 0
     private val specific = HashMap<String, ArrayList<String>>()
     private val specificOff = HashMap<String, HashSet<String>>()
+    // scriptlets: "example.com##+js(name, arg, arg)" and the exceptions "example.com#@#+js(name, arg)". "" is every site.
+    private val scr = HashMap<String, ArrayList<String>>()
+    private val scrOff = HashMap<String, HashSet<String>>()
     var ruleCount = 0
         private set
 
-    fun isEmpty() = ruleCount == 0 && genericCount == 0 && specific.isEmpty()
+    fun isEmpty() = ruleCount == 0 && genericCount == 0 && specific.isEmpty() && scr.isEmpty()
 
     // ---------- reading lists ----------
 
@@ -115,7 +118,9 @@ class AdEngine {
     }
 
     private fun addCosmetic(domains: String, sel: String, exception: Boolean) {
-        if (sel.isEmpty() || sel.startsWith("+js")) return
+        if (sel.isEmpty()) return
+        if (sel.startsWith("+js(") && sel.endsWith(")")) { addScriptlet(domains, sel.substring(4, sel.length - 1).trim(), exception); return }
+        if (sel.startsWith("+js")) return
         // procedural filters are not plain CSS
         if (sel.contains(":has-text") || sel.contains(":xpath") || sel.contains(":matches-") || sel.contains(":upward") ||
             sel.contains(":remove") || sel.contains(":style") || sel.contains(":watch-attr") || sel.contains(":min-text-length") ||
@@ -132,6 +137,16 @@ class AdEngine {
         for (h in hosts) {
             if (exception) specificOff.getOrPut(h) { HashSet() }.add(sel)
             else specific.getOrPut(h) { ArrayList() }.add(sel)
+        }
+    }
+
+    private fun addScriptlet(domains: String, body: String, exception: Boolean) {
+        val hosts = if (domains.isEmpty()) listOf("") else domains.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        if (hosts.any { it.startsWith("~") }) return
+        for (h in hosts) {
+            if (h.contains('*')) continue
+            if (exception) scrOff.getOrPut(h) { HashSet() }.add(body.ifEmpty { "*" })
+            else if (body.isNotEmpty()) scr.getOrPut(h) { ArrayList() }.add(body)
         }
     }
 
@@ -353,6 +368,62 @@ class AdEngine {
     // ---------- hiding ----------
 
     private var genericBuilt: String? = null
+
+    /** The scriptlet calls for a page, as JSON: [["set-constant","a.b","true"], ...]. "[]" when there are none. */
+    @Synchronized
+    fun scriptlets(host0: String): String {
+        if (scr.isEmpty()) return "[]"
+        val host = host0.lowercase()
+        val keys = ArrayList<String>()
+        var h = host
+        while (true) { keys.add(h); val dot = h.indexOf('.'); if (dot < 0) break; h = h.substring(dot + 1) }
+        keys.add("")
+        val off = HashSet<String>()
+        for (k in keys) scrOff[k]?.let { off.addAll(it) }
+        if ("*" in off) return "[]"
+        val seen = HashSet<String>()
+        val sb = StringBuilder("[")
+        for (k in keys) {
+            val list = scr[k] ?: continue
+            for (body in list) {
+                if (body in off || !seen.add(body)) continue
+                if (sb.length > 1) sb.append(',')
+                sb.append('[')
+                var first = true
+                for (a in splitArgs(body)) { if (!first) sb.append(','); first = false; sb.append(jsonStr(a)) }
+                sb.append(']')
+            }
+        }
+        return sb.append(']').toString()
+    }
+
+    private fun splitArgs(s: String): List<String> {
+        val out = ArrayList<String>()
+        val sb = StringBuilder()
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c == '\\' && i + 1 < s.length && s[i + 1] == ',') { sb.append(','); i += 2; continue }
+            if (c == ',') { out.add(unquote(sb.toString().trim())); sb.setLength(0) } else sb.append(c)
+            i++
+        }
+        out.add(unquote(sb.toString().trim()))
+        return out
+    }
+
+    private fun unquote(s: String): String =
+        if (s.length >= 2 && (s[0] == '\'' || s[0] == '"') && s[s.length - 1] == s[0]) s.substring(1, s.length - 1) else s
+
+    private fun jsonStr(s: String): String {
+        val sb = StringBuilder("\"")
+        for (c in s) when {
+            c == '\\' -> sb.append("\\\\")
+            c == '"' -> sb.append("\\\"")
+            c < ' ' -> sb.append(String.format("\\u%04x", c.code))
+            else -> sb.append(c)
+        }
+        return sb.append('"').toString()
+    }
 
     @Synchronized
     fun css(host0: String): String {

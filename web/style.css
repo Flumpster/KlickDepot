@@ -170,7 +170,11 @@ select.field { appearance: none; -webkit-appearance: none; background-image: url
 .row .ttl { -webkit-line-clamp: 1; }
 .row .rt { display: flex; gap: 6px; flex: none; }
 .dotst { width: 9px; height: 9px; border-radius: 5px; flex: none; }
-.dotst.ok { background: var(--ok); } .dotst.bad { background: var(--bad); } .dotst.moved { background: var(--warn); }
+.cst { position: absolute; right: 12px; bottom: 12px; z-index: 4; display: flex; }
+.dotst.ok { background: var(--ok); } .dotst.moved { background: var(--warn); }
+.dotst.bad { background: var(--bad); }
+.dotst.none { background: var(--faint); opacity: .35; }
+.ttl > .dotst { display: inline-block; vertical-align: middle; margin: -2px 8px 0 0; }
 .row .more { position: static; background: var(--bg); color: var(--accent); border: 1.5px solid var(--accent); width: 32px; height: 32px; border-radius: 16px; backdrop-filter: none; flex: none; }
 .row .more svg { width: 18px; height: 18px; }
 
@@ -436,7 +440,7 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
 
 /* picture editor and the picture rows in the edit box */
 .ied { display: grid; gap: 12px; }
-.ied canvas { width: 100%; height: auto; border-radius: 14px; background: #000; touch-action: none; display: block; border: 1px solid var(--line); }
+.ied canvas { width: min(100%, calc(34vh * var(--ar, 1))); height: auto; margin: 0 auto; border-radius: 14px; background: #000; touch-action: none; display: block; border: 1px solid var(--line); }
 .ied-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .ied-row .btn.on { background: var(--accent); color: var(--accent-ink); }
 .ied-sl { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
@@ -450,8 +454,6 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
 .picbtns.v { flex-direction: column; flex: none; width: 140px; margin-top: 0; }
 .picbtns.v .btn { width: 100%; justify-content: flex-start; flex: none; }
 .picbox { touch-action: auto !important; cursor: pointer !important; }
-.icorow .icobox { width: 96px; height: 96px; }
+.picrow .icobox { width: auto; height: auto; align-self: stretch; aspect-ratio: 1; min-width: 110px; border-radius: 28px; }
+.picrow .icobox .ltr { font-size: 52px; }
 .strip.pcards { align-items: flex-start; }
-#toolsBtn { color: var(--accent); }
-#toolsBtn svg { width: 18px; height: 18px; }
-#toolsBtn { width: 36px; height: 36px; border-radius: 18px; border: 1.5px solid var(--accent); background: var(--bg); }

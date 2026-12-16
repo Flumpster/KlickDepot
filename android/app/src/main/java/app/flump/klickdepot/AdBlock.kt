@@ -15,6 +15,8 @@ object AdBlock {
         "ubo-quick-fixes" to "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt",
         "easylist" to "https://easylist.to/easylist/easylist.txt",
         "easyprivacy" to "https://easylist.to/easylist/easyprivacy.txt",
+        "ubo-annoyances" to "https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt",
+        "antiadblock" to "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt",
         "peterlowe" to "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext"
     )
     private const val MAX_AGE = 3L * 24 * 3600 * 1000
@@ -27,6 +29,11 @@ object AdBlock {
     fun shouldBlock(url: String, pageHost: String, type: Int): Boolean {
         val e = engine ?: return false
         return try { e.shouldBlock(url, pageHost, type) } catch (x: Throwable) { false }
+    }
+
+    fun js(host: String): String {
+        val e = engine ?: return "[]"
+        return try { e.scriptlets(host) } catch (x: Throwable) { "[]" }
     }
 
     fun css(host: String): String {

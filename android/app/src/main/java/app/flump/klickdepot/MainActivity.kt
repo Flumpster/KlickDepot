@@ -277,6 +277,13 @@ class MainActivity : Activity() {
         }
     }
 
+    /** The full screen switch from the browser menu. It is the same switch as in the library, so the library setting follows it. */
+    fun toggleLibFull() {
+        libFull = !libFull
+        setFullscreen(false)
+        js("try{__setFull(" + libFull + ")}catch(e){}")
+    }
+
     @Suppress("DEPRECATION")
     fun setFullscreen(on: Boolean) {
         runOnUiThread {

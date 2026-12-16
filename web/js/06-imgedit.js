@@ -11,7 +11,7 @@ function openImageEditor(o){
     const S = { rot: 0, flip: false, zoom: 1, ox: 0, oy: 0, bri: 100, con: 100, sat: 100, texts: [], sel: -1 };
     const COLS = ["#ffffff", "#000000", "#ffb224", "#ff5a5f", "#4cc9f0", "#7bd88f"];
     const html =
-      '<div class="ied"><canvas id="iedC" width="' + PW + '" height="' + PH + '"></canvas>' +
+      '<div class="ied"><canvas id="iedC" style="--ar:' + (PW / PH) + '" width="' + PW + '" height="' + PH + '"></canvas>' +
       '<div class="ied-row"><button class="btn sm" type="button" data-i="rl">↺ Left</button><button class="btn sm" type="button" data-i="rr">↻ Right</button><button class="btn sm" type="button" data-i="fl">⇋ Flip</button><button class="btn sm" type="button" data-i="rs">Reset</button></div>' +
       '<label class="ied-sl"><span>Zoom</span><input type="range" id="iedZ" min="100" max="600" value="100"></label>' +
       '<label class="ied-sl"><span>Brightness</span><input type="range" id="iedB" min="40" max="180" value="100"></label>' +

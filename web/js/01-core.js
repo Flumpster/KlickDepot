@@ -163,6 +163,7 @@ function pinItems(list, own){
   return list.filter(l => l.pin).sort((a, b) => a.added - b.added).slice(0, 60).map(l => ({ d: l.id, u: l.url, t: (l.title || domain(l.url) || "").slice(0, 60), i: l.ico && l.ico.length < 60000 ? l.ico : (!own && l.icon && l.icon.length < 20000 ? l.icon : ""), o: l.ico ? 1 : 0, h: linkHue(l), c: (l.title || domain(l.url) || "?").trim().charAt(0).toUpperCase() }));
 }
 // Called by the browser when private mode is entered (the lock has just been passed).
+window.__setFull = on => { db.settings.fullscreen = !!on; persist(); };
 window.__privStart = () => {
   if (!NATIVE) return;
   if (!db.settings.privPins) { nat("setStartPriv", ""); return; }
