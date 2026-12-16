@@ -52,7 +52,7 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 
 <table>
   <tr>
-    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/edit-full.png"><img src="docs/screenshots/edit-full-light.png" alt="Adding or editing a link" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pictures.png"><img src="docs/screenshots/pictures-light.png" alt="Card picture and pin icon" width="420"></picture></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/image-edit.png"><img src="docs/screenshots/image-edit-light.png" alt="Editing a card picture" width="420"></picture></td>
   </tr>
 </table>
