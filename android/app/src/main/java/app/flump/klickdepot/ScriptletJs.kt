@@ -110,3 +110,53 @@ for(var i=0;i<cfg.length;i++){
 })();
 """
 }
+
+/** Removes "ads blocker detected, please disable it" walls by what they say and how they cover the page (their class names are random, so rules can't find them). Only runs where the ad blocker is on for the site. */
+object WallJs {
+    const val JS = """(function(){
+if(window.__kdwall)return;
+try{if(!(window.kdab&&kdab.wall&&kdab.wall(location.hostname)))return}catch(e){return}
+window.__kdwall=1;
+var A=/\bad[s]?[\s-]*block(?:er|ers|ing)?\b|\bblock(?:ing)?\s+(?:the\s+)?ads?\b/i,B=/disabl|turn(?:ing)?\s+off|white[\s-]?list|allow|pause|deactivat|support us/i;
+var found=false;
+function cs(e){try{return getComputedStyle(e)}catch(x){return null}}
+function scan(root){
+ if(!root||!document.body)return;
+ var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),n,hits=[];
+ while((n=w.nextNode())){var t=n.nodeValue;if(t.length>3&&t.length<400&&A.test(t))hits.push(n)}
+ hits.forEach(function(n){
+  var el=n.parentElement,best=null;
+  for(var i=0;el&&el!==document.body&&el!==document.documentElement&&i<14;i++,el=el.parentElement){
+   if((el.textContent||"").length>1500)break;
+   var s=cs(el);if(!s)break;
+   if(s.position==="fixed"||s.position==="absolute"||s.position==="sticky")best=el;
+  }
+  if(best&&B.test(best.textContent||"")){best.remove();found=true}
+ });
+}
+function clean(){
+ if(!found||!document.body)return;
+ var vw=innerWidth,vh=innerHeight,list=document.body.children;
+ for(var i=list.length-1;i>=0;i--){
+  var e=list[i],s=cs(e);if(!s||s.position!=="fixed")continue;
+  var tx=(e.textContent||"").trim(),r=e.getBoundingClientRect();
+  if((!tx&&r.width>=vw*0.9&&r.height>=vh*0.9)||(tx.length<80&&/^powered\s+by/i.test(tx)))e.remove();
+ }
+ if(!document.getElementById("kd-wall")){
+  var st=document.createElement("style");st.id="kd-wall";
+  st.textContent="html,body{overflow:auto!important;filter:none!important}";
+  document.documentElement.appendChild(st);
+ }
+}
+function pass(){scan(document.body);clean()}
+var ticks=0,iv=setInterval(function(){pass();if(++ticks>80)clearInterval(iv)},500);
+function arm(){
+ if(!document.body){setTimeout(arm,100);return}
+ pass();
+ var tm=0;
+ new MutationObserver(function(){if(tm)return;tm=setTimeout(function(){tm=0;pass()},300)}).observe(document.body,{childList:true});
+}
+arm();
+})();
+"""
+}

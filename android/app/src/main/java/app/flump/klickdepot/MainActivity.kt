@@ -431,6 +431,7 @@ class MainActivity : Activity() {
         }
     }
 
+    private val reqVoice = 4304
     private val reqFile = 4301
     private val reqSave = 4302
 
@@ -536,6 +537,16 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Voice search from the browser's address bar, through the phone's speech recogniser. */
+    fun listen() {
+        try {
+            val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Search or type an address")
+            @Suppress("DEPRECATION") startActivityForResult(i, reqVoice)
+        } catch (e: Exception) { toast("Voice search isn’t available on this device") }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -545,6 +556,10 @@ class MainActivity : Activity() {
             val ok = lockOk; val no = lockNo
             lockOk = null; lockNo = null
             if (resultCode == RESULT_OK) { unlockedAt = System.currentTimeMillis(); ok?.invoke() } else no?.invoke()
+            return
+        }
+        if (requestCode == reqVoice) {
+            if (resultCode == RESULT_OK) data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { browser.voiceResult(it) }
             return
         }
         if (requestCode == reqFile) {

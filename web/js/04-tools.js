@@ -60,7 +60,6 @@ function askPass(title, text, again){
         if (bad) { er.textContent = bad; er.hidden = false; return false; }
         val = a;
       } }] });
-    setTimeout(() => { const i = m.body.querySelector("#pwA"); if (i) i.focus(); }, 50);
   });
 }
 function privateLinksNow(){ return privOpen ? db.links.filter(isPrivLink) : loadPriv(); }

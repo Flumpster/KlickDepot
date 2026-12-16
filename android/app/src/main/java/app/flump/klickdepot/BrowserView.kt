@@ -110,6 +110,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private val railDiv = View(act)
     private val railLine = View(act)
     private lateinit var closeBtn: ImageButton
+    private lateinit var micBtn: ImageButton
+    private lateinit var closeTabBtn: ImageButton
     private var sideTabs = false
     private val address = EditText(act)
     private lateinit var addBtn: ImageButton
@@ -205,7 +207,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         engBtn.setOnClickListener { showEngineMenu() }
         addrBox.addView(engBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START).also { it.setMargins(dp(4), dp(4), 0, dp(4)) })
         shareBtn = icon(R.drawable.ic_share, "Share") { current?.let { t -> val u = t.web.url ?: t.url; if (u.startsWith("http")) act.shareText(u, t.title) } }
-        closeBtn = icon(R.drawable.ic_close, "Close this tab") { current?.let { closeTab(it) } }
+        // in the side layout this sits inside the address box and, like Firefox, only shows while typing, to clear the box
+        closeBtn = icon(R.drawable.ic_close, "Clear") { address.setText(""); address.requestFocus(); showKeyboard() }
+        closeBtn.visibility = View.GONE
+        // side layout: closes the current tab, sits at the bottom of the rail above the app icon
+        closeTabBtn = icon(R.drawable.ic_close, "Close this tab") { current?.let { closeTab(it) } }
+        // voice search, shown while the address bar is active, like Firefox
+        micBtn = icon(R.drawable.ic_mic, "Search by voice") { act.listen() }
+        micBtn.visibility = View.GONE
         closeBtn.setPadding(dp(7), dp(7), dp(7), dp(7))
         layoutBtn = icon(R.drawable.ic_layout_top, "Tabs on top") {
             sideTabs = !sideTabs
@@ -228,7 +237,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         addrBox.addView(address, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addrBox.bringChildToFront(engBtn)   // it sits on top of the field, so taps reach it
         val editCb = object : android.view.ActionMode.Callback {
-            override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean { address.post { showEditMenu() }; return false }
+            // Returning false here makes Android collapse the selection to the end of the text, so the mode is kept alive with an empty menu
+            // (a blank custom view keeps it from being cancelled) and the app's own themed menu is shown instead.
+            override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
+                menu.clear()
+                try { mode.customView = View(context) } catch (e: Exception) { }
+                if (android.os.SystemClock.uptimeMillis() > noMenuUntil) address.post { showEditMenu() }
+                return true
+            }
             override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false
             override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem) = false
             override fun onDestroyActionMode(mode: android.view.ActionMode) { }
@@ -244,10 +260,16 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 true
             } else false
         }
+        address.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) { }
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { }
+            override fun afterTextChanged(s: android.text.Editable?) { closeBtn.visibility = if (address.hasFocus() && !s.isNullOrEmpty()) View.VISIBLE else View.GONE }
+        })
         address.setOnFocusChangeListener { _, focused ->
             if (focused) {
+                noMenuUntil = android.os.SystemClock.uptimeMillis() + 600   // no copy/paste menu over the keyboard on the first tap
                 address.setText(current?.url ?: "")
-                address.post { address.selectAll() }
+                address.post { address.selectAll(); showKeyboard(); address.postDelayed({ if (address.hasFocus()) showKeyboard() }, 150) }
             } else showAddress()
             updateNav()   // while typing, back, forward and reload give way to the search engine button, like on a new tab
         }
@@ -308,7 +330,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railDiv.setBackgroundColor(lineC)
         railLine.setBackgroundColor(lineC)
         content.setBackgroundColor(bgC)
-        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, reloadBtn, moreBtn, shareBtn, addBtn, closeBtn).forEach {
+        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, reloadBtn, moreBtn, shareBtn, addBtn, closeBtn, micBtn, closeTabBtn).forEach {
             it.setColorFilter(inkC)
             it.background = ripple(0)
         }
@@ -569,10 +591,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             fun css(host: String): String = if (adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)) AdBlock.css(host) else ""
             @JavascriptInterface
             fun js(host: String): String = if (adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)) AdBlock.js(host) else "[]"
+            @JavascriptInterface
+            fun wall(host: String): Boolean = adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)
         }, "kdab")
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, AD_JS, setOf("*")) } catch (e: Exception) { }
         // uBlock Origin style scriptlets run before the page's own scripts
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, ScriptletJs.JS, setOf("*")) } catch (e: Exception) { }
+        // walls that say "ads blocker detected" are taken off the page by what they say, whatever their class names are
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, WallJs.JS, setOf("*")) } catch (e: Exception) { }
         // a real Chrome has window.chrome, Google's sign-in page looks for it
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com")) } catch (e: Exception) { }
         w.webViewClient = client(t)
@@ -795,7 +821,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun applyTabLayout() {
         val side = sideMode()
         (row.parent as? ViewGroup)?.removeView(row)
-        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, addrBox, reloadBtn, moreBtn, shareBtn, closeBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, addrBox, reloadBtn, moreBtn, shareBtn, closeBtn, micBtn, closeTabBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         bar.removeAllViews()
         railBox.removeAllViews()
         val btn = { LinearLayout.LayoutParams(dp(44), dp(44)) }
@@ -808,7 +834,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railLine.visibility = railBox.visibility
         if (side) {
             bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(reloadBtn, btn())
-            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
+            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(micBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(36) })
             bar.addView(shareBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(moreBtn, btn())
             railBox.setPadding(0, dp(12), 0, dp(12))
             row.orientation = LinearLayout.VERTICAL
@@ -820,6 +846,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             railBox.addView(downBtn, LinearLayout.LayoutParams(dp(48), dp(48)).also { it.bottomMargin = dp(8) })
             rail.addView(row, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             railBox.addView(rail, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            railBox.addView(closeTabBtn, LinearLayout.LayoutParams(dp(44), dp(44)).also { it.topMargin = dp(8); it.gravity = Gravity.CENTER_HORIZONTAL })
             val appIcon = android.widget.ImageView(act)
             appIcon.setImageResource(brandRes); brandIcons.add(appIcon)
             appIcon.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
@@ -828,7 +855,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         } else {
             railBox.setPadding(0, 0, 0, 0)
             bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(reloadBtn, btn())
-            bar.addView(addrBox, addr); bar.addView(shareBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(moreBtn, btn())
+            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(micBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(36) })
+            bar.addView(shareBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(moreBtn, btn())
             topRow.addView(downBtn, 0, LinearLayout.LayoutParams(dp(44), dp(42)).also { it.setMargins(dp(2), 0, dp(2), 0) })
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
@@ -1013,6 +1041,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         return act.searchUrl.replace("%s", Uri.encode(t))
     }
 
+    /** What the speech recogniser heard: it goes in the address bar and is opened or searched at once. */
+    fun voiceResult(text: String) {
+        if (text.isBlank()) return
+        address.setText(text)
+        go(text)
+    }
+
     private fun go(text: String) {
         val u = toUrl(text) ?: return
         val t = current ?: return
@@ -1059,6 +1094,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val w = current?.web
         val blank = current != null && current!!.url.isEmpty() && w?.url == null
         val typing = address.hasFocus()
+        closeBtn.visibility = if (typing && address.text.isNotEmpty()) View.VISIBLE else View.GONE
+        micBtn.visibility = if (typing) View.VISIBLE else View.GONE
         val nav = if (blank || typing) View.GONE else View.VISIBLE
         backBtn.visibility = nav; fwdBtn.visibility = nav; reloadBtn.visibility = nav
         engBtn.visibility = if (blank || typing) View.VISIBLE else View.GONE
@@ -1066,14 +1103,16 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         engBtn.text = curEngine().name.take(1) + "  ▾"
         engBtn.setTextColor(accent)
         engBtn.background = GradientDrawable().also { it.cornerRadius = dp(14).toFloat(); it.setColor(chipOnC) }
-        address.setPadding(if (blank || typing) dp(66) else dp(14), 0, if (sideMode()) dp(40) else dp(14), 0)
+        address.setPadding(if (blank || typing) dp(66) else dp(14), 0, if (typing) dp(76) else dp(14), 0)
         backBtn.alpha = if (w != null && w.canGoBack()) 1f else 0.35f
         fwdBtn.alpha = if (w != null && w.canGoForward()) 1f else 0.35f
         reloadBtn.setImageResource(if (progress.visibility == View.VISIBLE) R.drawable.ic_close else R.drawable.ic_reload)
     }
 
+    private var noMenuUntil = 0L
+
     private fun showKeyboard() {
-        (act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(address, InputMethodManager.SHOW_IMPLICIT)
+        (act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(address, 0)
     }
 
     private fun hideKeyboard() {
@@ -1216,6 +1255,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             items.add(MItem("Block ads on this site", !off, ph.isNotEmpty(), if (off || t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { toggleSite(ph, t.priv); act.toast(if (siteOff(ph, t.priv)) "Ads allowed on " + ph.removePrefix("www.") else "Blocking ads on " + ph.removePrefix("www.")); t.web.reload() })
         }
         items.add(MItem(if (act.libFull) "Exit full screen" else "Full screen") { act.toggleLibFull() })
+        items.add(MItem("Close this tab") { closeTab(t) })
         items.add(MItem("Close all tabs") { closeAll() })
         if (priv) items.add(MItem("Exit private mode") { leavePrivate(false); act.toast("Private tabs closed and cleared") })
         showThemedMenu(moreBtn, true, items)

@@ -83,7 +83,7 @@ function openImageEditor(o){
       else if (a === "rr") S.rot = (S.rot + 1) % 4;
       else if (a === "fl") S.flip = !S.flip;
       else if (a === "rs") { Object.assign(S, { rot: 0, flip: false, zoom: 1, ox: 0, oy: 0, bri: 100, con: 100, sat: 100 }); syncSl(); }
-      else if (a === "addt") { S.texts.push({ s: "Text", x: 0.5, y: 0.5, size: Math.round(H0 * 0.22), c: "#ffffff", b: true, o: true }); S.sel = S.texts.length - 1; syncText(); const tx = q("#iedTx"); tx.value = "Text"; setTimeout(() => { tx.focus(); tx.select(); }, 30); }
+      else if (a === "addt") { S.texts.push({ s: "Text", x: 0.5, y: 0.5, size: Math.round(H0 * 0.22), c: "#ffffff", b: true, o: true }); S.sel = S.texts.length - 1; syncText(); q("#iedTx").value = "Text"; }
       else if (a === "tb" && t) t.b = !t.b;
       else if (a === "to" && t) t.o = !t.o;
       else if (a === "td" && t) { S.texts.splice(S.sel, 1); S.sel = -1; }

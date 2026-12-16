@@ -80,16 +80,23 @@ function renderSide(){
   h += sideItem("trash", "", IC.trash, "Trash", (db.trash || []).length);
   h += '<div class="side-h"><span>Folders</span><span class="side-btns"><button class="addbtn" data-act="newFolder" aria-label="New folder">' + IC.folderPlus + '<span>New folder</span></button><button class="fre' + (folderReordering ? ' on' : '') + '" data-act="reorderFolders" aria-label="' + (folderReordering ? 'Done' : 'Reorder folders') + '">' + GRIP + (folderReordering ? '<span>Done</span>' : '') + '</button></span></div>';
   const tree = folderTree().filter(x => x.f.id !== PRIV);
-  if (db.settings.showPriv !== false && !folderReordering) {
-    if (privOpen) h += sideItem("folder", PRIV, IC.lock, "Private folder", db.links.filter(isPrivLink).length).replace(/<\/button>$/, '<span class="plock" data-act="lockPrivate" role="button" aria-label="Lock the private folder">' + IC.lock + '</span></button>');
-    else h += '<button class="side-item" data-act="openPrivate">' + IC.lock + '<span class="nm">Private folder</span><span class="ct">Locked</span></button>';
-  }
-  if (!tree.length && (db.settings.showPriv === false || folderReordering)) h += '<div class="muted" style="padding:2px 12px 6px;font-size:13.5px">No folders yet</div>';
+  // The private folder sits among the top level folders at the place saved in settings.privAt (0 means first).
+  const showP = db.settings.showPriv !== false;
+  const privHtml = () => {
+    if (folderReordering) return sideItem("folder", PRIV, IC.lock, "Private folder", privOpen ? db.links.filter(isPrivLink).length : "Locked").replace('class="side-item', 'data-depth="0" data-par="" class="side-item').replace(/<\/button>$/, '<span class="grip fgrip" aria-label="Drag to move">' + GRIP + '</span></button>');
+    if (privOpen) return sideItem("folder", PRIV, IC.lock, "Private folder", db.links.filter(isPrivLink).length).replace(/<\/button>$/, '<span class="plock" data-act="lockPrivate" role="button" aria-label="Lock the private folder">' + IC.lock + '</span></button>');
+    return '<button class="side-item" data-act="openPrivate">' + IC.lock + '<span class="nm">Private folder</span><span class="ct">Locked</span></button>';
+  };
+  let privDone = !showP, topN = 0;
+  const privAt = Math.max(0, +db.settings.privAt || 0);
+  if (!tree.length && !showP) h += '<div class="muted" style="padding:2px 12px 6px;font-size:13.5px">No folders yet</div>';
   tree.forEach(({ f, depth }) => {
+    if (!depth) { if (!privDone && topN >= privAt) { h += privHtml(); privDone = true; } topN++; }
     const ids = folderIds(f.id);
     const n = L.filter(l => ids.has(l.folder)).length;
     h += sideItem("folder", f.id, IC.folder, f.name, n).replace('class="side-item', 'data-depth="' + depth + '" data-par="' + esc(f.parent || "") + '" style="padding-left:' + (10 + depth * 18) + 'px" class="side-item').replace(/<\/button>$/, (folderReordering ? '<span class="grip fgrip" aria-label="Drag to move">' + GRIP + '</span>' : "") + '</button>');
   });
+  if (!privDone) h += privHtml();
   const tags = allTags();
   if (tags.length) {
     h += '<div class="side-h"><span>Tags</span></div><div class="tagcloud">';
@@ -494,7 +501,8 @@ function initFolderReorder(){
       cancelAnimationFrame(raf);
       el.style.transition = "transform .16s ease"; el.style.transform = "none";
       const ids = items().filter(k => k.dataset.par === par && depthOf(k) === dep).map(k => k.dataset.id);
-      applyFolderOrder(par, ids); persist();
+      if (!par && dep === 0) { let n = 0; for (const k of items()) { if (k.dataset.id === PRIV) { db.settings.privAt = n; break; } if (depthOf(k) === 0) n++; } }
+      applyFolderOrder(par, ids.filter(i => i !== PRIV)); persist();
       setTimeout(() => renderSide(), 170);
     };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", done); window.addEventListener("pointercancel", done);

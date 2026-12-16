@@ -242,7 +242,7 @@ function openEditor(link, pre){
   function save(){
     takeTags();
     const u = cleanUrl(urlIn.value);
-    if (!u) { err.textContent = "That doesn’t look like a web address."; err.hidden = false; urlIn.focus(); return false; }
+    if (!u) { err.textContent = "That doesn’t look like a web address."; err.hidden = false; return false; }
     const dup = findByUrl(u);
     if (dup && (!link || dup.id !== link.id)) { err.textContent = "Already saved as “" + (dup.title || domain(dup.url)) + "”."; err.hidden = false; return false; }
     const fid = folderSel.value && folderSel.value !== "__new" ? folderSel.value : null;
