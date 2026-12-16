@@ -6,7 +6,7 @@ let shown = 120;
 const sel = new Set();
 let selecting = false, selManual = false;
 
-const VIEW_NAMES = { all: "All links", pinned: "Pinned", later: "Reading list", recent: "Recently opened", dead: "Dead links", inbox: "No folder" };
+const VIEW_NAMES = { all: "All links", pinned: "Pinned", later: "Reading list", recent: "Recently opened", dead: "Dead links", moved: "Moved links", trash: "Trash", inbox: "No folder" };
 const SORTS = { new: "Newest first", old: "Oldest first", az: "A to Z", most: "Most opened", recent: "Recently opened", mine: "My order" };
 let reordering = false, folderReordering = false;
 const GRIP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>';
@@ -27,7 +27,8 @@ function inView(l){
     case "pinned": return l.pin;
     case "later": return l.later;
     case "recent": return l.opened > 0;
-    case "dead": return isDead(l) || isMoved(l);
+    case "dead": return isDead(l);
+    case "moved": return isMoved(l);
     case "inbox": return !l.folder;
     case "folder": return view.set.has(l.folder);
     case "tag": return hasTag(l, view.id);
@@ -67,7 +68,7 @@ function sideItem(t, id, icon, name, count, extra){
 function renderSide(){
   const L = db.links.filter(l => !isPrivLink(l) || view.id === PRIV);
   const unread = L.filter(l => l.later && !l.read).length;
-  const dead = L.filter(l => isDead(l) || isMoved(l)).length;
+  const dead = L.filter(isDead).length, moved = L.filter(isMoved).length;
   let h = '<div class="side-h"><span>Library</span></div>';
   h += sideItem("all", "", IC.layers, "All links", L.length);
   h += sideItem("pinned", "", IC.pin, "Pinned", L.filter(l => l.pin).length);
@@ -75,7 +76,9 @@ function renderSide(){
   h += sideItem("recent", "", IC.clock, "Recently opened", L.filter(l => l.opened).length);
   if (db.folders.length) h += sideItem("inbox", "", IC.inbox, "No folder", L.filter(l => !l.folder).length);
   if (dead) h += sideItem("dead", "", IC.alert, "Dead links", dead, " bad");
-  h += '<div class="side-h"><span>Folders</span><span class="side-btns"><button class="fre' + (folderReordering ? ' on' : '') + '" data-act="reorderFolders" aria-label="' + (folderReordering ? 'Done' : 'Reorder folders') + '">' + GRIP + (folderReordering ? '<span>Done</span>' : '') + '</button><button class="addbtn" data-act="newFolder" aria-label="New folder">' + IC.folderPlus + '<span>New folder</span></button></span></div>';
+  if (moved) h += sideItem("moved", "", IC.link, "Moved links", moved);
+  h += sideItem("trash", "", IC.trash, "Trash", (db.trash || []).length);
+  h += '<div class="side-h"><span>Folders</span><span class="side-btns"><button class="addbtn" data-act="newFolder" aria-label="New folder">' + IC.folderPlus + '<span>New folder</span></button><button class="fre' + (folderReordering ? ' on' : '') + '" data-act="reorderFolders" aria-label="' + (folderReordering ? 'Done' : 'Reorder folders') + '">' + GRIP + (folderReordering ? '<span>Done</span>' : '') + '</button></span></div>';
   const tree = folderTree().filter(x => x.f.id !== PRIV);
   if (db.settings.showPriv !== false && !folderReordering) {
     if (privOpen) h += sideItem("folder", PRIV, IC.lock, "Private folder", db.links.filter(isPrivLink).length).replace(/<\/button>$/, '<span class="plock" data-act="lockPrivate" role="button" aria-label="Lock the private folder">' + IC.lock + '</span></button>');
@@ -133,17 +136,48 @@ function rowHtml(l){
     '<div class="rb"><div class="ttl">' + esc(l.title || d) + '</div><div class="meta"><span class="dm">' + esc(d) + '</span>' +
     (l.folder ? '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' : "") +
     (l.tags.length ? '<span class="dot"></span><span class="dm">' + esc(l.tags.slice(0, 3).join(", ")) + '</span>' : "") + '</div></div>' +
-    '<div class="rt">' + (l.pin ? '<span style="color:var(--accent)">' + IC.pin.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + (l.later && !l.read ? '<span style="color:var(--accent)">' + IC.later.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + st + '</div>' +
+    '<div class="rt">' + st + (l.pin ? '<span style="color:var(--accent)">' + IC.pin.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + (l.later && !l.read ? '<span style="color:var(--accent)">' + IC.later.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + '</div>' +
     '<button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
 }
 function tileHtml(l){
   const d = domain(l.url);
   return '<div class="tile' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '" style="--h:' + linkHue(l) + '" role="button" tabindex="0"><div class="ic' + ((l.ico || l.pic || l.img || l.icon) ? " hasimg" : "") + '"><span class="ltr">' + esc(letter(l)) + '</span>' +
-    (l.ico ? '<img class="fb" decoding="sync" src="' + esc(l.ico) + '" alt="" style="position:absolute;background:var(--surface);width:100%;height:100%;object-fit:contain;padding:8px">' : (l.pic || l.img) ? '<img class="fb" decoding="sync" src="' + esc(l.pic || l.img) + '" alt="" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' : l.icon ? '<img class="fb" decoding="sync" src="' + esc(l.icon) + '" alt="" referrerpolicy="no-referrer" style="position:absolute;background:var(--surface);width:100%;height:100%;padding:11px">' : "") + '</div><span class="nm">' + esc(l.title || d) + '</span><button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
+    (l.ico ? '<img class="fb" decoding="sync" src="' + esc(l.ico) + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' : (l.pic || l.img) ? '<img class="fb" decoding="sync" src="' + esc(l.pic || l.img) + '" alt="" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0">' : l.icon ? '<img class="fb" decoding="sync" src="' + esc(l.icon) + '" alt="" referrerpolicy="no-referrer" style="position:absolute;background:var(--surface);width:100%;height:100%;padding:11px">' : "") + '</div><span class="nm">' + esc(l.title || d) + '</span><button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
+}
+
+function dayLabel(t){ try { return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" }); } catch (e) { return ""; } }
+function renderTrash(){
+  const T = (db.trash || []).slice().sort((a, b) => b.at - a.at);
+  let h = '<div class="head"><div><h1>Trash</h1><div class="sub">' + (T.length ? plural(T.length, "link") + ', the last 200 deleted links are kept' : "Nothing deleted") + '</div></div><div class="grow"></div>';
+  if (T.length) h += '<button class="btn openall" data-tact="restoreAll">' + IC.refresh + 'Restore all</button><button class="btn openall danger" data-tact="emptyAll">' + IC.trash + 'Delete all</button>';
+  h += '</div><div id="clipHost"></div>';
+  if (!T.length) h += '<div class="empty">' + EMPTY_ART + '<h2>Trash is empty</h2><p>Links you delete wait here until you restore them or delete them for good.</p></div>';
+  else h += '<div class="rows">' + T.map(x => { const l = x.l, d = domain(l.url); return '<div class="row" data-tid="' + esc(l.id) + '" style="--h:' + linkHue(l) + '"><div class="ric"><b>' + esc(letter(l)) + '</b>' + (l.icon ? '<img class="fb" decoding="sync" src="' + esc(l.icon) + '" alt="" referrerpolicy="no-referrer" style="position:absolute">' : "") + '</div><div class="rb"><div class="ttl">' + esc(l.title || d) + '</div><div class="meta"><span class="dm">' + esc(d) + '</span><span class="dot"></span><span class="dm">Deleted ' + esc(dayLabel(x.at)) + '</span></div></div><div class="rt"><button class="btn sm" data-tact="restore" data-tid="' + esc(l.id) + '">Restore</button><button class="btn sm danger" data-tact="del" data-tid="' + esc(l.id) + '">Delete</button></div></div>'; }).join("") + '</div>';
+  $("content").innerHTML = h; lastPinSig = "";
+  document.body.classList.remove("reordering");
+}
+async function trashAct(a, id){
+  const T = db.trash || [];
+  if (a === "restore") {
+    const i = T.findIndex(x => x.l.id === id); if (i < 0) return;
+    const l = T[i].l; if (l.folder && !folderById(l.folder)) l.folder = null;
+    db.links.push(l); T.splice(i, 1); toast("Restored");
+  } else if (a === "restoreAll") {
+    T.forEach(x => { if (x.l.folder && !folderById(x.l.folder)) x.l.folder = null; db.links.push(x.l); });
+    toast("Restored " + plural(T.length, "link")); db.trash = [];
+  } else if (a === "del") {
+    if (!(await confirmBox("Delete this link for good?", "It can’t be restored after this.", "Delete", true))) return;
+    db.trash = T.filter(x => x.l.id !== id);
+  } else if (a === "emptyAll") {
+    if (!(await confirmBox("Delete everything in the trash?", plural(T.length, "link") + " will be gone for good.", "Delete all", true))) return;
+    db.trash = [];
+  }
+  persist(); render();
 }
 
 let lastPinSig = "";
 function renderMain(){
+  if (view.t === "trash" && !query) { renderTrash(); return; }
   const list = visibleLinks();
   const total = db.links.filter(l => !isPrivLink(l)).length;
   const mode = db.settings.view;
@@ -158,8 +192,8 @@ function renderMain(){
   if (!total) {
     h += '<div class="empty">' + EMPTY_ART + '<h2>Your depot is empty</h2><p>Save links, sort them into folders and open them in the built-in browser or any browser on your device.</p><div class="acts"><button class="btn pri" data-act="add">' + IC.plus + 'Add a link</button><button class="btn" data-act="import">' + IC.upload + 'Import bookmarks</button></div></div>';
   } else if (!list.length) {
-    h += '<div class="empty">' + EMPTY_ART + '<h2>' + (query ? "Nothing matches" : view.t === "dead" ? "No dead links" : "Nothing here yet") + '</h2><p>' +
-      (query ? "Try a different word, or search by tag, folder or domain." : view.t === "dead" ? "Run the link checker from the menu to look for links that no longer work." : view.t === "later" ? "Add links to your reading list from the ⋯ menu on any link." : view.t === "pinned" ? "Pin a link from its ⋯ menu to keep it at the top." : "Links you add or move here will show up in this list.") + '</p></div>';
+    h += '<div class="empty">' + EMPTY_ART + '<h2>' + (query ? "Nothing matches" : view.t === "dead" ? "No dead links" : view.t === "moved" ? "No moved links" : "Nothing here yet") + '</h2><p>' +
+      (query ? "Try a different word, or search by tag, folder or domain." : view.t === "dead" ? "Run the link checker from the menu to look for links that no longer work." : view.t === "moved" ? "These are links that still work but now send you to a different address. Run the link checker to find them." : view.t === "later" ? "Add links to your reading list from the ⋯ menu on any link." : view.t === "pinned" ? "Pin a link from its ⋯ menu to keep it at the top." : "Links you add or move here will show up in this list.") + '</p></div>';
   } else {
     const canPin = !query && (view.t === "all" || view.t === "folder" || view.t === "inbox");
     const pinned = canPin ? list.filter(l => l.pin) : [];
@@ -229,7 +263,7 @@ async function selAction(a){
     const on = !L.every(l => l.pin); L.forEach(l => { l.pin = on; }); persist(); clearSel(); render(); toast(on ? "Pinned" : "Unpinned");
   } else if (a === "del") {
     if (!(await confirmBox("Delete " + plural(L.length, "link") + "?", "They are removed from your depot. You can undo right after.", "Delete", true))) return;
-    withUndo("Deleted " + plural(L.length, "link"), () => { db.links = db.links.filter(l => !sel.has(l.id)); }); clearSel(); render();
+    withUndo("Deleted " + plural(L.length, "link"), () => { trashLinks(db.links.filter(l => sel.has(l.id))); db.links = db.links.filter(l => !sel.has(l.id)); }); clearSel(); render();
   }
 }
 
@@ -289,7 +323,7 @@ function linkMenu(l){
     isMoved(l) ? { icon: IC.link, label: "Use the new address", fn: () => { l.url = l.st.to; l.st = null; persist(); render(); toast("Address updated"); } } : null,
     "-",
     { icon: IC.select, label: "Select", fn: () => startSel(l.id) },
-    { icon: IC.trash, label: "Delete", danger: true, fn: () => withUndo("Link deleted", () => { db.links = db.links.filter(x => x.id !== l.id); }) }
+    { icon: IC.trash, label: "Delete", danger: true, fn: () => withUndo("Link deleted", () => { trashLinks([l]); db.links = db.links.filter(x => x.id !== l.id); }) }
   ], l.url);
 }
 
@@ -327,6 +361,7 @@ function bindList(){
   initReorder(); initFolderReorder();
   c.addEventListener("click", e => {
     if (swallow) { swallow = false; return; }
+    const tb = e.target.closest("[data-tact]"); if (tb) { trashAct(tb.dataset.tact, tb.dataset.tid); return; }
     const act = e.target.closest("[data-act]");
     const item = e.target.closest("[data-id]");
     if (act && act.dataset.act !== "menu") { listAct(act.dataset.act); return; }

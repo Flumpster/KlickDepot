@@ -432,3 +432,22 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
 .aboutHead { display: flex; align-items: center; gap: 14px; padding: 6px 0 10px; }
 .aboutHead svg { width: 56px; height: 56px; border-radius: 14px; flex: none; }
 .aboutHead b { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+
+/* picture editor and the picture rows in the edit box */
+.ied { display: grid; gap: 12px; }
+.ied canvas { width: 100%; height: auto; border-radius: 14px; background: #000; touch-action: none; display: block; border: 1px solid var(--line); }
+.ied-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ied-row .btn.on { background: var(--accent); color: var(--accent-ink); }
+.ied-sl { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+.ied-sl input[type=range] { width: 100%; accent-color: var(--accent); }
+.ied-text { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface2); }
+.ied-cols { display: flex; gap: 10px; }
+.ied-c { width: 30px; height: 30px; border-radius: 15px; border: 2px solid var(--line); }
+.ied-c.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+.picrow { display: flex; align-items: flex-start; gap: 12px; }
+.picrow .picbox { flex: 1 1 0; width: auto; min-width: 0; }
+.picbtns.v { flex-direction: column; flex: none; width: 140px; margin-top: 0; }
+.picbtns.v .btn { width: 100%; justify-content: flex-start; flex: none; }
+.picbox { touch-action: auto !important; cursor: pointer !important; }
+.icorow .icobox { width: 96px; height: 96px; }
+.strip.pcards { align-items: flex-start; }
