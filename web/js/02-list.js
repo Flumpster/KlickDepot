@@ -84,7 +84,7 @@ function renderSide(){
   const showP = db.settings.showPriv !== false;
   const privHtml = () => {
     if (folderReordering) return sideItem("folder", PRIV, IC.lock, "Private folder", privOpen ? db.links.filter(isPrivLink).length : "Locked").replace('class="side-item', 'data-depth="0" data-par="" class="side-item').replace(/<\/button>$/, '<span class="grip fgrip" aria-label="Drag to move">' + GRIP + '</span></button>');
-    if (privOpen) return sideItem("folder", PRIV, IC.lock, "Private folder", db.links.filter(isPrivLink).length).replace(/<\/button>$/, '<span class="plock" data-act="lockPrivate" role="button" aria-label="Lock the private folder">' + IC.lock + '</span></button>');
+    if (privOpen) return sideItem("folder", PRIV, IC.lock, "Private folder", db.links.filter(isPrivLink).length).replace('<span class="ct">', '<span class="plock" data-act="lockPrivate" role="button" aria-label="Lock the private folder">' + IC.lock + '</span><span class="ct">');
     return '<button class="side-item" data-act="openPrivate">' + IC.lock + '<span class="nm">Private folder</span><span class="ct">Locked</span></button>';
   };
   let privDone = !showP, topN = 0;

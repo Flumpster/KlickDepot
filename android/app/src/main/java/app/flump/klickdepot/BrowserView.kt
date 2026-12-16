@@ -334,6 +334,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             it.setColorFilter(inkC)
             it.background = ripple(0)
         }
+        // on phones Share and the private button live in the menu (the mask stays while private mode is on, as the way out and the reminder)
+        val narrow = resources.configuration.screenWidthDp < 600
+        shareBtn.visibility = if (narrow) View.GONE else View.VISIBLE
+        maskBtn.visibility = if (narrow && !priv) View.GONE else View.VISIBLE
         // the mask lights up while private mode is on
         maskBtn.contentDescription = if (priv) "Exit private mode" else "Private mode"
         if (priv) {
@@ -824,7 +828,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, addrBox, reloadBtn, moreBtn, shareBtn, closeBtn, micBtn, closeTabBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         bar.removeAllViews()
         railBox.removeAllViews()
-        val btn = { LinearLayout.LayoutParams(dp(44), dp(44)) }
+        // phones: Share and Private move into the menu (see applyColors and openMenu) and under 400dp the buttons are slimmer, so the address gets room
+        val slim = resources.configuration.screenWidthDp < 400
+        val bw = if (slim) 38 else 44
+        val bp = if (slim) dp(7) else dp(10)
+        listOf(layoutBtn, maskBtn, backBtn, fwdBtn, reloadBtn, moreBtn, shareBtn).forEach { it.setPadding(bp, bp, bp, bp) }
+        val btn = { LinearLayout.LayoutParams(dp(bw), dp(44)) }
         val wide = resources.configuration.screenWidthDp >= 720
         layoutBtn.setImageResource(if (side) R.drawable.ic_layout_top else R.drawable.ic_layout_side)
         layoutBtn.contentDescription = if (side) "Tabs on top" else "Tabs on the side"
@@ -1236,6 +1245,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val items = ArrayList<MItem>()
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         items.add(MItem("Copy link", null, hasPage) { act.copyText(url) })
+        if (resources.configuration.screenWidthDp < 600) {
+            items.add(MItem("Share", null, hasPage) { act.shareText(url, t.title) })
+            if (!priv) items.add(MItem("Private mode") { togglePrivate() })
+        }
         if (priv) {
             items.add(MItem("Save to KlickDepot…", null, hasPage) { act.savePrivateLink(url, t.title) })
         } else {
