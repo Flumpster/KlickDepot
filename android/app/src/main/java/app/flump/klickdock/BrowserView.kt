@@ -43,6 +43,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.Switch
@@ -494,8 +495,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val x = h.lowercase()
         return (x == "www.google.com" || x == "www.gstatic.com") && path.startsWith("/recaptcha/")
     }
-    /** What a blocked request gets back. A script, picture or page that answers normally (and empty) doesn't trip the "this file failed to load" checks sites use to spot a blocker. */
-    private fun blockedResponse(r: WebResourceRequest): WebResourceResponse {
+    /** What a blocked request gets back. It fails like a real network error (as uBlock Origin does), except Google ad scripts, which get a harmless stand-in so pages calling them keep working. */
+    private fun blockedResponse(r: WebResourceRequest, soft: Boolean = false): WebResourceResponse {
         val u = r.url
         val path = (u.path ?: "").lowercase()
         val host = (u.host ?: "").lowercase()
@@ -507,6 +508,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         headers["Cache-Control"] = "no-store"
         val ext = path.substringAfterLast('.', "")
         val adHost = host.contains("googlesyndication") || host.contains("doubleclick") || host.contains("googletagservices") || host.contains("adservice") || path.contains("adsbygoogle") || path.contains("/pagead/")
+        // Like uBlock Origin, a blocked request really fails (the page gets a network error, so "blocked" checks and onerror handlers see it).
+        // Only the Google ad scripts get a harmless stand-in, because pages call adsbygoogle and googletag straight away. Pop-up pages (soft) keep the empty reply.
+        val isScript = ext == "js" || ext == "mjs" || accept.contains("javascript")
+        if (!soft && !(adHost && isScript)) return WebResourceResponse("text/plain", "utf-8", null)
         val mime: String
         val body: ByteArray
         when {
@@ -1287,7 +1292,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     /** One row of the app's own menus. */
-    private class MItem(val label: String, val on: Boolean? = null, val enabled: Boolean = true, val sub: String? = null, val side: String? = null, val run: () -> Unit)
+    private class MItem(val label: String, val on: Boolean? = null, val enabled: Boolean = true, val sub: String? = null, val side: String? = null, val picks: List<Int>? = null, val pickCur: Int = 0, val pickRun: ((Int) -> Unit)? = null, val run: () -> Unit)
 
     /** A menu in the app's colours, so it matches the light and dark switch (the stock popup can't be themed). */
     private fun showThemedMenu(anchor: View, endAlign: Boolean, items: List<MItem>, title: String? = null, center: Boolean = false, keepFocus: Boolean = false, at: android.graphics.Rect? = null, mid: Boolean = false) {
@@ -1347,8 +1352,31 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 sv.setPadding(dp(16), 0, 0, 0)
                 row.addView(sv)
             }
+            if (it0.picks != null) {
+                val seg = LinearLayout(context)
+                seg.orientation = LinearLayout.HORIZONTAL
+                seg.setPadding(dp(3), dp(3), dp(3), dp(3))
+                seg.background = GradientDrawable().also { g -> g.cornerRadius = dp(12).toFloat(); g.setColor(chipC); g.setStroke(dp(1), lineC) }
+                val cells = ArrayList<ImageView>()
+                var cur = it0.pickCur
+                fun paintSeg() = cells.forEachIndexed { n, v ->
+                    val on = n == cur
+                    v.setColorFilter(if (on) accent else mutedC)
+                    v.background = if (on) GradientDrawable().also { g -> g.cornerRadius = dp(9).toFloat(); g.setColor((accent and 0x00FFFFFF) or 0x24000000); g.setStroke(dp(1), accent) } else null
+                }
+                it0.picks.forEachIndexed { n, res ->
+                    val v = ImageView(context)
+                    v.setImageResource(res)
+                    v.scaleType = ImageView.ScaleType.CENTER
+                    v.setOnClickListener { cur = n; paintSeg(); it0.pickRun?.invoke(n) }
+                    cells.add(v)
+                    seg.addView(v, LinearLayout.LayoutParams(dp(38), dp(34)).also { lp -> if (n > 0) lp.leftMargin = dp(2) })
+                }
+                paintSeg()
+                row.addView(seg)
+            }
             row.isEnabled = it0.enabled
-            if (it0.enabled) row.setOnClickListener { pw?.dismiss(); it0.run() }
+            if (it0.enabled && it0.picks == null) row.setOnClickListener { pw?.dismiss(); it0.run() }
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (it0.sub != null) 52 else 40)))
         }
         val scroll = android.widget.ScrollView(context)
@@ -1397,7 +1425,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         val shareUrl = if (Shield.stripOn) Shield.stripTracking(url) ?: url else url
         items.add(MItem("Shield", null, true, if (!adsOn) "Ad blocking is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
-        items.add(MItem("Theme", null, true, null, when (themeMode) { "light" -> "Light"; "dark" -> "Dark"; else -> "Device" }) { showThemeMenu() })
+        val themeKeys = listOf("system", "dark", "light")
+        items.add(MItem("Theme", picks = listOf(R.drawable.ic_theme_device, R.drawable.ic_theme_dark, R.drawable.ic_theme_light), pickCur = themeKeys.indexOf(if (themeMode == "dark" || themeMode == "light") themeMode else "system"), pickRun = { n ->
+            val k = themeKeys[n]
+            themeMode = k
+            act.js("try{db.settings.theme='" + k + "';persist();applyTheme();}catch(e){}")
+        }) { })
         items.add(MItem("Copy link", null, hasPage) { act.copyText(shareUrl) })
         if (resources.configuration.screenWidthDp < 600) {
             items.add(MItem("Share", null, hasPage) { act.shareText(shareUrl, t.title) })
@@ -1480,7 +1513,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.isForMainFrame) {
-                if (t.popupFrom != null && popupCheck(t, request.url.toString())) return blockedResponse(request)
+                if (t.popupFrom != null && popupCheck(t, request.url.toString())) return blockedResponse(request, true)
                 return null
             }
             if (!adsOn) return null
@@ -1917,7 +1950,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         sc.addView(box)
         AlertDialog.Builder(ctx).setView(sc)
             .setPositiveButton("Done", null)
-            .setNeutralButton("Clear data…") { _, _ -> showClearData() }
+            .setNeutralButton("Clear data") { _, _ -> showClearData() }
             .create().also {
                 it.show(); themeDialog(it)
                 if (wide) {
@@ -1947,46 +1980,6 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
 
     /** The app's theme setting, sent by the library: "system", "light" or "dark". */
     var themeMode = "system"
-
-    /** The same three-way switch as Appearance in the app's settings: Device, Dark, Light. */
-    private fun showThemeMenu() {
-        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
-        val box = LinearLayout(ctx)
-        box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(24), dp(8), dp(24), dp(4))
-        val label = TextView(ctx); label.text = "Theme"; label.textSize = 15f; label.setTextColor(inkC)
-        label.setPadding(0, 0, 0, dp(10))
-        box.addView(label)
-        val seg = LinearLayout(ctx)
-        seg.orientation = LinearLayout.HORIZONTAL
-        seg.setPadding(dp(3), dp(3), dp(3), dp(3))
-        seg.background = GradientDrawable().also { it.cornerRadius = dp(12).toFloat(); it.setColor(chipC); it.setStroke(dp(1), lineC) }
-        val opts = listOf("system" to "Device", "dark" to "Dark", "light" to "Light")
-        val views = ArrayList<TextView>()
-        fun paint() {
-            val cur = if (themeMode == "dark" || themeMode == "light") themeMode else "system"
-            views.forEachIndexed { n, v ->
-                val on = opts[n].first == cur
-                v.setTextColor(if (on) accent else mutedC)
-                v.background = if (on) GradientDrawable().also { it.cornerRadius = dp(9).toFloat(); it.setColor((accent and 0x00FFFFFF) or 0x24000000); it.setStroke(dp(1), accent) } else null
-            }
-        }
-        opts.forEach { (k, n) ->
-            val v = TextView(ctx)
-            v.text = n; v.textSize = 14f; v.setTypeface(null, android.graphics.Typeface.BOLD)
-            v.gravity = Gravity.CENTER
-            v.setOnClickListener {
-                themeMode = k
-                act.js("try{db.settings.theme='" + k + "';persist();applyTheme();}catch(e){}")
-                paint()
-            }
-            views.add(v)
-            seg.addView(v, LinearLayout.LayoutParams(0, dp(34), 1f).also { if (views.size > 1) it.leftMargin = dp(2) })
-        }
-        paint()
-        box.addView(seg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        AlertDialog.Builder(ctx).setView(box).setPositiveButton("Done", null).create().also { it.show(); themeDialog(it) }
-    }
 
     private fun showClearData() {
         val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)

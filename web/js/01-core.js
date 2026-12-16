@@ -267,6 +267,14 @@ function toast(msg, o){
   t.innerHTML = "<span>" + esc(msg) + "</span>" + (o.action ? "<button>" + esc(o.action) + "</button>" : "");
   const kill = () => { if (t.parentNode) t.remove(); };
   if (o.action) t.querySelector("button").onclick = () => { kill(); try { o.fn(); } catch (e) {} };
+  if (o.at) {
+    // shown next to an element instead of at the bottom of the screen
+    const r = o.at.getBoundingClientRect();
+    t.style.cssText = "position:fixed;z-index:90;left:" + Math.max(8, r.left + 8) + "px;top:" + (r.bottom + 6) + "px;max-width:" + Math.max(180, Math.min(300, innerWidth - r.left - 16)) + "px";
+    document.body.appendChild(t);
+    setTimeout(kill, o.ms || 2600);
+    return;
+  }
   while (box.children.length > 2) box.firstChild.remove();
   box.appendChild(t);
   setTimeout(kill, o.ms || (o.action ? 6500 : 2600));

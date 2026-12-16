@@ -80,23 +80,21 @@ function renderSide(){
   h += sideItem("trash", "", IC.trash, "Trash", (db.trash || []).length);
   h += '<div class="side-h"><span>Folders</span><span class="side-btns"><button class="addbtn" data-act="newFolder" aria-label="New folder">' + IC.folderPlus + '<span>New folder</span></button><button class="fre' + (folderReordering ? ' on' : '') + '" data-act="reorderFolders" aria-label="' + (folderReordering ? 'Done' : 'Reorder folders') + '">' + GRIP + (folderReordering ? '<span>Done</span>' : '') + '</button></span></div>';
   const tree = folderTree().filter(x => x.f.id !== PRIV);
-  // The private folder sits among the top level folders at the place saved in settings.privAt (0 means first).
+  // The private folder is always first in the list and can't be moved.
   const showP = db.settings.showPriv !== false;
   const privHtml = () => {
-    if (folderReordering) return sideItem("folder", PRIV, IC.lock, "Private folder", privOpen ? db.links.filter(isPrivLink).length : "Locked").replace('class="side-item', 'data-depth="0" data-par="" class="side-item').replace(/<\/button>$/, '<span class="grip fgrip" aria-label="Drag to move">' + GRIP + '</span></button>');
+    // while folders are being moved the Private folder does nothing when tapped, it just sits there greyed with a pin to show it is fixed
+    if (folderReordering) return '<button class="side-item fixedrow" disabled data-id="' + PRIV + '">' + IC.lock + '<span class="nm">Private folder</span><span class="ct">' + (privOpen ? db.links.filter(isPrivLink).length : "Locked") + '</span><span class="fixed">' + IC.pin + '</span></button>';
     if (privOpen) return sideItem("folder", PRIV, IC.lock, "Private folder", db.links.filter(isPrivLink).length).replace('<span class="ct">', '<span class="plock" data-act="lockPrivate" role="button" aria-label="Lock the private folder">' + IC.lock + '</span><span class="ct">');
     return '<button class="side-item" data-act="openPrivate">' + IC.lock + '<span class="nm">Private folder</span><span class="ct">Locked</span></button>';
   };
-  let privDone = !showP, topN = 0;
-  const privAt = Math.max(0, +db.settings.privAt || 0);
+  if (showP) h += privHtml();
   if (!tree.length && !showP) h += '<div class="muted" style="padding:2px 12px 6px;font-size:13.5px">No folders yet</div>';
   tree.forEach(({ f, depth }) => {
-    if (!depth) { if (!privDone && topN >= privAt) { h += privHtml(); privDone = true; } topN++; }
     const ids = folderIds(f.id);
     const n = L.filter(l => ids.has(l.folder)).length;
     h += sideItem("folder", f.id, IC.folder, f.name, n).replace('class="side-item', 'data-depth="' + depth + '" data-par="' + esc(f.parent || "") + '" style="padding-left:' + (10 + depth * 18) + 'px" class="side-item').replace(/<\/button>$/, (folderReordering ? '<span class="grip fgrip" aria-label="Drag to move">' + GRIP + '</span>' : "") + '</button>');
   });
-  if (!privDone) h += privHtml();
   const tags = allTags();
   if (tags.length) {
     h += '<div class="side-h"><span>Tags</span></div><div class="tagcloud">';
@@ -479,7 +477,9 @@ function initFolderReorder(){
     const carried = []; { let k = el.nextElementSibling; while (k && k.dataset && k.dataset.view === "folder" && depthOf(k) > dep) { carried.push(k); k = k.nextElementSibling; } }
     const carryBlock = [el, ...carried];
     const r0 = el.getBoundingClientRect(), grab = { x: e.clientX - r0.left, y: e.clientY - r0.top };
-    let x = e.clientX, y = e.clientY, raf = 0, lock = 0;
+    let x = e.clientX, y = e.clientY, raf = 0, lock = 0, into = null, dwellEl = null, dwellSince = 0, denyEl = null;
+    let bar = null;
+    if (par && el.dataset.id !== PRIV) { bar = document.createElement("div"); bar.className = "fdrop"; bar.textContent = "Drop here for top level"; box.appendChild(bar); }
     carried.forEach(k => { k.style.display = "none"; });
     el.classList.add("dragging"); el.style.transition = "none"; el.style.pointerEvents = "none";
     const place = () => {
@@ -511,8 +511,28 @@ function initFolderReorder(){
       if (!edge) lastT = 0;
       place();
       if (performance.now() >= lock) {
-        const under = document.elementFromPoint(x, y), t = under && under.closest('[data-view="folder"]');
-        if (t && t !== el && !carried.includes(t) && t.dataset.par === par && depthOf(t) === dep) { reorder(t); place(); }
+        const under = document.elementFromPoint(x, y), t = under && under.closest('[data-view="folder"]'), hd = under && under.closest(".fdrop");
+        // Holding the finger over the middle of another folder for a moment puts this one inside it. A sibling only swaps places once the finger
+        // has gone past its middle, so the swap doesn't jump out from under the finger before it can be held there. A bar at the bottom of the list (shown for nested folders) makes it top level.
+        let want = null, swapT = null;
+        const sib = t && t !== el && !carried.includes(t) && t.dataset.par === par && depthOf(t) === dep;
+        if (t && t !== el && !carried.includes(t) && t.dataset.id !== PRIV && t.dataset.id !== par && el.dataset.id !== PRIV) {
+          const tr = t.getBoundingClientRect(), fr = (y - tr.top) / tr.height, mid = fr > 0.25 && fr < 0.75;
+          if (!sib) want = t;
+          else if (mid) {
+            if (dwellEl !== t) { dwellEl = t; dwellSince = performance.now(); setTimeout(() => { if (!raf) raf = requestAnimationFrame(step); }, 300); }
+            if (performance.now() - dwellSince >= 280) want = t;
+          } else { dwellEl = null; const down = el.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING; if (down ? fr >= 0.75 : fr <= 0.25) swapT = t; }
+        } else if (!t && hd && par && el.dataset.id !== PRIV) want = hd;
+        else if (sib) { const tr = t.getBoundingClientRect(), fr = (y - tr.top) / tr.height, down = el.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING; if (down ? fr >= 0.75 : fr <= 0.25) swapT = t; }
+        if (!t || !sib) dwellEl = null;
+        // the Private folder can't hold folders: say so while the finger is over its middle
+        let deny = null;
+        const pv = under && under.closest('[data-act="openPrivate"], [data-id="' + PRIV + '"]');
+        if (pv && el.dataset.id !== PRIV) { const tr = pv.getBoundingClientRect(), fr = (y - tr.top) / tr.height; if (fr > 0.25 && fr < 0.75) deny = pv; }
+        if (deny !== denyEl) { if (denyEl) denyEl.classList.remove("nodrop"); denyEl = deny; if (denyEl) denyEl.classList.add("nodrop"); }
+        if (want !== into) { if (into) into.classList.remove("dropin"); into = want; if (into) into.classList.add("dropin"); el.style.opacity = into ? "0.5" : ""; }
+        if (!into && swapT) { reorder(swapT); place(); }
       }
       if (edge) raf = requestAnimationFrame(step);
     };
@@ -521,8 +541,22 @@ function initFolderReorder(){
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", done); window.removeEventListener("pointercancel", done);
       cancelAnimationFrame(raf); box.style.scrollBehavior = "";
       el.style.transition = "transform .16s ease"; el.style.transform = "none";
+      if (into) {
+        const f = db.folders.find(q => q.id === el.dataset.id);
+        if (f) { f.parent = into.classList.contains("fdrop") ? null : into.dataset.id; persist(); }
+        into.classList.remove("dropin"); if (bar) bar.remove();
+        setTimeout(() => renderSide(), 170);
+        return;
+      }
       const ids = items().filter(k => k.dataset.par === par && depthOf(k) === dep).map(k => k.dataset.id);
-      if (!par && dep === 0) { let n = 0; for (const k of items()) { if (k.dataset.id === PRIV) { db.settings.privAt = n; break; } if (depthOf(k) === 0) n++; } }
+      if (bar) bar.remove();
+      if (denyEl) {
+        // refused: nothing changes, the folder goes back to where it was picked up
+        const d = denyEl; d.classList.remove("nodrop");
+        toast("Folders can\u2019t go inside the Private folder", { at: d });
+        renderSide();
+        return;
+      }
       applyFolderOrder(par, ids.filter(i => i !== PRIV)); persist();
       setTimeout(() => renderSide(), 170);
     };
@@ -542,14 +576,26 @@ function initReorder(){
     // the finger is tied to the list area, because the item underneath gets swapped when it changes section
     try { c.setPointerCapture(e.pointerId); } catch (x) {}
     let x = e.clientX, y = e.clientY, raf = 0, lock = 0;
-    // What follows the finger is a small chip that is the same everywhere. The item itself stays in the list as an empty slot in the shape of
-    // the section it is over, so nothing has to change shape under the finger.
+    // What follows the finger: list rows keep a small pill, icon tiles a full-size copy, cards a mini copy of the card.
+    // The item itself stays in the list as an empty slot in the shape of the section it is over, so nothing has to change shape under the finger.
+    const pill = el.classList.contains("row");
+    const r0 = el.getBoundingClientRect(), cw = r0.width, chh = r0.height, S = el.classList.contains("tile") ? 1 : Math.min(0.62, 200 / cw);
     const chip = document.createElement("div");
-    chip.className = "dragchip"; chip.style.setProperty("--h", linkHue(l0));
-    chip.innerHTML = '<span class="dc-ic">' + esc(letter(l0)) + '</span><span class="dc-t">' + esc(l0.title || domain(l0.url)) + '</span>';
+    if (pill) {
+      chip.className = "dragchip pill"; chip.style.setProperty("--h", linkHue(l0));
+      chip.innerHTML = '<span class="dc-ic">' + esc(letter(l0)) + '</span><span class="dc-t">' + esc(l0.title || domain(l0.url)) + '</span>';
+    } else {
+      chip.className = "dragchip"; chip.style.width = cw + "px"; chip.style.height = chh + "px";
+      const cl = el.cloneNode(true);
+      cl.removeAttribute("id"); cl.classList.remove("slot", "slotin", "land", "sel");
+      cl.querySelectorAll("[id]").forEach(n => n.removeAttribute("id"));
+      cl.querySelectorAll(".grip").forEach(n => n.remove());
+      cl.style.cssText = "margin:0;width:100%;height:100%;transform:none;transition:none;animation:none;visibility:visible;opacity:1";
+      chip.appendChild(cl);
+    }
     document.body.appendChild(chip);
     el.classList.add("slot");
-    const place = () => { chip.style.transform = "translate(" + (x - 26) + "px," + (y - 22) + "px)"; };
+    const place = () => { if (pill) { chip.style.transform = "translate(" + (x - 26) + "px," + (y - 22) + "px)"; return; } chip.style.transform = "translate(" + (x - cw * S / 2) + "px," + (y - chh * S / 2) + "px) scale(" + S + ")"; };
     // everything else slides to its new place
     const flip = (mutate) => {
       const kids = [...(strip ? strip.children : []), ...(items ? items.children : [])].filter(k => k !== el && k.dataset && k.dataset.id);
@@ -624,7 +670,7 @@ function initReorder(){
       // the chip drops into the slot and the real item shows up in it
       const r = el.getBoundingClientRect();
       chip.style.transition = "transform .2s cubic-bezier(.3,.7,.2,1), opacity .2s ease";
-      chip.style.transform = "translate(" + (r.left + r.width / 2 - 70) + "px," + (r.top + r.height / 2 - 22) + "px) scale(.7)"; chip.style.opacity = "0";
+      if (pill) chip.style.transform = "translate(" + (r.left + r.width / 2 - 70) + "px," + (r.top + r.height / 2 - 22) + "px) scale(.7)"; else chip.style.transform = "translate(" + (r.left + r.width / 2 - cw * S * 0.7 / 2) + "px," + (r.top + r.height / 2 - chh * S * 0.7 / 2) + "px) scale(" + (S * 0.7) + ")"; chip.style.opacity = "0";
       el.classList.remove("slot"); el.classList.add("land");
       setTimeout(() => chip.remove(), 230);
       setTimeout(() => { el.classList.remove("land"); if (startPin !== (box === strip)) render(); }, 480);

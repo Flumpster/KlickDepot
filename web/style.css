@@ -409,7 +409,10 @@ body.reordering .strip:empty::before { content: "Drop a link here to pin it"; co
 body.reordering #items:empty::before { content: "Drop a link here to unpin it"; color: var(--muted); font-size: 14px; grid-column: 1 / -1; }
 
 /* dragging: a small chip follows the finger, the item itself waits in the list as an empty slot */
-.dragchip { position: fixed; left: 0; top: 0; z-index: 80; pointer-events: none; display: flex; align-items: center; gap: 8px; height: 44px; max-width: 230px; padding: 0 16px 0 6px; border-radius: 22px; background: var(--surface2); border: 1.5px solid var(--accent); box-shadow: var(--shadow); font-weight: 600; font-size: 14px; color: var(--ink); will-change: transform; animation: chipIn .14s ease-out; }
+.dragchip { position: fixed; left: 0; top: 0; z-index: 80; pointer-events: none; transform-origin: 0 0; border-radius: 24px; overflow: hidden; box-shadow: 0 10px 28px rgba(0,0,0,.45); will-change: transform; animation: chipIn .14s ease-out; }
+.dragchip::after { content: ""; position: absolute; inset: 0; border: 4px solid var(--accent); border-radius: 24px; pointer-events: none; z-index: 5; }
+.dragchip.pill { display: flex; align-items: center; gap: 8px; height: 44px; max-width: 230px; padding: 0 16px 0 6px; border-radius: 22px; background: var(--surface2); border: 1.5px solid var(--accent); font-weight: 600; font-size: 14px; color: var(--ink); overflow: visible; box-shadow: var(--shadow); }
+.dragchip.pill::after { display: none; }
 .dragchip .dc-ic { flex: none; width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; font-weight: 800; background: hsl(var(--h) 55% 24%); color: hsl(var(--h) 70% 68%); }
 .dragchip .dc-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes chipIn { from { opacity: 0; scale: .8; } to { opacity: 1; scale: 1; } }
@@ -684,3 +687,11 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
   #content .head.two.rlabel .btn.reorderbtn:not(.on) { width: auto; padding: 0 9px; font-size: 13px; gap: 5px; }
   #content .head.two.rlabel .btn.reorderbtn:not(.on) .rlbl { display: inline; }
 }
+
+.side-item.dropin { outline: 3px solid var(--accent); outline-offset: 1px; background: var(--accent-soft); border-radius: 10px; position: relative; z-index: 2; }
+.fdrop { position: sticky; bottom: 8px; margin: 10px 8px 0; padding: 14px 10px; text-align: center; font-size: 13.5px; font-weight: 600; color: var(--ink); background: var(--surface2); border: 2px dashed var(--accent); border-radius: 12px; z-index: 3; }
+.fdrop.dropin { background: var(--accent-soft); border-style: solid; }
+.side-item.nodrop { outline: 3px solid var(--bad); outline-offset: 1px; background: rgba(255,107,107,.14); border-radius: 10px; position: relative; z-index: 2; }
+.side-item.fixedrow { opacity: .55; cursor: default; }
+.side-item .fixed { flex: none; width: 30px; height: 30px; display: grid; place-items: center; margin-left: 6px; }
+.side-item .fixed svg { width: 18px; height: 18px; }
