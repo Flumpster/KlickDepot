@@ -18,6 +18,12 @@ object AdBlock {
         "ubo-annoyances" to "https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt",
         "ubo-cookies" to "https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt",
         "antiadblock" to "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt",
+        "hagezi-light" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/light.txt",
+        "hagezi-xiaomi" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.xiaomi.txt",
+        "hagezi-apple" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.apple.txt",
+        "hagezi-oppo" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.oppo-realme.txt",
+        "hagezi-amazon" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.amazon.txt",
+        "hagezi-tiktok" to "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.tiktok.txt",
         "peterlowe" to "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext"
     )
     private const val MAX_AGE = 3L * 24 * 3600 * 1000
@@ -73,7 +79,7 @@ object AdBlock {
                 val stamp = File(dir, "stamp")
                 val last = try { stamp.readText().trim().toLong() } catch (e: Exception) { 0L }
                 updated = last
-                if (System.currentTimeMillis() - last > MAX_AGE || engine == null) {
+                if (System.currentTimeMillis() - last > MAX_AGE || engine == null || LISTS.any { !File(dir, it.first + ".txt").exists() }) {
                     var got = 0
                     val bad = ArrayList<String>()
                     note = "downloading"

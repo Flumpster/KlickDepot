@@ -68,6 +68,8 @@ class AdEngine {
     private val blockHost = HashMap<String, ArrayList<Rule>>()
     private val blockTok = HashMap<String, ArrayList<Rule>>()
     private val blockAny = ArrayList<Rule>()
+    // plain "||host^" rules with no options (most of the big host lists), kept as bare names to save memory
+    private val plainHost = HashSet<String>()
     private val blockRe = ArrayList<Rule>()
     private val allowRe = ArrayList<Rule>()
     private val procSpecific = HashMap<String, ArrayList<String>>()
@@ -220,6 +222,10 @@ class AdEngine {
         if (p.endsWith("|")) { flags = flags or F_END; p = p.substring(0, p.length - 1) }
         p = p.lowercase()
         if (p.isEmpty() || p == "*") { if (inc == null) return }
+        if (!allow && opts == null && flags == F_HOST && inc == null && exc == null && p.length > 3 && p.endsWith("^")) {
+            val hn = p.substring(0, p.length - 1)
+            if (hn.all { isTok(it) || it == '.' || it == '-' || it == '_' } && hn.contains('.')) { plainHost.add(hn); ruleCount++; return }
+        }
         val rule = Rule(p, flags, types, inc, exc)
         ruleCount++
 
@@ -270,6 +276,7 @@ class AdEngine {
         run {
             var h = host
             while (true) {
+                if (plainHost.contains(h)) hit = true
                 val l = blockHost[h]
                 if (l != null) for (r in l) if (matches(r, u, host, pageHost, third, type)) { hit = true; if (r.flags and F_IMPORTANT != 0) important = true }
                 val dot = h.indexOf('.')
