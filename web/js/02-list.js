@@ -78,7 +78,7 @@ function renderSide(){
   if (dead) h += sideItem("dead", "", IC.alert, "Dead links", dead, " bad");
   if (moved) h += sideItem("moved", "", IC.link, "Moved links", moved);
   h += sideItem("trash", "", IC.trash, "Trash", (db.trash || []).length);
-  h += '<div class="side-h"><span>Folders</span><span class="side-btns"><button class="addbtn" data-act="newFolder" aria-label="New folder">' + IC.folderPlus + '<span>New folder</span></button><button class="fre' + (folderReordering ? ' on' : '') + '" data-act="reorderFolders" aria-label="' + (folderReordering ? 'Done' : 'Reorder folders') + '">' + GRIP + (folderReordering ? '<span>Done</span>' : '') + '</button></span></div>';
+  h += '<div class="side-h"><span>Folders</span><span class="side-btns">' + (folderReordering ? "" : '<button class="addbtn" data-act="newFolder" aria-label="New folder">' + IC.folderPlus + '<span>New folder</span></button>') + '<button class="fre' + (folderReordering ? ' on' : '') + '" data-act="reorderFolders" aria-label="' + (folderReordering ? 'Done' : 'Reorder folders') + '">' + GRIP + (folderReordering ? '<span>Done</span>' : '') + '</button></span></div>';
   const tree = folderTree().filter(x => x.f.id !== PRIV);
   // The private folder is always first in the list and can't be moved.
   const showP = db.settings.showPriv !== false;
@@ -479,7 +479,7 @@ function initFolderReorder(){
     const r0 = el.getBoundingClientRect(), grab = { x: e.clientX - r0.left, y: e.clientY - r0.top };
     let x = e.clientX, y = e.clientY, raf = 0, lock = 0, into = null, dwellEl = null, dwellSince = 0, denyEl = null;
     let bar = null;
-    if (par && el.dataset.id !== PRIV) { bar = document.createElement("div"); bar.className = "fdrop"; bar.textContent = "Drop here for top level"; box.appendChild(bar); }
+    if (par && el.dataset.id !== PRIV) { bar = document.createElement("div"); bar.className = "fdrop"; bar.textContent = "Drop here for top level"; document.body.appendChild(bar); const sr = box.getBoundingClientRect(); bar.style.left = (sr.left + 8) + "px"; bar.style.width = (sr.width - 16) + "px"; }
     carried.forEach(k => { k.style.display = "none"; });
     el.classList.add("dragging"); el.style.transition = "none"; el.style.pointerEvents = "none";
     const place = () => {
