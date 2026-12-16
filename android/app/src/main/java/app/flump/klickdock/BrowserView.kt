@@ -87,6 +87,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         @Volatile var popupFrom: String? = null
         var popupLink = false
         @Volatile var popupShown = false
+        @Volatile var popupHref: String? = null
+        var popupOrigin: Tab? = null
+        var popupAt = 0L
+        @Volatile var lastGood = 0L
         // set when http was moved to https, so a site that can't do https can be offered over http
         var httpOriginal: String? = null
         var upgraded: String? = null
@@ -700,6 +704,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (host.isEmpty()) return true
         if (AdEngine.registrable(host) == AdEngine.registrable(from)) return true
         if (AdBlock.shouldBlock(url, from, AdEngine.T_POPUP)) return false
+        // a tab a real link opened starts at that link's address. When a click opens some other site, a script on the page did it.
+        if (t.popupLink && !t.popupShown) {
+            val hh = t.popupHref?.takeIf { it.startsWith("http") }?.let { AdEngine.hostOf(it) } ?: ""
+            if (hh.isEmpty() || AdEngine.registrable(hh) != AdEngine.registrable(host)) return false
+        }
         if (!t.popupLink && AdBlock.shouldBlock(url, from, AdEngine.T_SCRIPT)) return false
         return true
     }
@@ -708,7 +717,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun popupCheck(t: Tab, url: String): Boolean {
         if (t.popupFrom == null || !url.startsWith("http")) return false
         if (popupAllowed(t, url)) {
-            if (!t.popupShown) { t.popupShown = true; post { showPopup(t) } }
+            if (!t.popupShown) { t.popupShown = true; t.popupOrigin?.lastGood = System.currentTimeMillis(); post { showPopup(t) } }
             return false
         }
         post { killPopup(t) }
@@ -725,7 +734,17 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun killPopup(t: Tab) {
         if (!tabs.contains(t)) return
         t.popupFrom = null
+        val origin = t.popupOrigin
+        val href = t.popupHref?.takeIf { it.startsWith("http") }
+        val at = t.popupAt
         closeTabNow(t, true)
+        // some sites use the first tap on a link for an ad and drop the link itself. If nothing opened or loaded because of the tap, the link is opened for you.
+        if (origin != null && href != null && t.popupLink) postDelayed({
+            if (tabs.contains(origin) && origin.lastGood < at && tabs.size < maxTabs) {
+                origin.lastGood = System.currentTimeMillis()
+                addTab(cleanUrl(origin, href), true).loaded = true
+            }
+        }, 900)
         Shield.count(Shield.POPUPS)
         act.toast("Blocked a pop-up")
     }
@@ -1029,6 +1048,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             v.addJavascriptInterface(object {
                 @android.webkit.JavascriptInterface fun open(u: String) { post { if (u.startsWith("http")) go(u) } }
                 @android.webkit.JavascriptInterface fun hold(id: String, u: String, t: String) { post { pinMenu(id, u, t) } }
+                @android.webkit.JavascriptInterface fun shield() { post { current?.let { showShield(it) } } }
             }, "KDStart")
             content.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             startView = v
@@ -1038,6 +1058,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         try {
             val o = org.json.JSONObject(if (startData.isEmpty()) "{}" else startData)
             logo = o.optString("logo")
+            // the white tile of the logo becomes a card colour in dark mode so it sits in the theme
+            if (!light || priv) logo = logo.replace("fill=\"#fff\"", "fill=\"" + hex(chipC) + "\"").replace("stroke=\"#dfe3ea\"", "stroke=\"" + hex(lineC) + "\"")
             // private mode shows no saved links (and loads no site icons) unless the private folder's pins were switched on
             val arr = if (priv) ((try { org.json.JSONObject(if (privStartData.isEmpty()) "{}" else privStartData).optJSONArray("pins") } catch (e: Exception) { null }) ?: JSONArray()) else o.optJSONArray("pins") ?: JSONArray()
             for (i in 0 until arr.length()) {
@@ -1061,8 +1083,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             "a i{position:relative;display:grid;place-items:center;width:64px;height:64px;margin:0 auto 8px;border-radius:50%;background:" + hex(chipC) + ";font-style:normal;overflow:hidden}" +
             "a i b{font-size:26px}a i img{position:absolute;width:38px;height:38px;border-radius:9px;object-fit:contain;background:" + hex(chipC) + "}" +
             "a i img.own{width:100%;height:100%;border-radius:0;object-fit:cover}a:active i{box-shadow:0 0 0 2px " + hex(accent) + "}" +
+            ".sh{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:12px 20px;border:1px solid " + hex(lineC) + ";border-radius:24px;background:" + hex(chipC) + ";color:" + hex(inkC) + ";font-size:15px}.sh:active{box-shadow:0 0 0 2px " + hex(accent) + "}" +
             "a span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}" +
             "</style></head><body><div class=\"br\">" + logo + "<em>Klick<b>Dock</b></em></div><div class=\"g\">" + tiles + "</div>" +
+            "<div class=\"sh\" id=\"sh\" onclick=\"KDStart.shield()\">\uD83D\uDEE1\uFE0F <span id=\"shc\" style=\"display:inline\"></span></div>" +
             "<button class=\"sa\" id=\"sa\" hidden><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 9l6 6 6-6\"/></svg><span id=\"sat\">Show all</span></button>" +
             "<script>var g=document.querySelector('.g'),sa=document.getElementById('sa'),held=false,tm=0;" +
             "function fit(){var a=g.querySelectorAll('a'),tops=[];g.classList.remove('all');g.style.maxHeight='none';for(var i=0;i<a.length;i++){var t=a[i].offsetTop;if(tops.indexOf(t)<0)tops.push(t)}" +
@@ -1121,46 +1145,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     // ---------- address bar ----------
 
-    // ---------- new tab page ----------
-
-    private var newPage: FrameLayout? = null
-    private var newCount: TextView? = null
-
-    /** The empty new tab shows a shield at the bottom with what has been blocked this week, like Firefox. Tapping it opens the Shield panel. */
-    private fun updateNewPage() {
-        val t = current
-        val empty = t != null && t.url.isEmpty() && t.web.url == null
-        if (!empty) { newPage?.visibility = View.GONE; return }
-        var p = newPage
-        if (p == null) {
-            p = FrameLayout(act)
-            val pill = LinearLayout(act)
-            pill.orientation = LinearLayout.HORIZONTAL
-            pill.gravity = Gravity.CENTER_VERTICAL
-            pill.setPadding(dp(18), dp(12), dp(18), dp(12))
-            val ico = TextView(act); ico.text = "\uD83D\uDEE1\uFE0F"; ico.textSize = 18f
-            val tv = TextView(act); tv.textSize = 15f; tv.setPadding(dp(10), 0, 0, 0)
-            pill.addView(ico); pill.addView(tv)
-            pill.setOnClickListener { current?.let { showShield(it) } }
-            p.addView(pill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).also { it.bottomMargin = dp(28) })
-            p.setTag(pill)
-            newCount = tv
-            content.addView(p, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            newPage = p
-        }
-        p.setBackgroundColor(if (light) Color.parseColor("#F5F3EF") else Color.parseColor("#0F1115"))
-        val pill = p.tag as LinearLayout
-        pill.background = GradientDrawable().also { it.cornerRadius = dp(24).toFloat(); it.setColor(if (light) Color.WHITE else Color.parseColor("#171A21")); it.setStroke(dp(1), lineC) }
-        Shield.flush()
-        val n = Shield.week()
-        newCount?.text = if (n == 0L) "Shield is on" else "$n blocked this week"
-        newCount?.setTextColor(inkC)
-        p.visibility = View.VISIBLE
-        p.bringToFront()
-    }
-
     private fun showAddress() {
-        updateNewPage()
         if (address.hasFocus()) return
         val u = current?.url ?: ""
         address.setText(if (u.isEmpty()) "" else if (u.startsWith("https://")) u.removePrefix("https://").removePrefix("www.").trimEnd('/') else u.trimEnd('/'))
@@ -1236,10 +1221,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val nav = if (blank || typing) View.GONE else View.VISIBLE
         backBtn.visibility = nav; fwdBtn.visibility = nav; reloadBtn.visibility = nav
         engBtn.visibility = if (blank || typing) View.VISIBLE else View.GONE
-        startView?.let { sv -> if (blank && sv.visibility != View.VISIBLE) { sv.visibility = View.VISIBLE; sv.bringToFront() } else if (!blank) sv.visibility = View.GONE }
+        startView?.let { sv -> if (blank && sv.visibility != View.VISIBLE) { sv.visibility = View.VISIBLE; sv.bringToFront() }
+            if (blank) { Shield.flush(); val n = Shield.week(); sv.evaluateJavascript("var e=document.getElementById('shc');if(e)e.textContent='" + (if (n == 0L) "Shield is on" else "$n blocked this week") + "'", null) }
+             else if (!blank) sv.visibility = View.GONE }
         engBtn.text = curEngine().name.take(1) + "  ▾"
         engBtn.setTextColor(accent)
-        engBtn.background = GradientDrawable().also { it.cornerRadius = dp(14).toFloat(); it.setColor(chipOnC) }
+        engBtn.background = GradientDrawable().also { it.cornerRadius = dp(14).toFloat(); it.setColor(if (light && !priv) 0xFFEFEBE0.toInt() else chipOnC); if (light) it.setStroke(dp(1), lineC) }
         address.setPadding(if (blank || typing) dp(66) else dp(14), 0, if (typing) dp(76) else dp(14), 0)
         backBtn.alpha = if (w != null && w.canGoBack()) 1f else 0.35f
         fwdBtn.alpha = if (w != null && w.canGoForward()) 1f else 0.35f
@@ -1473,6 +1460,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             t.blocked = 0
+            t.lastGood = System.currentTimeMillis()
             if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.title = "" }
             if (t === current) { showAddress(); updateNav() }
             redrawChips()
@@ -1605,6 +1593,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             if (!isUserGesture || tabs.size >= maxTabs) return false
             val hit = try { view.hitTestResult.type } catch (e: Exception) { 0 }
             val link = hit == WebView.HitTestResult.SRC_ANCHOR_TYPE || hit == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+            val href = try { view.hitTestResult.extra } catch (e: Exception) { null }
             val from = AdEngine.hostOf(t.url)
             val guard = adsOn && !siteOff(from, t.priv)
             val n = addTab("", !guard, WebView(act))
@@ -1612,6 +1601,9 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             if (guard) {
                 n.popupFrom = from
                 n.popupLink = link
+                n.popupHref = href
+                n.popupOrigin = t
+                n.popupAt = System.currentTimeMillis()
                 n.chip?.visibility = View.GONE
                 postDelayed({ popupTimeout(n) }, 5000)
             }
@@ -1682,51 +1674,108 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
         val box = LinearLayout(ctx)
         box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(24), dp(8), dp(24), 0)
+        box.setPadding(dp(24), dp(20), dp(24), 0)
         fun text(s: String, size: Float, color: Int, bold: Boolean = false): TextView {
             val v = TextView(ctx)
             v.text = s; v.textSize = size; v.setTextColor(color)
             if (bold) v.setTypeface(null, android.graphics.Typeface.BOLD)
             return v
         }
-        fun row(label: String, value: String) {
+        fun rounded(c: Int, r: Int = 3) = GradientDrawable().also { it.cornerRadius = dp(r).toFloat(); it.setColor(c) }
+        val on = adsOn
+        // header: shield, "Shield is on" and the date counting started
+        val head = LinearLayout(ctx)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        val ic = text("\uD83D\uDEE1\uFE0F", 22f, inkC)
+        head.addView(ic)
+        val ht = text(if (on) "Shield is on" else "Ad blocking is off", 18f, inkC, true)
+        ht.setPadding(dp(10), 0, 0, 0)
+        head.addView(ht, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val since = Shield.since()
+        if (since.isNotEmpty()) head.addView(text("since $since", 12f, mutedC))
+        box.addView(head)
+        // big number and the week as seven bars
+        val hero = LinearLayout(ctx)
+        hero.orientation = LinearLayout.HORIZONTAL
+        hero.gravity = Gravity.BOTTOM
+        hero.setPadding(0, dp(16), 0, dp(12))
+        val numCol = LinearLayout(ctx); numCol.orientation = LinearLayout.VERTICAL
+        numCol.addView(text(Shield.week().toString(), 44f, accent, true))
+        numCol.addView(text("blocked this week", 14f, mutedC))
+        hero.addView(numCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val d = Shield.days()
+        val mx = (d.maxOrNull() ?: 0L).coerceAtLeast(1L)
+        val bars = LinearLayout(ctx)
+        bars.orientation = LinearLayout.HORIZONTAL
+        bars.gravity = Gravity.BOTTOM
+        for (k in 0..6) {
+            val h = dp(6) + ((d[k].toFloat() / mx) * dp(36)).toInt()
+            val bar = View(ctx)
+            bar.background = rounded(if (k == 6) accent else lineC, 2)
+            bars.addView(bar, LinearLayout.LayoutParams(dp(8), h).also { it.leftMargin = dp(4) })
+        }
+        hero.addView(bars)
+        box.addView(hero)
+        // what was blocked, each with its own colour dot
+        val cats = listOf(
+            Triple("Ads and trackers", Shield.total(Shield.ADS), accent),
+            Triple("Tracking parameters", Shield.total(Shield.PARAMS), 0xFF4F8CFF.toInt()),
+            Triple("Pop-ups", Shield.total(Shield.POPUPS), 0xFF4CC38A.toInt()),
+            Triple("Moved to HTTPS", Shield.total(Shield.HTTPS), 0xFFE5484D.toInt()),
+            Triple("Permission requests", Shield.total(Shield.PERMS), 0xFF9B7BFF.toInt())
+        )
+        fun row(label: String, value: String, dot: Int) {
             val r = LinearLayout(ctx)
             r.orientation = LinearLayout.HORIZONTAL
-            r.setPadding(0, dp(6), 0, dp(6))
-            val l = text(label, 15f, inkC)
-            r.addView(l, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r.gravity = Gravity.CENTER_VERTICAL
+            r.setPadding(0, dp(7), 0, dp(7))
+            val dv = View(ctx); dv.background = GradientDrawable().also { it.shape = GradientDrawable.OVAL; it.setColor(dot) }
+            r.addView(dv, LinearLayout.LayoutParams(dp(9), dp(9)).also { it.rightMargin = dp(10) })
+            r.addView(text(label, 15f, inkC), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             r.addView(text(value, 15f, mutedC, true))
             box.addView(r)
         }
-        box.addView(text(Shield.week().toString(), 40f, inkC, true))
-        box.addView(text("blocked or tidied this week", 14f, mutedC))
-        val gap = View(ctx); box.addView(gap, LinearLayout.LayoutParams(1, dp(10)))
-        row("On this page", t.blocked.toString())
-        row("Ads and trackers", Shield.total(Shield.ADS).toString())
-        row("Pop-ups", Shield.total(Shield.POPUPS).toString())
-        row("Tracking parameters removed", Shield.total(Shield.PARAMS).toString())
-        row("Pages moved to HTTPS", Shield.total(Shield.HTTPS).toString())
-        row("Camera, mic and location requests blocked", Shield.total(Shield.PERMS).toString())
-        val since = Shield.since()
-        if (since.isNotEmpty()) { val s = text("Counting since $since", 13f, mutedC); s.setPadding(0, dp(6), 0, dp(10)); box.addView(s) }
-        fun toggle(label: String, on: Boolean, change: (Boolean) -> Unit) {
+        val bh = text("BLOCKED", 11f, mutedC)
+        bh.letterSpacing = 0.08f
+        bh.setPadding(0, dp(4), 0, dp(2))
+        box.addView(bh)
+        row("On this page", t.blocked.toString(), mutedC)
+        cats.forEach { row(it.first, it.second.toString(), it.third) }
+        val sec = text("PROTECTION", 11f, mutedC)
+        sec.letterSpacing = 0.08f
+        sec.setPadding(0, dp(16), 0, dp(2))
+        box.addView(sec)
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        fun toggle(label: String, caption: String, isOn: Boolean, change: (Boolean) -> Unit) {
+            val r = LinearLayout(ctx)
+            r.orientation = LinearLayout.HORIZONTAL
+            r.gravity = Gravity.CENTER_VERTICAL
+            r.setPadding(0, dp(7), 0, dp(7))
+            val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
+            col.addView(text(label, 15f, inkC))
+            col.addView(text(caption, 12f, mutedC))
+            r.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val sw = Switch(ctx)
-            sw.text = label; sw.textSize = 15f; sw.setTextColor(inkC); sw.isChecked = on
-            sw.setPadding(0, dp(8), 0, dp(8))
+            sw.isChecked = isOn
+            sw.thumbTintList = android.content.res.ColorStateList(states, intArrayOf(accent, if (light) 0xFFFFFFFF.toInt() else 0xFFB8BFCC.toInt()))
+            sw.trackTintList = android.content.res.ColorStateList(states, intArrayOf((accent and 0x00FFFFFF) or 0x66000000, lineC))
             sw.setOnCheckedChangeListener { _, v -> change(v) }
-            box.addView(sw)
+            r.addView(sw)
+            r.setOnClickListener { sw.toggle() }
+            box.addView(r)
         }
-        toggle("HTTPS-only mode", Shield.httpsOn) { Shield.httpsOn = it }
-        toggle("Remove tracking parameters", Shield.stripOn) { Shield.stripOn = it }
-        toggle("Send Do Not Track", Shield.dntOn) { Shield.dntOn = it }
-        toggle("Block third-party cookies", Shield.thirdOff) { Shield.thirdOff = it; applyShield() }
-        toggle("Reduce fingerprinting", Shield.fpOn) { Shield.fpOn = it }
-        toggle("Warn about dangerous sites", Shield.safeOn) { Shield.safeOn = it; applyShield() }
+        toggle("HTTPS-only mode", "Opens sites securely", Shield.httpsOn) { Shield.httpsOn = it }
+        toggle("Remove tracking parameters", "Cleans links you open and share", Shield.stripOn) { Shield.stripOn = it }
+        toggle("Send Do Not Track", "Asks sites not to follow you", Shield.dntOn) { Shield.dntOn = it }
+        toggle("Block third-party cookies", "May break some sign-ins", Shield.thirdOff) { Shield.thirdOff = it; applyShield() }
+        toggle("Reduce fingerprinting", "Gives sites a generic device", Shield.fpOn) { Shield.fpOn = it }
+        toggle("Warn about dangerous sites", "Android safe browsing", Shield.safeOn) { Shield.safeOn = it; applyShield() }
         val note = text("Camera, microphone and location are always blocked. Fingerprinting and cookie changes apply to pages you open next.", 12f, mutedC)
-        note.setPadding(0, dp(8), 0, dp(8)); box.addView(note)
+        note.setPadding(0, dp(10), 0, dp(8)); box.addView(note)
         val sc = android.widget.ScrollView(ctx)
         sc.addView(box)
-        AlertDialog.Builder(ctx).setTitle("Shield").setView(sc)
+        AlertDialog.Builder(ctx).setView(sc)
             .setPositiveButton("Done", null)
             .setNeutralButton("Clear data…") { _, _ -> showClearData() }
             .create().also { it.show(); themeDialog(it) }

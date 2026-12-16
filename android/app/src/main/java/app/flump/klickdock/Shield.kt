@@ -99,6 +99,15 @@ object Shield {
         return n
     }
 
+    /** The counts for the last seven days, oldest first. Today is the last one. */
+    @Synchronized fun days(): LongArray {
+        val out = LongArray(7)
+        if (!::prefs.isInitialized) return out
+        for (i in 0..6) out[6 - i] = prefs.getLong("d_" + day(i), 0L)
+        out[6] += pending.sum()
+        return out
+    }
+
     fun since(): String {
         if (!::prefs.isInitialized) return ""
         return try {

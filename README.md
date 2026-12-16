@@ -92,7 +92,7 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 - **Select several links** (long-press one) to move, tag, pin, add to the reading list, delete or open them together.
 
 ### Opening links
-- **Open in the built-in browser** with tabs, back and forward, a search or address bar, desktop site, downloads you choose where to save, and tabs that are remembered after a restart. A new tab shows a shield with how much has been blocked this week.
+- **Open in the built-in browser** with tabs, back and forward, a search or address bar, desktop site, downloads you choose where to save, and tabs that are remembered after a restart. A new tab shows a start page with your pinned links, and a shield at the bottom with how much has been blocked this week. Tap the shield to open the Shield panel.
 - **Private browsing.** A separate set of private tabs that leave nothing behind, are hidden from recent apps and can't be screenshotted.
 - **Open in another browser.** Choose Chrome, Firefox or anything else installed, or let Android ask each time. Set a default for everything or a different choice for a single link.
 - **Open all.** Select links and tap Open, or tap **Open all** on a folder page (subfolders included). Choose the built-in browser or your other browser.
