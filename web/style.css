@@ -481,7 +481,7 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
 .picbox { touch-action: auto !important; cursor: pointer !important; }
 .picrow .icobox { width: auto; height: auto; align-self: stretch; aspect-ratio: 1; min-width: 110px; border-radius: 28px; }
 .picrow .icobox .ltr { font-size: 52px; }
-.strip.pcards { align-items: flex-start; }
+.strip.pcards { align-items: stretch; }
 
 /* thin accent ring on the card's icon and labels, like the options button */
 .fav { border: 1px solid rgba(150,162,185,.75); }
@@ -538,3 +538,149 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
 
 /* cards on every screen: no site icon tile at the bottom left of the picture */
 .card .fav { display: none; }
+
+/* pinned cards on every screen: smaller round menu button and pin badge (phones go a little smaller, see the phone block) */
+.strip.pcards .card .more { width: 28px; height: 28px; border-radius: 14px; right: 6px; top: 6px; }
+.strip.pcards .card .more svg { width: 16px; height: 16px; }
+.strip.pcards .flags { left: 6px; top: 6px; }
+.strip.pcards .flag.pin { width: 28px; height: 28px; min-width: 28px; padding: 0; border-radius: 14px; justify-content: center; }
+.strip.pcards .flag.pin svg { width: 16px; height: 16px; }
+@media (max-width: 560px) {
+  .strip.pcards .card .more { width: 24px; height: 24px; border-radius: 12px; right: 5px; top: 5px; }
+  .strip.pcards .card .more svg { width: 14px; height: 14px; }
+  .strip.pcards .flags { left: 5px; top: 5px; }
+  .strip.pcards .flag.pin { width: 24px; height: 24px; min-width: 24px; border-radius: 12px; }
+  .strip.pcards .flag.pin svg { width: 14px; height: 14px; }
+}
+
+/* pinned cards: the menu button looks small but its touch area reaches 8px further out on every side */
+.strip.pcards .card .more::after { content: ""; position: absolute; inset: -8px; }
+
+/* pinned cards: the note shows on one line. The note badge opens the whole note and has a bigger touch area */
+.strip.pcards .note { -webkit-line-clamp: 1; line-clamp: 1; }
+.flag.noteflag { position: relative; cursor: pointer; }
+.flag.noteflag::after { content: ""; position: absolute; inset: -8px; }
+.notepop { position: fixed; z-index: 60; max-width: min(300px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid rgba(150,162,185,.75); box-shadow: 0 4px 14px rgba(0,0,0,.35); color: var(--ink); font-size: 14px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow-y: auto; }
+[data-theme="light"] .notepop { background: #fff; border-color: rgba(199,125,0,.6); box-shadow: 0 4px 14px rgba(40,30,10,.25); }
+
+/* library cards: a smaller menu button, with a touch area that reaches past its edge */
+.card .more { width: 32px; height: 32px; border-radius: 16px; }
+.card .more svg { width: 18px; height: 18px; }
+.card .more::after { content: ""; position: absolute; inset: -8px; }
+@media (max-width: 560px) {
+  .card .more { width: 28px; height: 28px; border-radius: 14px; }
+  .card .more svg { width: 16px; height: 16px; }
+}
+/* pinned cards keep their own sizes */
+.strip.pcards .card .more { width: 28px; height: 28px; border-radius: 14px; }
+.strip.pcards .card .more svg { width: 16px; height: 16px; }
+@media (max-width: 560px) {
+  .strip.pcards .card .more { width: 24px; height: 24px; border-radius: 12px; }
+  .strip.pcards .card .more svg { width: 14px; height: 14px; }
+}
+
+/* phones, pinned cards: Read, Unread, Dead and Moved show as small round icons like the pin and note, so more of them fit */
+@media (max-width: 560px) {
+  .strip.pcards .flag:not(.pin):not(.noteflag):not(.flagx) { font-size: 0; gap: 0; width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: 12px; justify-content: center; }
+  .strip.pcards .flag:not(.pin):not(.noteflag):not(.flagx) svg { width: 14px; height: 14px; }
+  .strip.pcards .flag.noteflag { width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: 12px; justify-content: center; }
+  .strip.pcards .flag.noteflag svg { width: 14px; height: 14px; }
+}
+
+/* the big letter sits lower on every card so the badges and menu button above it have room */
+.card .ph { padding-top: 6%; box-sizing: border-box; }
+.strip.pcards .card .ph { padding-top: 12%; }
+
+/* pinned cards: notes line up at the same height, at the bottom of every card */
+.strip.pcards .card .cbody { flex: 1 1 auto; }
+.strip.pcards .card .note { margin-top: auto; }
+
+/* pinned cards: the note badge is a round icon like the pin badge on every screen (phones are 24px, see the phone block) */
+.strip.pcards .flag.noteflag { width: 28px; height: 28px; min-width: 28px; padding: 0; border-radius: 14px; justify-content: center; }
+.strip.pcards .flag.noteflag svg { width: 16px; height: 16px; }
+@media (max-width: 560px) {
+  .strip.pcards .flag.noteflag { width: 24px; height: 24px; min-width: 24px; border-radius: 12px; }
+  .strip.pcards .flag.noteflag svg { width: 14px; height: 14px; }
+}
+
+/* pinned cards: Read, Dead and the others are as tall as the round pin and note badges */
+.strip.pcards .flag { height: 28px; border-radius: 14px; }
+@media (max-width: 560px) {
+  .strip.pcards .flag { height: 24px; border-radius: 12px; }
+}
+
+/* the green dot sits in the bottom right corner of the picture */
+.card .prev .cst { right: 10px; bottom: 9px; }
+@media (max-width: 560px) { .card .prev .cst { right: 7px; bottom: 7px; } }
+
+/* notes take one line on every card */
+.card .note { -webkit-line-clamp: 1; line-clamp: 1; }
+
+/* phones: the move buttons are smaller and keep a bigger touch area around them */
+@media (max-width: 560px) {
+  .card > .grip { width: 30px; height: 30px; margin-left: -15px; border-radius: 10px; top: 7px; }
+  .tile > .grip { width: 26px; height: 26px; border-radius: 9px; }
+  .row > .grip { width: 32px; height: 32px; border-radius: 10px; position: relative; }
+  .card > .grip svg, .row > .grip svg { width: 18px; height: 18px; }
+  .card > .grip::after, .tile > .grip::after, .row > .grip::after { content: ""; position: absolute; inset: -8px; }
+}
+
+/* dark theme: the Dead badge is easier to see, with a brighter red icon and a red outline */
+.flag.dead { border-color: rgba(255,120,125,.85); }
+.flag.dead svg { color: #ff8085; stroke-width: 2.2; }
+[data-theme="light"] .flag.dead { border-color: rgba(40,30,10,.14); }
+[data-theme="light"] .flag.dead svg { color: #e03131; stroke-width: 1.8; }
+
+/* launcher tiles: the menu button sits at the same corner of the icon in Pinned and Everything, whatever the width of the tile */
+.tile .more { right: calc(50% - 42px); }
+
+/* the header on two lines: title and layout switch on the first, the buttons and the sort box on the second */
+#content .head.two > div:first-child, body.reordering #content .head.two > div:first-child { flex: 1 1 0; flex-basis: 0; min-width: 0; max-width: none; order: 0; }
+.head.two h1, .head.two .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head.two .grow { display: none; }
+.head.two .seg { order: 1; margin-left: 0; flex: none; align-self: auto; }
+.head.two::after { content: ""; order: 2; flex: 0 0 100%; height: 0; }
+.head.two { row-gap: 0; }
+.head.two .btn.reorderbtn { order: 3; align-self: auto; margin: 0; }
+.head.two .btn.openall[data-act="select"] { order: 4; align-self: auto; margin: 0; }
+.head.two .btn.openall[data-act="openAll"] { order: 5; align-self: auto; margin: 0; }
+.head.two .sortsel { order: 6; flex: 1 1 0; width: auto; min-width: 80px; margin: 0; }
+.head.two .btn.openall[data-act="select"] { font-size: 0; gap: 0; width: 40px; padding: 0; justify-content: center; }
+.head.two .btn.reorderbtn, .head.two .btn.openall, .head.two .sortsel { margin-top: 10px; }
+.head.two .btn.openall[data-act="select"] svg { width: 20px; height: 20px; }
+@media (max-width: 560px) { #content .head.two h1 { font-size: 18px; } #content .head.two .sub { font-size: 13px; } }
+/* wider than a phone: title, buttons and layout switch on the first line, the sort box on its own line below */
+@media (min-width: 561px) {
+  .head.two::after { display: none; }
+  .head.two .btn.reorderbtn { order: 1; margin: 0; }
+  .head.two .btn.openall[data-act="select"] { order: 2; margin: 0; font-size: 14px; gap: 6px; width: auto; padding: 0 12px; }
+  .head.two .btn.openall[data-act="select"] svg { width: 16px; height: 16px; }
+  .head.two .btn.openall[data-act="openAll"] { order: 3; margin: 0; }
+  .head.two .seg { order: 4; }
+  .head.two .sortsel { order: 5; flex: 1 1 100%; width: 100%; min-width: 0; margin: 0; }
+  .head.two { row-gap: 10px; }
+}
+@media (max-width: 560px) {
+  #content .head.two .sortsel { font-size: 13px; padding: 0 20px 0 9px; }
+  #content .head.two .btn.openall[data-act="openAll"] { font-size: 13px; padding: 0 9px; gap: 5px; }
+}
+/* when there is room, Select shows its label */
+@media (max-width: 560px) {
+  #content .head.two.selabel .btn.openall[data-act="select"] { font-size: 13px; gap: 5px; width: auto; padding: 0 9px; }
+  #content .head.two.selabel .btn.openall[data-act="select"] svg { width: 16px; height: 16px; }
+}
+/* phone: same title size and switch position whether or not the header needs a second line */
+@media (max-width: 560px) {
+  #content .head h1 { font-size: 18px; }
+  #content .head .sub { font-size: 13px; }
+  #content .head .seg { align-self: flex-start; }
+}
+.head.two.solo::after { display: none; }
+.head.two.solo .btn.openall[data-act="select"] { order: 1; margin: 0; align-self: flex-start; }
+.head.two.solo .seg { order: 2; }
+.head.two.nosort { justify-content: flex-end; }
+@media (max-width: 560px) { #content .head.two:not(.solo) .btn.reorderbtn, #content .head.two:not(.solo) .btn.openall, #content .head.two:not(.solo) .sortsel { margin-top: 10px; } }
+@media (max-width: 560px) {
+  #content .head.two.rlabel .btn.reorderbtn:not(.on) { width: auto; padding: 0 9px; font-size: 13px; gap: 5px; }
+  #content .head.two.rlabel .btn.reorderbtn:not(.on) .rlbl { display: inline; }
+}

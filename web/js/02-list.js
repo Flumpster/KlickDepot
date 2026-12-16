@@ -114,21 +114,22 @@ function faviconHtml(l, cls){
 function flagsHtml(l){
   let f = "";
   if (l.pin) f += '<span class="flag pin" title="Pinned">' + IC.pin + '</span>';
+  if (l.note) f += '<span class="flag noteflag" role="button" title="Has a note">' + IC.note + '</span>';
   if (l.later && !l.read) f += '<span class="flag unread">' + IC.later + 'Unread</span>';
   else if (l.later) f += '<span class="flag" title="In the reading list">' + IC.later + 'Read</span>';
   if (isDead(l)) f += '<span class="flag dead">' + IC.linkoff + 'Dead</span>';
   else if (isMoved(l)) f += '<span class="flag moved">' + IC.link + 'Moved</span>';
-  if (l.note) f += '<span class="flag" title="Has a note">' + IC.note + '</span>';
   return f;
 }
 function cardHtml(l){
   const d = domain(l.url), h = linkHue(l);
   const fold = l.folder ? '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' : "";
   const st = isDead(l) || isMoved(l) ? "" : (l.st ? '<span class="dotst ok" title="Working"></span>' : "");
-  return '<article class="card' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '">' + (st ? '<span class="cst">' + st + '</span>' : "") +
+  return '<article class="card' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '">' +
     '<div class="prev" style="--h:' + h + '"><div class="ph"><span>' + esc(letter(l)) + '</span></div>' +
     ((l.pic || l.img) ? '<img class="pv fb" loading="lazy" src="' + esc(l.pic || l.img) + '" alt="" referrerpolicy="no-referrer">' : "") +
     '<div class="flags">' + flagsHtml(l) + '</div>' +
+    (st ? '<span class="cst">' + st + '</span>' : "") +
     '<div class="fav"><b>' + esc(letter(l)) + '</b>' + (l.icon ? '<img class="fb" decoding="sync" src="' + esc(l.icon) + '" alt="" referrerpolicy="no-referrer" style="position:absolute;background:#fff;width:100%;height:100%;padding:5px">' : "") + '</div>' +
     '<button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>' +
     '<div class="cbody"><div class="ttl">' + esc(l.title || d) + '</div>' +
@@ -146,6 +147,15 @@ function rowHtml(l){
     (l.tags.length ? '<span class="dot"></span><span class="dm">' + esc(l.tags.slice(0, 3).join(", ")) + '</span>' : "") + '</div></div>' +
     '<div class="rt">' + (l.pin ? '<span style="color:var(--accent)">' + IC.pin.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + (l.later && !l.read ? '<span style="color:var(--accent)">' + IC.later.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + '</div>' +
     '<button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
+}
+// a launcher tile is wider than its icon. A tap counts when it lands on the icon or name, or within a few pixels of them.
+function nearTileContent(e, tile){
+  const pad = 7;
+  return [".ic", ".nm"].some(sel => {
+    const el = tile.querySelector(sel); if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad;
+  });
 }
 function tileHtml(l){
   const d = domain(l.url);
@@ -194,7 +204,7 @@ function renderMain(){
   if (list.length > 1 && !query && view.t !== "recent") h += '<button class="btn openall reorderbtn' + (reordering ? ' on' : '') + '" data-act="reorder">' + GRIP + '<span class="rlbl">' + (reordering ? 'Done' : 'Reorder') + '</span></button>';
   if (list.length) h += '<button class="btn openall" data-act="select"' + (reordering ? ' disabled' : '') + '>' + IC.select + 'Select</button>';
   if (view.t === "folder" && list.length) h += '<button class="btn openall" data-act="openAll"' + (reordering ? ' disabled' : '') + '>' + IC.tabs + 'Open all</button>';
-  if (total > 1) { const rv = view.t === "recent", cur = rv ? (db.settings.recentSort || "recent") : db.settings.sort; h += '<select class="sortsel" id="sortSel" aria-label="Sort"' + (reordering ? ' disabled' : '') + '>' + Object.keys(SORTS).filter(k => !rv || k !== "mine").map(k => '<option value="' + k + '"' + (cur === k ? " selected" : "") + '>' + SORTS[k] + '</option>').join("") + '</select>'; }
+  if (list.length > 1) { const rv = view.t === "recent", cur = rv ? (db.settings.recentSort || "recent") : db.settings.sort; h += '<select class="sortsel" id="sortSel" aria-label="Sort"' + (reordering ? ' disabled' : '') + '>' + Object.keys(SORTS).filter(k => !rv || k !== "mine").map(k => '<option value="' + k + '"' + (cur === k ? " selected" : "") + '>' + SORTS[k] + '</option>').join("") + '</select>'; }
   h += '<div class="seg" role="group" aria-label="Layout">' + [["cards", IC.cards, "Cards"], ["list", IC.list, "List"], ["grid", IC.grid, "Launcher"]].map(([k, ic, nm]) => '<button data-layout="' + k + '" class="' + (mode === k ? "on" : "") + '" aria-label="' + nm + '" title="' + nm + '">' + ic + '</button>').join("") + '</div></div>';
   h += '<div id="clipHost"></div>';
   if (!total) {
@@ -379,6 +389,8 @@ function bindList(){
     const lay = e.target.closest("[data-layout]");
     if (lay) { db.settings.view = lay.dataset.layout; persist(); render(); return; }
     if (!item || reordering) return;
+    if (!selecting && e.target.closest(".flags")) return;   // a tap on the badges, or the space between them, doesn't open the link
+    if (item.classList.contains("tile") && e.target === item && !nearTileContent(e, item)) return;   // launcher tiles: only a little room around the icon and name counts
     const l = byId(item.dataset.id); if (!l) return;
     if (act && act.dataset.act === "menu") { linkMenu(l); return; }
     if (selecting) toggleSel(l.id); else openLink(l);
@@ -390,6 +402,7 @@ function bindList(){
     lastPointer = e.pointerType;
     if (reordering) return;
     const item = e.target.closest("[data-id]"); if (!item || e.target.closest("[data-act]") || e.button > 0) return;
+    if (item.classList.contains("tile") && e.target === item && !nearTileContent(e, item)) return;
     pressId = item.dataset.id; pressX = e.clientX; pressY = e.clientY;
     clearTimeout(pressT);
     pressT = setTimeout(() => { if (pressId) { swallow = true; if (!selecting) startSel(pressId); else toggleSel(pressId); pressId = ""; } }, 480);
@@ -487,10 +500,15 @@ function initFolderReorder(){
       setTimeout(() => kids.forEach(k => { k.style.transition = ""; k.style.transform = ""; }), 220);
       lock = performance.now() + 140;
     };
+    let lastT = 0;
     const step = () => {
       raf = 0;
-      const r = box.getBoundingClientRect(), edge = y < r.top + 60 || y > r.bottom - 60;
-      if (y < r.top + 60) box.scrollTop -= 12; else if (y > r.bottom - 60) box.scrollTop += 12;
+      const r = box.getBoundingClientRect(), Z = 80, edge = y < r.top + Z || y > r.bottom - Z;
+      box.style.scrollBehavior = "auto";
+      const nowT = performance.now(), dt = Math.min(48, nowT - (lastT || nowT - 16.7)); lastT = nowT;
+      if (y < r.top + Z) box.scrollTop -= (4 + 12 * Math.min(1, (r.top + Z - y) / Z)) * dt / 16.7;
+      else if (y > r.bottom - Z) box.scrollTop += (4 + 12 * Math.min(1, (y - (r.bottom - Z)) / Z)) * dt / 16.7;
+      if (!edge) lastT = 0;
       place();
       if (performance.now() >= lock) {
         const under = document.elementFromPoint(x, y), t = under && under.closest('[data-view="folder"]');
@@ -501,7 +519,7 @@ function initFolderReorder(){
     const move = ev => { x = ev.clientX; y = ev.clientY; if (!raf) raf = requestAnimationFrame(step); };
     const done = () => {
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", done); window.removeEventListener("pointercancel", done);
-      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf); box.style.scrollBehavior = "";
       el.style.transition = "transform .16s ease"; el.style.transform = "none";
       const ids = items().filter(k => k.dataset.par === par && depthOf(k) === dep).map(k => k.dataset.id);
       if (!par && dep === 0) { let n = 0; for (const k of items()) { if (k.dataset.id === PRIV) { db.settings.privAt = n; break; } if (depthOf(k) === 0) n++; } }
@@ -570,10 +588,16 @@ function initReorder(){
       });
       setTimeout(() => ne.classList.remove("slotin"), 300);
     };
+    let lastT = 0;
     const step = () => {
       raf = 0;
-      const r = c.getBoundingClientRect(), edge = y < r.top + 70 || y > r.bottom - 70;
-      if (y < r.top + 70) c.scrollTop -= 14; else if (y > r.bottom - 70) c.scrollTop += 14;
+      const r = c.getBoundingClientRect(), Z = 90, edge = y < r.top + Z || y > r.bottom - Z;
+      c.style.scrollBehavior = "auto";   // the page has smooth scrolling, which made every small step of this crawl
+      // the closer the finger is to the edge, the faster the page scrolls (gentle at the edge of the zone, about the old speed at the very edge)
+      const nowT = performance.now(), dt = Math.min(48, nowT - (lastT || nowT - 16.7)); lastT = nowT;
+      if (y < r.top + Z) c.scrollTop -= (4 + 14 * Math.min(1, (r.top + Z - y) / Z)) * dt / 16.7;
+      else if (y > r.bottom - Z) c.scrollTop += (4 + 14 * Math.min(1, (y - (r.bottom - Z)) / Z)) * dt / 16.7;
+      if (!edge) lastT = 0;
       place();
       if (performance.now() >= lock) {
         chip.style.visibility = "hidden";
@@ -588,7 +612,7 @@ function initReorder(){
     const move = ev => { x = ev.clientX; y = ev.clientY; if (!raf) raf = requestAnimationFrame(step); };
     const done = () => {
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", done); window.removeEventListener("pointercancel", done);
-      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf); c.style.scrollBehavior = "";
       try { c.releasePointerCapture(e.pointerId); } catch (x) {}
       const idsOf = b => b ? [...b.children].filter(k => k.dataset && k.dataset.id).map(k => k.dataset.id) : [];
       if (cross) {
@@ -669,6 +693,28 @@ function fitTags(){
     }
   });
 }
+// tapping the note badge shows the whole note in a small popup
+let notePopCard = null;
+document.addEventListener("click", e => {
+  const x = e.target.closest && e.target.closest(".noteflag"), had = document.querySelector(".notepop");
+  if (had) had.remove();
+  const prev = notePopCard; notePopCard = null;
+  if (!x) return;
+  e.stopPropagation(); e.preventDefault();
+  const card = x.closest(".card");
+  if (!card || prev === card) return;
+  const l = db.links.find(k => k.id === card.dataset.id);
+  if (!l || !l.note) return;
+  const pop = document.createElement("div");
+  pop.className = "notepop"; pop.textContent = l.note;
+  document.body.appendChild(pop);
+  const r = x.getBoundingClientRect();
+  let top = r.bottom + 6; if (top + pop.offsetHeight > window.innerHeight - 8) top = Math.max(8, r.top - pop.offsetHeight - 6);
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8));
+  pop.style.top = top + "px"; pop.style.left = left + "px";
+  notePopCard = card; fitObs.takeRecords();
+}, true);
+document.addEventListener("scroll", () => { const p = document.querySelector(".notepop"); if (p) { p.remove(); notePopCard = null; } }, true);
 let tagPopCard = null;
 document.addEventListener("click", e => {
   const x = e.target.closest && e.target.closest(".tgx"), had = document.querySelector(".tagpop");
@@ -691,7 +737,27 @@ document.addEventListener("click", e => {
 document.addEventListener("scroll", () => { const p = document.querySelector(".tagpop"); if (p) { p.remove(); tagPopCard = null; } }, true);
 let fitQueued = false;
 const fitObs = new MutationObserver(queueFit);
-function queueFit(){ if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; try { fitFlags(); fitTags(); } catch (e) {} fitObs.takeRecords(); }); }
+// when the header can't hold everything on one line, the sort box goes on a line of its own and the rest stays together. If the title is then squeezed, Select and Open all show as icons.
+function fitHead(){
+  const hd = document.querySelector("#content .head"); if (!hd) return;
+  const seg = hd.querySelector(".seg"), t = hd.firstElementChild; if (!seg || !t) return;
+  hd.classList.remove("two", "compact", "selabel", "rlabel", "solo", "nosort");
+  if (seg.offsetTop >= t.offsetTop + t.offsetHeight) {
+    hd.classList.add("two");
+    // only Select besides the switch: keep it on the title line
+    hd.classList.toggle("nosort", !hd.querySelector(".sortsel"));
+    hd.classList.toggle("solo", !hd.querySelector(".sortsel, .reorderbtn, [data-act=openAll]"));
+    // show the Select and Reorder labels when the sort box still has room beside the buttons
+    const sel = hd.querySelector('[data-act="select"]'), srt = hd.querySelector(".sortsel");
+    const roomy = () => !srt || (srt.offsetTop <= sel.offsetTop + 4 && srt.getBoundingClientRect().width >= 150);
+    if (sel) {
+      hd.classList.add("selabel");
+      if (!roomy()) hd.classList.remove("selabel");
+      else { hd.classList.add("rlabel"); if (!roomy()) hd.classList.remove("rlabel"); }
+    }
+  }
+}
+function queueFit(){ if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; try { fitHead(); fitFlags(); fitTags(); } catch (e) {} fitObs.takeRecords(); }); }
 fitObs.observe($("content") || document.body, { childList: true, subtree: true });
 window.addEventListener("resize", queueFit);
 document.addEventListener("click", e => {
