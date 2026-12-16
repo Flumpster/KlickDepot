@@ -1883,15 +1883,109 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         return "updated " + (if (h < 1) "just now" else if (h < 48) "${h}h ago" else "${h / 24}d ago")
     }
 
+    private val pageThemeRes: Int get() = if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert
+
+    private fun pill(ctx: Context, label: String, filled: Boolean, onClick: () -> Unit): TextView {
+        val v = TextView(ctx)
+        v.text = label; v.textSize = 14f; v.gravity = Gravity.CENTER
+        v.setTypeface(null, android.graphics.Typeface.BOLD)
+        v.setPadding(dp(16), dp(9), dp(16), dp(9))
+        val bg = GradientDrawable().also { it.cornerRadius = dp(20).toFloat(); if (filled) it.setColor(accent) else it.setStroke(dp(1), accent) }
+        v.background = bg
+        v.setTextColor(if (filled) (if (light) 0xFFFFFFFF.toInt() else 0xFF1A1300.toInt()) else accent)
+        v.setOnClickListener { onClick() }
+        return v
+    }
+
+    private fun pageHead(ctx: Context, title: String, sub: String): View {
+        val c = LinearLayout(ctx); c.orientation = LinearLayout.VERTICAL
+        val h = TextView(ctx); h.text = title; h.textSize = 22f; h.setTextColor(inkC); h.setTypeface(null, android.graphics.Typeface.BOLD)
+        val s2 = TextView(ctx); s2.text = sub; s2.textSize = 13.5f; s2.setTextColor(mutedC); s2.setPadding(0, dp(4), 0, dp(12))
+        c.addView(h); c.addView(s2)
+        return c
+    }
+
+    /** One page for everything about the ad blocker, with a tab for each part: statistics, filter lists, custom rules, query log and the check tool. */
+    private fun showShieldPage(start: Int, host: String = "") {
+        val ctx = ContextThemeWrapper(act, pageThemeRes)
+        val dlg = android.app.Dialog(ctx, if (light) android.R.style.Theme_DeviceDefault_Light_NoActionBar else android.R.style.Theme_DeviceDefault_NoActionBar)
+        val root = LinearLayout(ctx)
+        root.orientation = LinearLayout.VERTICAL
+        root.setBackgroundColor(barC)
+        root.fitsSystemWindows = true
+        val top = LinearLayout(ctx)
+        top.orientation = LinearLayout.HORIZONTAL
+        top.gravity = Gravity.CENTER_VERTICAL
+        top.setPadding(dp(8), dp(6), dp(16), dp(2))
+        val back = TextView(ctx); back.text = "\u2039"; back.textSize = 34f; back.setTextColor(inkC); back.gravity = Gravity.CENTER
+        back.setPadding(dp(12), 0, dp(14), dp(4))
+        back.setOnClickListener { dlg.dismiss() }
+        top.addView(back)
+        val title = TextView(ctx); title.text = "Shield filters"; title.textSize = 19f; title.setTextColor(inkC); title.setTypeface(null, android.graphics.Typeface.BOLD)
+        top.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(top)
+        val tabScroll = android.widget.HorizontalScrollView(ctx)
+        tabScroll.isHorizontalScrollBarEnabled = false
+        val tabs = LinearLayout(ctx); tabs.orientation = LinearLayout.HORIZONTAL
+        tabs.setPadding(dp(12), 0, dp(12), 0)
+        tabScroll.addView(tabs)
+        root.addView(tabScroll)
+        val rule = View(ctx); rule.setBackgroundColor(lineC)
+        root.addView(rule, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+        val scroll = android.widget.ScrollView(ctx)
+        val holder = FrameLayout(ctx)
+        scroll.addView(holder)
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val names = arrayOf("Statistics", "Filter lists", "Custom rules", "Query log", "Check")
+        val maxW = minOf(resources.displayMetrics.widthPixels, dp(760))
+        fun select(i: Int, h: String) {
+            holder.removeAllViews()
+            val v: View = when (i) {
+                0 -> statsView(ctx)
+                1 -> listsView(ctx)
+                2 -> rulesView(ctx)
+                3 -> logView(ctx) { hh -> select(4, hh) }
+                else -> checkView(ctx, h)
+            }
+            holder.addView(v, FrameLayout.LayoutParams(maxW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+            scroll.scrollTo(0, 0)
+            showShieldPageTab(tabs, names, i)
+        }
+        names.forEachIndexed { i, n ->
+            val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
+            val tv = TextView(ctx); tv.text = n; tv.textSize = 15f; tv.gravity = Gravity.CENTER
+            tv.setPadding(dp(14), dp(12), dp(14), dp(10))
+            val bar = View(ctx)
+            col.addView(tv); col.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
+            col.setOnClickListener { select(i, "") }
+            tabs.addView(col)
+        }
+        select(start, host)
+        dlg.setContentView(root)
+        dlg.show()
+        dlg.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(barC))
+    }
+
+    /** Colours the tab row so that tab [sel] is the picked one. */
+    private fun showShieldPageTab(tabs: LinearLayout, names: Array<String>, sel: Int) {
+        for (i in 0 until tabs.childCount) {
+            val col = tabs.getChildAt(i) as LinearLayout
+            val tv = col.getChildAt(0) as TextView
+            tv.setTextColor(if (i == sel) accent else mutedC)
+            tv.setTypeface(null, if (i == sel) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            col.getChildAt(1).setBackgroundColor(if (i == sel) accent else 0x00000000)
+        }
+    }
+
     /** Which filter lists are on, with the person's own added, like the blocklists page in AdGuard Home. */
-    private fun showLists() {
-        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
+    private fun listsView(ctx: Context): View {
+        val outer = LinearLayout(ctx)
+        outer.orientation = LinearLayout.VERTICAL
+        outer.setPadding(dp(20), dp(14), dp(20), dp(24))
+        outer.addView(pageHead(ctx, "Filter lists", "Lists that block ads, trackers and bad sites. Switch them on or off, or add your own."))
         val box = LinearLayout(ctx)
         box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(20), dp(6), dp(20), dp(6))
-        val scroll = android.widget.ScrollView(ctx)
-        scroll.addView(box)
-        var dlg: AlertDialog? = null
         fun tv(t: String, size: Float, color: Int, bold: Boolean = false): TextView {
             val v = TextView(ctx); v.text = t; v.textSize = size; v.setTextColor(color)
             if (bold) v.setTypeface(null, android.graphics.Typeface.BOLD)
@@ -1899,17 +1993,16 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         }
         fun fill() {
             box.removeAllViews()
-            val list = AdBlock.infos(act)
-            list.forEach { inf ->
+            AdBlock.infos(act).forEach { inf ->
                 val row = LinearLayout(ctx)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
-                row.setPadding(0, dp(9), 0, dp(9))
+                row.setPadding(0, dp(10), 0, dp(10))
                 val col = LinearLayout(ctx)
                 col.orientation = LinearLayout.VERTICAL
-                val t1 = tv(inf.def.title, 15f, inkC, true); t1.maxLines = 1; t1.ellipsize = TextUtils.TruncateAt.END
+                val t1 = tv(inf.def.title, 15.5f, inkC, true); t1.maxLines = 1; t1.ellipsize = TextUtils.TruncateAt.END
                 val t2 = tv(inf.def.url.removePrefix("https://").removePrefix("http://"), 11.5f, mutedC); t2.maxLines = 1; t2.ellipsize = TextUtils.TruncateAt.END
-                val meta = if (!inf.on) "off" else if (inf.failed && inf.updated == 0L) "couldn’t download" else (if (inf.count > 0) String.format("%,d", inf.count) + " rules, " else "") + agoText(inf.updated)
+                val meta = if (!inf.on) "off" else if (inf.failed && inf.updated == 0L) "couldn\u2019t download" else (if (inf.count > 0) String.format("%,d", inf.count) + " rules, " else "") + agoText(inf.updated)
                 val t3 = tv(meta, 12f, if (inf.failed) 0xFFE5484D.toInt() else mutedC)
                 col.addView(t1); col.addView(t2); col.addView(t3)
                 row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1929,20 +2022,9 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
                 sw.setOnCheckedChangeListener { _, on -> AdBlock.setOn(act, inf.def.id, on) { act.runOnUiThread { fill() } } }
                 row.addView(sw)
                 box.addView(row)
+                val ln = View(ctx); ln.setBackgroundColor(lineC and 0x55FFFFFF)
+                box.addView(ln, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
             }
-        }
-        fill()
-        val d = AlertDialog.Builder(ctx).setTitle("Filter lists").setView(scroll)
-            .setPositiveButton("Add list", null)
-            .setNeutralButton("Check for updates", null)
-            .setNegativeButton("Done", null)
-            .create()
-        dlg = d
-        d.show()
-        themeDialog(d)
-        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            act.toast("Checking the lists")
-            AdBlock.update(act) { ok, bad -> act.runOnUiThread { act.toast(if (bad == 0) "All lists are up to date" else "$ok updated, $bad couldn’t be downloaded"); fill() } }
         }
         fun addCustom() {
             val form = LinearLayout(ctx)
@@ -1957,17 +2039,27 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
                 .setPositiveButton("Add", null).setNegativeButton("Cancel", null).create()
             a.show(); themeDialog(a)
             a.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val u = url.text.toString()
                 act.toast("Adding the list")
-                AdBlock.add(act, name.text.toString(), u) { err -> act.runOnUiThread { if (err != null) act.toast(err) else { a.dismiss(); fill() } } }
+                AdBlock.add(act, name.text.toString(), url.text.toString()) { err -> act.runOnUiThread { if (err != null) act.toast(err) else { a.dismiss(); fill() } } }
             }
         }
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        val btns = LinearLayout(ctx)
+        btns.orientation = LinearLayout.HORIZONTAL
+        btns.addView(pill(ctx, "Add list", true) {
             val c = AlertDialog.Builder(ctx).setTitle("New filter list")
                 .setItems(arrayOf("Choose from the list", "Add a custom list")) { _, which -> if (which == 0) showCatalog { fill() } else addCustom() }
                 .setNegativeButton("Cancel", null).create()
             c.show(); themeDialog(c)
-        }
+        })
+        btns.addView(pill(ctx, "Check for updates", false) {
+            act.toast("Checking the lists")
+            AdBlock.update(act) { ok, bad -> act.runOnUiThread { act.toast(if (bad == 0) "All lists are up to date" else "$ok updated, $bad couldn\u2019t be downloaded"); fill() } }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(10) })
+        outer.addView(btns)
+        outer.addView(tv(AdBlock.status(), 12f, mutedC).also { it.setPadding(0, dp(12), 0, dp(4)) })
+        fill()
+        outer.addView(box)
+        return outer
     }
 
     /** The blocklists from AdGuard's registry, grouped like in AdGuard Home. Ticking adds a list, unticking removes it. */
@@ -2012,71 +2104,62 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
     }
 
     /** The person's own rules in a text box, like "Custom filtering rules" in AdGuard Home. */
-    private fun showRules() {
-        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
+    private fun rulesView(ctx: Context): View {
         val box = LinearLayout(ctx)
         box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(20), dp(6), dp(20), dp(6))
+        box.setPadding(dp(20), dp(14), dp(20), dp(24))
         fun tv(t: String, size: Float, color: Int): TextView { val v = TextView(ctx); v.text = t; v.textSize = size; v.setTextColor(color); return v }
-        box.addView(tv("Enter one rule on a line. You can use either adblock rules or hosts files syntax.", 13f, mutedC))
+        box.addView(pageHead(ctx, "Custom filtering rules", "Enter one rule on a line. You can use either adblock rules or hosts files syntax."))
         val ed = EditText(ctx)
         ed.setText(AdBlock.userRules(act))
         ed.typeface = android.graphics.Typeface.MONOSPACE
-        ed.textSize = 13f
+        ed.textSize = 13.5f
         ed.setTextColor(inkC)
-        ed.minLines = 6
+        ed.minLines = 8
         ed.gravity = Gravity.TOP or Gravity.START
         ed.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
         ed.setHorizontallyScrolling(true)
-        box.addView(ed, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(8) })
-        val ex = tv("Examples:\n1.  ||example.org^  blocks example.org and all its subdomains\n2.  @@||example.org^  unblocks example.org and all its subdomains\n3.  127.0.0.1 example.org  blocks example.org (but not its subdomains)\n4.  ! Here goes a comment.  just a comment\n5.  # Also a comment.  just a comment\n6.  /REGEX/  blocks addresses matching the regular expression", 12.5f, mutedC)
-        ex.setPadding(0, dp(14), 0, 0)
-        box.addView(ex)
-        val scroll = android.widget.ScrollView(ctx)
-        scroll.addView(box)
-        val d = AlertDialog.Builder(ctx).setTitle("Custom filtering rules").setView(scroll)
-            .setPositiveButton("Apply", null).setNegativeButton("Cancel", null).create()
-        d.show(); themeDialog(d)
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        box.addView(ed, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val ap = pill(ctx, "Apply", true) {
             act.toast("Applying the rules")
-            AdBlock.setUserRules(act, ed.text.toString()) { act.runOnUiThread { act.toast("Rules applied"); d.dismiss() } }
+            AdBlock.setUserRules(act, ed.text.toString()) { act.runOnUiThread { act.toast("Rules applied") } }
         }
+        box.addView(ap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(12) })
+        val ex = tv("Examples:\n1.  ||example.org^  blocks example.org and all its subdomains\n2.  @@||example.org^  unblocks example.org and all its subdomains\n3.  127.0.0.1 example.org  blocks example.org (but not its subdomains)\n4.  ! Here goes a comment.  just a comment\n5.  # Also a comment.  just a comment\n6.  /REGEX/  blocks addresses matching the regular expression", 12.5f, mutedC)
+        ex.setPadding(0, dp(20), 0, 0)
+        box.addView(ex)
+        return box
     }
 
     /** "Check the filtering": type a host name and see if it is blocked and which list does it. */
-    private fun showCheck(start: String) {
-        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
+    private fun checkView(ctx: Context, start: String): View {
         val box = LinearLayout(ctx)
         box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(22), dp(8), dp(22), dp(6))
-        val sub = TextView(ctx); sub.text = "Check if a host name is filtered."; sub.textSize = 13f; sub.setTextColor(mutedC)
-        box.addView(sub)
+        box.setPadding(dp(20), dp(14), dp(20), dp(24))
+        box.addView(pageHead(ctx, "Check the filtering", "Check if a host name is filtered."))
         val ed = EditText(ctx); ed.hint = "Enter a host name"; ed.setSingleLine(true); ed.setText(start)
         ed.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        ed.setTextColor(inkC)
         box.addView(ed)
-        val res = TextView(ctx); res.textSize = 15f; res.setTextColor(inkC); res.setPadding(0, dp(12), 0, 0)
-        box.addView(res)
-        val scroll = android.widget.ScrollView(ctx)
-        scroll.addView(box)
-        val d = AlertDialog.Builder(ctx).setTitle("Check the filtering").setView(scroll)
-            .setPositiveButton("Check", null).setNegativeButton("Done", null).create()
-        d.show(); themeDialog(d)
+        val res = TextView(ctx); res.textSize = 16f; res.setTextColor(inkC); res.setPadding(0, dp(16), 0, 0)
         fun run() {
             res.setTextColor(mutedC); res.text = "Checking\u2026"
             AdBlock.check(act, ed.text.toString()) { answer -> act.runOnUiThread { res.setTextColor(if (answer.startsWith("Blocked")) 0xFFE5484D.toInt() else if (answer.startsWith("Not blocked")) 0xFF2FA866.toInt() else inkC); res.text = answer } }
         }
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { run() }
+        box.addView(pill(ctx, "Check", true) { run() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(12) })
+        box.addView(res)
         if (start.isNotEmpty()) run()
+        return box
     }
 
     /** The requests pages made, blocked or processed, with a button to block or unblock a host. Like the query log in AdGuard Home. */
-    private fun showLog() {
-        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
+    private fun logView(ctx: Context, openCheck: (String) -> Unit): View {
         val outer = LinearLayout(ctx)
         outer.orientation = LinearLayout.VERTICAL
-        outer.setPadding(dp(16), dp(4), dp(16), 0)
+        outer.setPadding(dp(20), dp(14), dp(20), dp(24))
+        outer.addView(pageHead(ctx, "Query log", "What pages asked for, since the app started. Private tabs are not logged."))
         var mode = 0   // 0 all, 1 blocked, 2 processed
-        val search = EditText(ctx); search.hint = "Domain"; search.setSingleLine(true)
+        val search = EditText(ctx); search.hint = "Domain"; search.setSingleLine(true); search.setTextColor(inkC)
         search.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         outer.addView(search)
         val chips = LinearLayout(ctx)
@@ -2084,9 +2167,6 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         outer.addView(chips)
         val list = LinearLayout(ctx)
         list.orientation = LinearLayout.VERTICAL
-        val scroll = android.widget.ScrollView(ctx)
-        scroll.addView(list)
-        outer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(380)))
         val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
         val red = 0xFFE5484D.toInt()
         fun fill() {
@@ -2094,14 +2174,14 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             list.removeAllViews()
             val all = QueryLog.list().filter { (mode == 0 || (mode == 1) == it.blocked) && (q.isEmpty() || it.host.contains(q)) }
             if (all.isEmpty()) {
-                val e = TextView(ctx); e.text = if (QueryLog.list().isEmpty()) "Nothing yet. Open a page and requests show up here. Private tabs are not logged." else "No requests match"
+                val e = TextView(ctx); e.text = if (QueryLog.list().isEmpty()) "Nothing yet. Open a page and its requests show up here." else "No requests match"
                 e.textSize = 14f; e.setTextColor(mutedC); e.setPadding(dp(4), dp(20), dp(4), dp(20)); list.addView(e)
             }
             all.take(300).forEach { en ->
                 val row = LinearLayout(ctx)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
-                row.setPadding(dp(6), dp(8), dp(6), dp(8))
+                row.setPadding(dp(8), dp(9), dp(6), dp(9))
                 if (en.blocked) row.setBackgroundColor(0x22E5484D)
                 val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
                 val h = TextView(ctx); h.text = en.host; h.textSize = 15f; h.setTextColor(inkC); h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
@@ -2110,8 +2190,8 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
                 meta.textSize = 12f; meta.setTextColor(if (en.blocked) red else mutedC); meta.maxLines = 1; meta.ellipsize = TextUtils.TruncateAt.END
                 col.addView(h); col.addView(meta)
                 row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                col.setOnClickListener { showCheck(en.host) }
-                val act2 = TextView(ctx); act2.text = if (en.blocked) "Unblock" else "Block"; act2.textSize = 13f; act2.setTextColor(accent); act2.setTypeface(null, android.graphics.Typeface.BOLD)
+                col.setOnClickListener { openCheck(en.host) }
+                val act2 = TextView(ctx); act2.text = if (en.blocked) "Unblock" else "Block"; act2.textSize = 13.5f; act2.setTextColor(accent); act2.setTypeface(null, android.graphics.Typeface.BOLD)
                 act2.setPadding(dp(12), dp(10), dp(6), dp(10))
                 act2.setOnClickListener {
                     act.toast(if (en.blocked) "Unblocking " + en.host else "Blocking " + en.host)
@@ -2128,10 +2208,13 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
                 val c = TextView(ctx); c.text = name; c.textSize = 13.5f
                 c.setTextColor(if (i == mode) accent else mutedC)
                 if (i == mode) c.setTypeface(null, android.graphics.Typeface.BOLD)
-                c.setPadding(dp(4), dp(10), dp(16), dp(10))
+                c.setPadding(dp(4), dp(12), dp(18), dp(12))
                 c.setOnClickListener { mode = i; drawChips(); fill() }
                 chips.addView(c)
             }
+            chips.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+            chips.addView(pill(ctx, "Refresh", false) { fill() })
+            chips.addView(pill(ctx, "Clear", false) { QueryLog.clear(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8) })
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) { fill() }
@@ -2139,19 +2222,16 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
         drawChips(); fill()
-        val d = AlertDialog.Builder(ctx).setTitle("Query log").setView(outer)
-            .setPositiveButton("Refresh", null).setNeutralButton("Clear", null).setNegativeButton("Done", null).create()
-        d.show(); themeDialog(d)
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { fill() }
-        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { QueryLog.clear(); fill() }
+        outer.addView(list)
+        return outer
     }
 
     /** Totals for the last 24 hours and the busiest hosts, like the dashboard in AdGuard Home. */
-    private fun showStats() {
-        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
+    private fun statsView(ctx: Context): View {
         val box = LinearLayout(ctx)
         box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(22), dp(8), dp(22), dp(6))
+        box.setPadding(dp(20), dp(14), dp(20), dp(24))
+        box.addView(pageHead(ctx, "Statistics", "For the last 24 hours, not counting private tabs."))
         fun tv(t: String, size: Float, color: Int, bold: Boolean = false): TextView {
             val v = TextView(ctx); v.text = t; v.textSize = size; v.setTextColor(color)
             if (bold) v.setTypeface(null, android.graphics.Typeface.BOLD)
@@ -2163,49 +2243,45 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             val c = LinearLayout(ctx); c.orientation = LinearLayout.VERTICAL
             c.setPadding(0, dp(8), 0, dp(8))
             val top = LinearLayout(ctx); top.orientation = LinearLayout.HORIZONTAL; top.gravity = Gravity.BOTTOM
-            top.addView(tv(num, 32f, color, true))
-            if (side.isNotEmpty()) { val sd = tv(side, 14f, color); sd.setPadding(dp(10), 0, 0, dp(5)); top.addView(sd) }
+            top.addView(tv(num, 34f, color, true))
+            if (side.isNotEmpty()) { val sd = tv(side, 14f, color); sd.setPadding(dp(10), 0, 0, dp(6)); top.addView(sd) }
             c.addView(top); c.addView(tv(label, 14f, mutedC))
             return c
         }
         val cards = LinearLayout(ctx); cards.orientation = LinearLayout.HORIZONTAL
         cards.addView(card(String.format("%,d", st.total), "Requests", 0xFF4F8CFF.toInt()), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         cards.addView(card(String.format("%,d", st.blocked), "Blocked by filters", 0xFFE5484D.toInt(), pct), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        cards.addView(card(Shield.week().toString(), "Blocked this week", accent), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(cards)
-        box.addView(tv("for the last 24 hours, not counting private tabs", 12f, mutedC))
-        // the day as 24 bars, blocked in red on top of the rest
         val mx = (st.perHourTotal.maxOrNull() ?: 0L).coerceAtLeast(1L)
         val bars = LinearLayout(ctx); bars.orientation = LinearLayout.HORIZONTAL; bars.gravity = Gravity.BOTTOM
-        bars.setPadding(0, dp(12), 0, dp(4))
+        bars.setPadding(0, dp(14), 0, dp(4))
         for (k in 0..23) {
             val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL; col.gravity = Gravity.BOTTOM
-            val tall = (st.perHourTotal[k].toFloat() / mx * dp(60)).toInt()
+            val tall = (st.perHourTotal[k].toFloat() / mx * dp(70)).toInt()
             val bl = if (st.perHourTotal[k] > 0) (st.perHourBlocked[k].toFloat() / st.perHourTotal[k] * tall).toInt() else 0
             val rest = View(ctx); rest.setBackgroundColor(0xFF4F8CFF.toInt())
-            val red = View(ctx); red.setBackgroundColor(0xFFE5484D.toInt())
+            val redv = View(ctx); redv.setBackgroundColor(0xFFE5484D.toInt())
             col.addView(rest, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(tall - bl, if (st.perHourTotal[k] > 0) dp(1) else 0)))
-            col.addView(red, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bl))
-            bars.addView(col, LinearLayout.LayoutParams(0, dp(62), 1f).also { it.leftMargin = dp(1); it.rightMargin = dp(1) })
+            col.addView(redv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bl))
+            bars.addView(col, LinearLayout.LayoutParams(0, dp(72), 1f).also { it.leftMargin = dp(1); it.rightMargin = dp(1) })
         }
         box.addView(bars)
+        box.addView(tv("Blue is every request, red is the part that was blocked. Oldest hour on the left.", 12f, mutedC))
         fun top(title: String, rows: List<Pair<String, Int>>, color: Int) {
-            val h = tv(title, 11f, mutedC); h.letterSpacing = 0.08f; h.setPadding(0, dp(16), 0, dp(2)); box.addView(h)
+            val h = tv(title, 11.5f, mutedC); h.letterSpacing = 0.08f; h.setPadding(0, dp(20), 0, dp(4)); box.addView(h)
             if (rows.isEmpty()) { box.addView(tv("Nothing yet", 14f, mutedC)); return }
             rows.forEach { r ->
-                val l = LinearLayout(ctx); l.orientation = LinearLayout.HORIZONTAL; l.setPadding(0, dp(5), 0, dp(5))
-                val n = tv(r.first, 14.5f, inkC); n.maxLines = 1; n.ellipsize = TextUtils.TruncateAt.END
+                val l = LinearLayout(ctx); l.orientation = LinearLayout.HORIZONTAL; l.setPadding(0, dp(6), 0, dp(6))
+                val n = tv(r.first, 15f, inkC); n.maxLines = 1; n.ellipsize = TextUtils.TruncateAt.END
                 l.addView(n, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                l.addView(tv(r.second.toString(), 14.5f, color, true))
+                l.addView(tv(r.second.toString(), 15f, color, true))
                 box.addView(l)
             }
         }
         top("TOP BLOCKED DOMAINS (SINCE THE APP STARTED)", QueryLog.topBlocked(10), 0xFFE5484D.toInt())
         top("TOP REQUESTED DOMAINS (SINCE THE APP STARTED)", QueryLog.topAll(10), 0xFF4F8CFF.toInt())
-        val scroll = android.widget.ScrollView(ctx)
-        scroll.addView(box)
-        val d = AlertDialog.Builder(ctx).setTitle("Statistics").setView(scroll)
-            .setPositiveButton("Done", null).create()
-        d.show(); themeDialog(d)
+        return box
     }
 
     private fun showShield(t: Tab) {
@@ -2236,19 +2312,10 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         box.addView(head)
         if (on) {
             val st = text(AdBlock.status(), 12f, mutedC); st.setPadding(0, dp(6), 0, 0); box.addView(st)
-            fun linkRow(vararg links: Pair<String, () -> Unit>) {
-                val lr = LinearLayout(ctx)
-                lr.orientation = LinearLayout.HORIZONTAL
-                for (l in links) {
-                    val tvw = text(l.first + "  \u203A", 13.5f, accent, true)
-                    tvw.setPadding(0, dp(8), dp(8), dp(4))
-                    tvw.setOnClickListener { l.second() }
-                    lr.addView(tvw, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                }
-                box.addView(lr)
-            }
-            linkRow(Pair("Filter lists", { showLists() }), Pair("Custom rules", { showRules() }))
-            linkRow(Pair("Query log", { showLog() }), Pair("Statistics", { showStats() }), Pair("Check", { showCheck("") }))
+            val ml = text("Filters, rules and logs  \u203A", 13.5f, accent, true)
+            ml.setPadding(0, dp(8), 0, dp(4))
+            ml.setOnClickListener { showShieldPage(1) }
+            box.addView(ml)
         }
         // big number and the week as seven bars
         val hero = LinearLayout(ctx)
