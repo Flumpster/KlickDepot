@@ -46,6 +46,8 @@ object AdBlock {
 
     fun ready() = engine != null
 
+    fun rules(): Int = engine?.ruleCount ?: 0
+
     fun shouldBlock(url: String, pageHost: String, type: Int): Boolean {
         val e = engine ?: return false
         return try { e.shouldBlock(url, pageHost, type) } catch (x: Throwable) { false }
