@@ -50,14 +50,16 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 
 <br>
 
-<div align="center">
-
 <table>
   <tr>
-    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-edit.png"><img src="docs/screenshots/phone-edit-light.png" alt="Phone: adding or editing a link" width="280"></picture></td>
-    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-image.png"><img src="docs/screenshots/phone-image-light.png" alt="Phone: editing a card picture" width="280"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/edit-full.png"><img src="docs/screenshots/edit-full-light.png" alt="Adding or editing a link" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/image-edit.png"><img src="docs/screenshots/image-edit-light.png" alt="Editing a card picture" width="420"></picture></td>
   </tr>
 </table>
+
+<br>
+
+<div align="center">
 
 <table>
   <tr>
