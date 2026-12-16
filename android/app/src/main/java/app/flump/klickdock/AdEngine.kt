@@ -17,6 +17,7 @@ class AdEngine {
         const val T_PING = 512
         const val T_WS = 1024
         const val T_ALL = 2047
+        const val T_POPUP = 2048   // only rules written with $popup, never part of T_ALL
         private const val HIDE = "{display:none!important}\n"
 
         const val F_HOST = 1      // ||
@@ -56,7 +57,7 @@ class AdEngine {
             "script" to T_SCRIPT, "image" to T_IMAGE, "stylesheet" to T_CSS, "css" to T_CSS,
             "xmlhttprequest" to T_XHR, "xhr" to T_XHR, "subdocument" to T_FRAME, "frame" to T_FRAME,
             "font" to T_FONT, "media" to T_MEDIA, "object" to T_OBJECT, "other" to T_OTHER,
-            "ping" to T_PING, "websocket" to T_WS
+            "ping" to T_PING, "websocket" to T_WS, "popup" to T_POPUP
         )
     }
 
@@ -184,7 +185,7 @@ class AdEngine {
                         if (b.isNotEmpty()) exc = b.toTypedArray()
                     }
                     TYPE_NAMES.containsKey(o) -> { if (no) neg = neg or TYPE_NAMES[o]!! else types = types or TYPE_NAMES[o]!! }
-                    else -> return // popup, redirect, csp, removeparam, document and the rest are not handled
+                    else -> return // redirect, csp, removeparam, document and the rest are not handled
                 }
             }
         }

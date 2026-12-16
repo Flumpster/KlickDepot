@@ -1,0 +1,132 @@
+package app.flump.klickdock
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * The privacy extras of the built-in browser: counters for what was blocked, tracking parameters taken out of
+ * addresses and the HTTPS-only setting. Only numbers are kept, never what sites or pages they were for.
+ */
+object Shield {
+    const val ADS = 0
+    const val POPUPS = 1
+    const val PARAMS = 2
+    const val HTTPS = 3
+
+    private val NAMES = arrayOf("ads", "popups", "params", "https")
+    private lateinit var prefs: SharedPreferences
+    private val pending = LongArray(4)
+    private val handler = Handler(Looper.getMainLooper())
+    private var flushQueued = false
+    private val httpOk = HashSet<String>()
+
+    fun init(c: Context) {
+        if (::prefs.isInitialized) return
+        prefs = c.getSharedPreferences("shield", Context.MODE_PRIVATE)
+        if (!prefs.contains("since")) prefs.edit().putString("since", day(0)).apply()
+    }
+
+    private fun day(back: Int): String {
+        val f = SimpleDateFormat("yyyyMMdd", Locale.US)
+        return f.format(Date(System.currentTimeMillis() - back * 86400000L))
+    }
+
+    // ---------- settings ----------
+
+    var httpsOn: Boolean
+        get() = ::prefs.isInitialized && prefs.getBoolean("https", true)
+        set(v) { if (::prefs.isInitialized) prefs.edit().putBoolean("https", v).apply() }
+
+    var stripOn: Boolean
+        get() = ::prefs.isInitialized && prefs.getBoolean("strip", true)
+        set(v) { if (::prefs.isInitialized) prefs.edit().putBoolean("strip", v).apply() }
+
+    // ---------- counters ----------
+
+    @Synchronized fun count(kind: Int) {
+        pending[kind]++
+        if (!flushQueued) { flushQueued = true; handler.postDelayed({ flush() }, 4000) }
+    }
+
+    @Synchronized fun flush() {
+        flushQueued = false
+        if (!::prefs.isInitialized) return
+        val e = prefs.edit()
+        var sum = 0L
+        for (i in 0..3) {
+            if (pending[i] > 0) {
+                e.putLong("t_" + NAMES[i], prefs.getLong("t_" + NAMES[i], 0L) + pending[i])
+                sum += pending[i]
+                pending[i] = 0L
+            }
+        }
+        if (sum > 0) { val k = "d_" + day(0); e.putLong(k, prefs.getLong(k, 0L) + sum) }
+        // days older than two weeks are not needed
+        val keep = HashSet<String>().also { s -> for (i in 0..13) s.add("d_" + day(i)) }
+        for (k in prefs.all.keys) if (k.startsWith("d_") && k !in keep) e.remove(k)
+        e.apply()
+    }
+
+    @Synchronized fun total(kind: Int): Long = if (!::prefs.isInitialized) 0L else prefs.getLong("t_" + NAMES[kind], 0L) + pending[kind]
+
+    @Synchronized fun week(): Long {
+        if (!::prefs.isInitialized) return 0L
+        var n = pending.sum()
+        for (i in 0..6) n += prefs.getLong("d_" + day(i), 0L)
+        return n
+    }
+
+    fun since(): String {
+        if (!::prefs.isInitialized) return ""
+        return try {
+            val d = SimpleDateFormat("yyyyMMdd", Locale.US).parse(prefs.getString("since", day(0)) ?: day(0))
+            SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(d!!)
+        } catch (e: Exception) { "" }
+    }
+
+    // ---------- tracking parameters ----------
+
+    private val TRACKING = setOf(
+        "fbclid", "gclid", "gbraid", "wbraid", "dclid", "msclkid", "mc_eid", "mc_cid", "igshid", "yclid",
+        "twclid", "ttclid", "_hsenc", "_hsmi", "mkt_tok", "vero_id", "oly_anon_id", "oly_enc_id", "ref_src"
+    )
+
+    /** The address without its tracking parameters, or null when there was nothing to take out. */
+    fun stripTracking(url: String): String? {
+        if (!url.startsWith("http")) return null
+        return try {
+            val u = Uri.parse(url)
+            val q = u.encodedQuery ?: return null
+            val parts = q.split('&')
+            val kept = parts.filter { p ->
+                val k = Uri.decode(p.substringBefore('=')).lowercase()
+                !(k.startsWith("utm_") || k in TRACKING)
+            }
+            if (kept.size == parts.size) null
+            else u.buildUpon().encodedQuery(if (kept.isEmpty()) null else kept.joinToString("&")).build().toString()
+        } catch (e: Exception) { null }
+    }
+
+    // ---------- HTTPS-only ----------
+
+    /** The https twin of a plain http address, or null when it should stay as it is (home network, odd ports, https already). */
+    fun upgrade(url: String): String? {
+        if (!url.startsWith("http://", true)) return null
+        return try {
+            val u = Uri.parse(url)
+            val host = u.host ?: return null
+            if (Net.isPrivateHost(host) || httpAllowed(host)) return null
+            if (u.port != -1) return null
+            "https://" + url.substring(7)
+        } catch (e: Exception) { null }
+    }
+
+    @Synchronized fun allowHttp(host: String) { httpOk.add(host.lowercase().removePrefix("www.")) }
+    @Synchronized fun httpAllowed(host: String): Boolean = httpOk.contains(host.lowercase().removePrefix("www."))
+}

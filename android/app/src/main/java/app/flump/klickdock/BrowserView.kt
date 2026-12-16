@@ -36,6 +36,7 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
@@ -44,6 +45,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.Switch
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.webkit.ProfileStore
@@ -81,6 +83,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var priv = false
         var closing = false
         @Volatile var blocked = 0
+        // a tab a page opened is kept out of sight until its first address has been checked against the pop-up filters
+        @Volatile var popupFrom: String? = null
+        var popupLink = false
+        @Volatile var popupShown = false
+        // set when http was moved to https, so a site that can't do https can be offered over http
+        var httpOriginal: String? = null
+        var upgraded: String? = null
     }
 
     // the normal tabs and the private ones are two separate lists. "tabs" is whichever is showing.
@@ -91,6 +100,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private var otherCurrent: Tab? = null
     private var priv = false
     private val prefs = act.getSharedPreferences("browser", Context.MODE_PRIVATE)
+    init { Shield.init(act) }
     private var light = false
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
@@ -621,7 +631,16 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun loadIfNeeded(t: Tab) {
         if (t.loaded) return
         t.loaded = true
-        if (t.url.isNotEmpty()) t.web.loadUrl(t.url)
+        if (t.url.isNotEmpty()) t.web.loadUrl(cleanUrl(t, t.url))
+    }
+
+    /** The address a page load should really use: tracking parameters taken out and plain http moved to https. */
+    private fun cleanUrl(t: Tab, u: String): String {
+        var x = u
+        t.httpOriginal = null; t.upgraded = null
+        if (Shield.stripOn) Shield.stripTracking(x)?.let { x = it; Shield.count(Shield.PARAMS) }
+        if (Shield.httpsOn) Shield.upgrade(x)?.let { t.httpOriginal = x; t.upgraded = it; x = it; Shield.count(Shield.HTTPS) }
+        return x
     }
 
     private fun select(t: Tab) {
@@ -647,7 +666,51 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         chip.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(150).withEndAction { closeTabNow(t) }.start()
     }
 
-    private fun closeTabNow(t: Tab) {
+    // ---------- pop-up tabs ----------
+
+    /** True when the address is one the pop-up filters block. A page's script opening a tab for another site is also blocked when that site is a known ad address. */
+    private fun popupAllowed(t: Tab, url: String): Boolean {
+        val from = t.popupFrom ?: return true
+        val host = AdEngine.hostOf(url)
+        if (host.isEmpty()) return true
+        if (AdEngine.registrable(host) == AdEngine.registrable(from)) return true
+        if (AdBlock.shouldBlock(url, from, AdEngine.T_POPUP)) return false
+        if (!t.popupLink && AdBlock.shouldBlock(url, from, AdEngine.T_SCRIPT)) return false
+        return true
+    }
+
+    /** Called for every main page address of a tab a page opened. Returns true when it was blocked and the tab is being closed. */
+    private fun popupCheck(t: Tab, url: String): Boolean {
+        if (t.popupFrom == null || !url.startsWith("http")) return false
+        if (popupAllowed(t, url)) {
+            if (!t.popupShown) { t.popupShown = true; post { showPopup(t) } }
+            return false
+        }
+        post { killPopup(t) }
+        return true
+    }
+
+    private fun showPopup(t: Tab) {
+        if (!tabs.contains(t)) return
+        t.popupShown = true
+        t.chip?.visibility = View.VISIBLE
+        select(t)
+    }
+
+    private fun killPopup(t: Tab) {
+        if (!tabs.contains(t)) return
+        t.popupFrom = null
+        closeTabNow(t, true)
+        Shield.count(Shield.POPUPS)
+        act.toast("Blocked a pop-up")
+    }
+
+    private fun popupTimeout(t: Tab) {
+        if (t.popupFrom == null || t.popupShown || !tabs.contains(t)) return
+        if (t.popupLink) showPopup(t) else killPopup(t)
+    }
+
+    private fun closeTabNow(t: Tab, quiet: Boolean = false) {
         val i = tabs.indexOf(t)
         if (i < 0) return
         val wasCurrent = current === t
@@ -673,7 +736,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         } else redrawChips()
         saveTabs()
         notifyTabs()
-        act.toast(if (tabs.size == 1) "Tab closed. 1 tab open" else "Tab closed. " + tabs.size + " tabs open")
+        if (!quiet) act.toast(if (tabs.size == 1) "Tab closed. 1 tab open" else "Tab closed. " + tabs.size + " tabs open")
     }
 
     private fun closeAll() {
@@ -1033,7 +1096,46 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     // ---------- address bar ----------
 
+    // ---------- new tab page ----------
+
+    private var newPage: FrameLayout? = null
+    private var newCount: TextView? = null
+
+    /** The empty new tab shows a shield at the bottom with what has been blocked this week, like Firefox. Tapping it opens the Shield panel. */
+    private fun updateNewPage() {
+        val t = current
+        val empty = t != null && t.url.isEmpty() && t.web.url == null
+        if (!empty) { newPage?.visibility = View.GONE; return }
+        var p = newPage
+        if (p == null) {
+            p = FrameLayout(act)
+            val pill = LinearLayout(act)
+            pill.orientation = LinearLayout.HORIZONTAL
+            pill.gravity = Gravity.CENTER_VERTICAL
+            pill.setPadding(dp(18), dp(12), dp(18), dp(12))
+            val ico = TextView(act); ico.text = "\uD83D\uDEE1\uFE0F"; ico.textSize = 18f
+            val tv = TextView(act); tv.textSize = 15f; tv.setPadding(dp(10), 0, 0, 0)
+            pill.addView(ico); pill.addView(tv)
+            pill.setOnClickListener { current?.let { showShield(it) } }
+            p.addView(pill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).also { it.bottomMargin = dp(28) })
+            p.setTag(pill)
+            newCount = tv
+            content.addView(p, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            newPage = p
+        }
+        p.setBackgroundColor(if (light) Color.parseColor("#F5F3EF") else Color.parseColor("#0F1115"))
+        val pill = p.tag as LinearLayout
+        pill.background = GradientDrawable().also { it.cornerRadius = dp(24).toFloat(); it.setColor(if (light) Color.WHITE else Color.parseColor("#171A21")); it.setStroke(dp(1), lineC) }
+        Shield.flush()
+        val n = Shield.week()
+        newCount?.text = if (n == 0L) "Shield is on" else "$n blocked this week"
+        newCount?.setTextColor(inkC)
+        p.visibility = View.VISIBLE
+        p.bringToFront()
+    }
+
     private fun showAddress() {
+        updateNewPage()
         if (address.hasFocus()) return
         val u = current?.url ?: ""
         address.setText(if (u.isEmpty()) "" else if (u.startsWith("https://")) u.removePrefix("https://").removePrefix("www.").trimEnd('/') else u.trimEnd('/'))
@@ -1062,9 +1164,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val t = current ?: return
         address.clearFocus()
         hideKeyboard()
-        t.url = u
+        val c = cleanUrl(t, u)
+        t.url = c
         t.loaded = true
-        t.web.loadUrl(u)
+        t.web.loadUrl(c)
         act.ensureLocalNet(u)
         showAddress()
         updateNav()
@@ -1244,9 +1347,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val hasPage = url.startsWith("http")
         val items = ArrayList<MItem>()
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
-        items.add(MItem("Copy link", null, hasPage) { act.copyText(url) })
+        val shareUrl = if (Shield.stripOn) Shield.stripTracking(url) ?: url else url
+        items.add(MItem("Shield", null, true, if (!adsOn) "Ad blocking is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
+        items.add(MItem("Copy link", null, hasPage) { act.copyText(shareUrl) })
         if (resources.configuration.screenWidthDp < 600) {
-            items.add(MItem("Share", null, hasPage) { act.shareText(url, t.title) })
+            items.add(MItem("Share", null, hasPage) { act.shareText(shareUrl, t.title) })
             if (!priv) items.add(MItem("Private mode") { togglePrivate() })
         }
         if (priv) {
@@ -1298,10 +1403,20 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun client(t: Tab) = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val u = request.url
+            if (request.isForMainFrame && t.popupFrom != null && popupCheck(t, u.toString())) return true
             val scheme = (u.scheme ?: "").lowercase()
-            if (scheme == "http" || scheme == "https") { act.ensureLocalNet(u.toString()); return false }
+            if (scheme == "http" || scheme == "https") {
+                if (request.isForMainFrame && request.method == "GET") {
+                    val c = cleanUrl(t, u.toString())
+                    if (c != u.toString()) { view.post { view.loadUrl(c) }; return true }
+                }
+                act.ensureLocalNet(u.toString())
+                return false
+            }
             if (scheme == "kd") {
-                if (u.host == "retry") { t.web.loadUrl(t.url) } else if (u.host == "external") { act.openExternal(t.url, false) }
+                if (u.host == "retry") { t.web.loadUrl(cleanUrl(t, t.url)) }
+                else if (u.host == "external") { act.openExternal(t.url, false) }
+                else if (u.host == "http") { Shield.allowHttp(hostOf(t.url)); t.httpOriginal = null; t.upgraded = null; t.web.loadUrl(t.url) }
                 return true
             }
             if (scheme == "about" || scheme == "data" || scheme == "blob" || scheme == "javascript") return false
@@ -1311,7 +1426,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-            if (!adsOn || request.isForMainFrame) return null
+            if (request.isForMainFrame) {
+                if (t.popupFrom != null && popupCheck(t, request.url.toString())) return blockedResponse(request)
+                return null
+            }
+            if (!adsOn) return null
             val u = request.url.toString()
             if (!u.startsWith("http")) return null
             if (humanCheckUrl(request.url)) return null
@@ -1319,6 +1438,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (page.isNotEmpty() && siteOff(page, t.priv)) return null
             if (!AdBlock.shouldBlock(u, page, reqType(request))) return null
             t.blocked++
+            Shield.count(Shield.ADS)
             return blockedResponse(request)
         }
 
@@ -1334,6 +1454,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (t.popupShown) t.popupFrom = null
             if (adsOn) view.evaluateJavascript(AD_JS, null)
             if (!url.startsWith("data:") && !url.startsWith("about:")) t.url = url
             if (t === current) { showAddress(); updateNav() }
@@ -1346,6 +1467,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
+            val orig = t.httpOriginal
+            if (orig != null && request.url.toString() == t.upgraded) {
+                t.url = orig
+                view.loadDataWithBaseURL(null, errorPage(orig, "KlickDock opens sites over a secure connection first, and this one didn’t answer securely.", "This site doesn’t support HTTPS", "<a href=\"kd://http\">Continue over http</a>"), "text/html", "utf-8", null)
+                return
+            }
             t.url = request.url.toString()
             view.loadDataWithBaseURL(null, errorPage(t.url, why(error.errorCode, error.description?.toString() ?: "")), "text/html", "utf-8", null)
         }
@@ -1401,7 +1528,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         else -> raw.ifEmpty { "The page couldn’t be loaded." }
     }
 
-    private fun errorPage(url: String, why: String): String {
+    private fun errorPage(url: String, why: String, title: String = "Can’t open this page", extra: String = ""): String {
         val ink = if (light) "#181a20" else "#eef1f6"
         val muted = if (light) "#5f6676" else "#98a1b3"
         val bg = if (light) "#f5f3ef" else "#0f1115"
@@ -1418,8 +1545,8 @@ p{color:$muted;line-height:1.5;margin:6px 0}
 .u{margin:14px 0;padding:8px 12px;border-radius:12px;border:1px solid $line;color:$muted;font-size:.85rem;overflow-wrap:anywhere}
 a{display:block;margin-top:12px;padding:13px;border-radius:12px;font-weight:700;text-decoration:none;color:$ink;border:1px solid $line}
 a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
-</style></head><body><div class="c"><h1>Can’t open this page</h1><p>$w</p><div class="u">$u</div>
-<a class="p" href="kd://retry">Try again</a><a href="kd://external">Open in external browser</a></div></body></html>"""
+</style></head><body><div class="c"><h1>${TextUtils.htmlEncode(title)}</h1><p>$w</p><div class="u">$u</div>
+<a class="p" href="kd://retry">Try again</a>$extra<a href="kd://external">Open in external browser</a></div></body></html>"""
     }
 
     private fun openOtherApp(url: String) {
@@ -1451,8 +1578,18 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
             if (!isUserGesture || tabs.size >= maxTabs) return false
-            val n = addTab("", true, WebView(act))
+            val hit = try { view.hitTestResult.type } catch (e: Exception) { 0 }
+            val link = hit == WebView.HitTestResult.SRC_ANCHOR_TYPE || hit == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+            val from = AdEngine.hostOf(t.url)
+            val guard = adsOn && !siteOff(from, t.priv)
+            val n = addTab("", !guard, WebView(act))
             n.loaded = true
+            if (guard) {
+                n.popupFrom = from
+                n.popupLink = link
+                n.chip?.visibility = View.GONE
+                postDelayed({ popupTimeout(n) }, 5000)
+            }
             val transport = resultMsg.obj as WebView.WebViewTransport
             transport.webView = n.web
             resultMsg.sendToTarget()
@@ -1511,6 +1648,76 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         d.findViewById<android.widget.TextView>(android.R.id.message)?.setTextColor(mutedC)
         d.findViewById<android.widget.TextView>(resources.getIdentifier("alertTitle", "id", "android"))?.setTextColor(inkC)
         d.findViewById<android.widget.TextView>(android.R.id.title)?.setTextColor(inkC)
+    }
+
+    // ---------- shield panel and clearing browsing data ----------
+
+    private fun showShield(t: Tab) {
+        Shield.flush()
+        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        val box = LinearLayout(ctx)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(24), dp(8), dp(24), 0)
+        fun text(s: String, size: Float, color: Int, bold: Boolean = false): TextView {
+            val v = TextView(ctx)
+            v.text = s; v.textSize = size; v.setTextColor(color)
+            if (bold) v.setTypeface(null, android.graphics.Typeface.BOLD)
+            return v
+        }
+        fun row(label: String, value: String) {
+            val r = LinearLayout(ctx)
+            r.orientation = LinearLayout.HORIZONTAL
+            r.setPadding(0, dp(6), 0, dp(6))
+            val l = text(label, 15f, inkC)
+            r.addView(l, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r.addView(text(value, 15f, mutedC, true))
+            box.addView(r)
+        }
+        box.addView(text(Shield.week().toString(), 40f, inkC, true))
+        box.addView(text("blocked or tidied this week", 14f, mutedC))
+        val gap = View(ctx); box.addView(gap, LinearLayout.LayoutParams(1, dp(10)))
+        row("On this page", t.blocked.toString())
+        row("Ads and trackers", Shield.total(Shield.ADS).toString())
+        row("Pop-ups", Shield.total(Shield.POPUPS).toString())
+        row("Tracking parameters removed", Shield.total(Shield.PARAMS).toString())
+        row("Pages moved to HTTPS", Shield.total(Shield.HTTPS).toString())
+        val since = Shield.since()
+        if (since.isNotEmpty()) { val s = text("Counting since $since", 13f, mutedC); s.setPadding(0, dp(6), 0, dp(10)); box.addView(s) }
+        fun toggle(label: String, on: Boolean, change: (Boolean) -> Unit) {
+            val sw = Switch(ctx)
+            sw.text = label; sw.textSize = 15f; sw.setTextColor(inkC); sw.isChecked = on
+            sw.setPadding(0, dp(8), 0, dp(8))
+            sw.setOnCheckedChangeListener { _, v -> change(v) }
+            box.addView(sw)
+        }
+        toggle("HTTPS-only mode", Shield.httpsOn) { Shield.httpsOn = it }
+        toggle("Remove tracking parameters", Shield.stripOn) { Shield.stripOn = it }
+        val sc = android.widget.ScrollView(ctx)
+        sc.addView(box)
+        AlertDialog.Builder(ctx).setTitle("Shield").setView(sc)
+            .setPositiveButton("Done", null)
+            .setNeutralButton("Clear data…") { _, _ -> showClearData() }
+            .create().also { it.show(); themeDialog(it) }
+    }
+
+    private fun showClearData() {
+        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        val items = arrayOf("Cookies and site data", "Cache", "Back and forward history")
+        val on = booleanArrayOf(true, true, false)
+        AlertDialog.Builder(ctx).setTitle("Clear browsing data")
+            .setMultiChoiceItems(items, on) { _, i, v -> on[i] = v }
+            .setPositiveButton("Clear") { _, _ ->
+                if (on[0]) {
+                    CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
+                    WebStorage.getInstance().deleteAllData()
+                }
+                if (on[1]) (normalTabs + privateTabs).forEach { try { it.web.clearCache(true) } catch (e: Exception) { } }
+                if (on[2]) (normalTabs + privateTabs).forEach { try { it.web.clearHistory(); it.web.clearFormData() } catch (e: Exception) { } }
+                act.toast("Browsing data cleared")
+            }
+            .setNegativeButton("Cancel", null)
+            .create().also { it.show(); themeDialog(it) }
     }
 
     private fun dialog(url: String, message: String, cancelable: Boolean, input: EditText?, ok: () -> Unit, cancel: () -> Unit) {
