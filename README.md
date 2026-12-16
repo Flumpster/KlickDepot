@@ -79,6 +79,7 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 - **Write a note** on any link.
 - **Make it yours.** Give a link a colour, your own card picture (move and zoom it), or a pin icon for the launcher. "Page picture" fetches the page's picture again.
 - **Reading list.** Mark links to read later. They show as unread until you open them.
+- **Labels on every card.** Small labels show Note, Read, Unread, Moved and Dead. When there isn't room for them all beside the menu button they fold into a **+N** chip, and tapping it lists them.
 
 ### Sorting them
 - **Folders inside folders**, as many as you like.
@@ -91,14 +92,27 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 - **Select several links** (long-press one) to move, tag, pin, add to the reading list, delete or open them together.
 
 ### Opening links
-- **Open in the built-in browser** with tabs, back and forward, a search or address bar, desktop site, downloads you choose where to save, and tabs that are remembered after a restart. A new tab shows a start page with your pinned links and a search box.
+- **Open in the built-in browser** with tabs, back and forward, a search or address bar, desktop site, downloads you choose where to save, and tabs that are remembered after a restart. A new tab shows a shield with how much has been blocked this week.
 - **Private browsing.** A separate set of private tabs that leave nothing behind, are hidden from recent apps and can't be screenshotted.
 - **Open in another browser.** Choose Chrome, Firefox or anything else installed, or let Android ask each time. Set a default for everything or a different choice for a single link.
 - **Open all.** Select links and tap Open, or tap **Open all** on a folder page (subfolders included). Choose the built-in browser or your other browser.
 - **Ad and tracker blocking** in the built-in browser, using the same filter lists as uBlock Origin and EasyList. The lists download in the background and refresh every few days. Turn it off in Settings, or for one site from the tab's menu. Video ads and advanced uBlock rules are not covered.
+- **Pop-up blocking.** Spam tabs that a page opens on its own are closed before you see them, and a tab you opened by tapping a link still works.
+- **Cookie banners** are hidden with the uBlock Origin cookie notices list.
 - On wide screens the browser menu can move the tabs from the top to the side.
 - If a page can't be reached you get a clear page with **Try again** and **Open in another browser**.
 - Pages on your own network (such as a router or a PS5 web page) work too. Android asks once for permission to reach local devices.
+
+### Privacy and security
+The **Shield** in the browser menu shows what has been blocked on the page, this week and in total, and holds the switches. Only numbers are kept, never what you visited.
+- **HTTPS-only mode** opens plain http pages over https. If a site can't do it you get a page with **Continue over http**. Addresses on your own network are left alone.
+- **Tracking parameters** such as `utm_` and `fbclid` are taken out of addresses, and out of links you copy or share.
+- **Clear browsing data** wipes cookies and site data, the cache and history in one go.
+- **Do Not Track** and Global Privacy Control are sent.
+- **Block third-party cookies**, off until you switch it on, because some sign-ins need them.
+- **Reduce fingerprinting** gives sites a generic device and adds a little noise to canvas readouts. It is off until you switch it on.
+- **Dangerous site warning** from Android's safe browsing.
+- Camera, microphone and location requests from pages are always blocked, and counted.
 
 ### Private folder
 - A locked **Private folder** for links you want kept apart. It opens with your fingerprint, face or PIN, and it is left out of normal backups. It can be hidden in Settings.
@@ -117,6 +131,7 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 ### Look and feel
 - Dark and light themes.
 - Phone layout with a slide-out menu, and a two-pane layout on tablets.
+- **About** has its own item in the menu with the version, a check for updates and the links.
 - **Updates:** the app checks GitHub for a newer release when it starts and again when you come back to it after an hour. If there is one, tap **Download** to see a progress bar. The download is checked against the fingerprint in the release and installs straight away. When it has finished you get a "tap to open it again" notification.
 
 ## Download
@@ -134,7 +149,7 @@ Grab the latest build from the **[Releases page](../../releases/latest)**.
 ## How it works
 
 - Your links, folders and settings are stored on your own device. Nothing is sent anywhere except the pages you ask it to open or check.
-- Previews, link checks and updates go straight from your device to the sites and to GitHub. The ad filter lists come from the uBlock Origin and EasyList sites.
+- Previews, link checks and updates go straight from your device to the sites and to GitHub. The ad filter lists come from the uBlock Origin and EasyList sites. The Shield counters stay on your device.
 - The Private folder is a lock on the screen, not encryption, and it is not kept in normal backups, so use an encrypted backup if you want it saved.
 - The app is a native Android shell around a web interface. The built-in browser is made of native Android web views, one per tab, and the pages in it never get access to the app's own data.
 
