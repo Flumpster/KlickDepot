@@ -124,7 +124,7 @@ function flagsHtml(l){
 function cardHtml(l){
   const d = domain(l.url), h = linkHue(l);
   const fold = l.folder ? '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' : "";
-  const st = isDead(l) ? '<span class="dotst bad" title="Offline"></span>' : isMoved(l) ? '<span class="dotst moved" title="Moved"></span>' : (l.st ? '<span class="dotst ok" title="Working"></span>' : "");
+  const st = isDead(l) || isMoved(l) ? "" : (l.st ? '<span class="dotst ok" title="Working"></span>' : "");
   return '<article class="card' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '">' + (st ? '<span class="cst">' + st + '</span>' : "") +
     '<div class="prev" style="--h:' + h + '"><div class="ph"><span>' + esc(letter(l)) + '</span></div>' +
     ((l.pic || l.img) ? '<img class="pv fb" loading="lazy" src="' + esc(l.pic || l.img) + '" alt="" referrerpolicy="no-referrer">' : "") +

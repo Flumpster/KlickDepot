@@ -53,7 +53,7 @@ const IC = {
   info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.2"/>'),
   moon: svg('<path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z"/>')
 };
-const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1b1f29"/><path d="M16 6l9 4.6-9 4.6-9-4.6L16 6z" fill="#ffb224"/><path d="M7 15.4l9 4.6 9-4.6" fill="none" stroke="#ffd37a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 20.4l9 4.6 9-4.6" fill="none" stroke="#8d97ab" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x=".5" y=".5" width="31" height="31" rx="9" fill="#fff" stroke="#dfe3ea"/><g fill="none" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 8.3v15.4" stroke="#3b6cf4"/><path d="M16 16.6L21.8 9" stroke="#ffb224"/><path d="M16 16.6l5.8 7.1" stroke="#ef5b5b"/></g></svg>';
 const EMPTY_ART = '<svg class="big" viewBox="0 0 96 96" fill="none" aria-hidden="true"><path d="M48 12l34 17.5L48 47 14 29.5 48 12z" fill="currentColor" opacity=".95"/><path d="M14 44l34 17.5L82 44" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/><path d="M14 59l34 17.5L82 59" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".3"/></svg>';
 
 // ---- addresses ----
