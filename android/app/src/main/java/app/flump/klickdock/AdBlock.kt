@@ -37,6 +37,11 @@ object AdBlock {
         return try { e.scriptlets(host) } catch (x: Throwable) { "[]" }
     }
 
+    fun proc(host: String): String {
+        val e = engine ?: return "[]"
+        return try { e.proc(host) } catch (x: Throwable) { "[]" }
+    }
+
     fun css(host: String): String {
         val e = engine ?: return ""
         return try { e.css(host) } catch (x: Throwable) { "" }

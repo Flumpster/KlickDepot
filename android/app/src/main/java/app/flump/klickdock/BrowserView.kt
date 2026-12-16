@@ -622,6 +622,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             @JavascriptInterface
             fun fp(host: String): Boolean = Shield.fpOn && !humanCheckHost(host)
             @JavascriptInterface
+            fun proc(host: String): String = if (adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)) AdBlock.proc(host) else "[]"
+            @JavascriptInterface
             fun wall(host: String): Boolean = adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)
         }, "kdab")
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, AD_JS, setOf("*")) } catch (e: Exception) { }
@@ -632,6 +634,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // a real Chrome has window.chrome, Google's sign-in page looks for it
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, PRIVACY_JS, setOf("*")) } catch (e: Exception) { }
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, ProcJs.JS, setOf("*")) } catch (e: Exception) { }
         w.webViewClient = client(t)
         w.webChromeClient = chrome(t)
         w.setDownloadListener { u, ua, cd, mime, _ -> act.handleDownload(u, ua, cd, mime) }

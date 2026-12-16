@@ -61,13 +61,16 @@ class AdEngine {
         )
     }
 
-    class Rule(val pat: String, val flags: Int, val types: Int, val inc: Array<String>?, val exc: Array<String>?) {
+    class Rule(val pat: String, val flags: Int, val types: Int, val inc: Array<String>?, val exc: Array<String>?, val re: Regex? = null) {
         val parts: List<String> = pat.split('*')
     }
 
     private val blockHost = HashMap<String, ArrayList<Rule>>()
     private val blockTok = HashMap<String, ArrayList<Rule>>()
     private val blockAny = ArrayList<Rule>()
+    private val blockRe = ArrayList<Rule>()
+    private val allowRe = ArrayList<Rule>()
+    private val procSpecific = HashMap<String, ArrayList<String>>()
     private val allowHost = HashMap<String, ArrayList<Rule>>()
     private val allowTok = HashMap<String, ArrayList<Rule>>()
     private val allowAny = ArrayList<Rule>()
@@ -122,11 +125,22 @@ class AdEngine {
         if (sel.isEmpty()) return
         if (sel.startsWith("+js(") && sel.endsWith(")")) { addScriptlet(domains, sel.substring(4, sel.length - 1).trim(), exception); return }
         if (sel.startsWith("+js")) return
-        // procedural filters are not plain CSS
-        if (sel.contains(":has-text") || sel.contains(":xpath") || sel.contains(":matches-") || sel.contains(":upward") ||
-            sel.contains(":remove") || sel.contains(":style") || sel.contains(":watch-attr") || sel.contains(":min-text-length") ||
-            sel.contains(":not(:has-text") || sel.contains(":contains") || sel.contains(":-abp-") || sel.contains(":nth-ancestor") ||
-            sel.contains(":others") || sel.contains(":if") || sel.contains("^")) return
+        // procedural filters (:has-text, :upward, :remove) are run by a script on the page, the rest of them are skipped
+        var s2 = sel
+        if (s2.contains(":-abp-contains(")) s2 = s2.replace(":-abp-contains(", ":has-text(")
+        if (s2.contains(":contains(")) s2 = s2.replace(":contains(", ":has-text(")
+        if (s2.contains(":xpath") || s2.contains(":matches-") || s2.contains(":watch-attr") || s2.contains(":min-text-length") ||
+            s2.contains(":style(") || s2.contains(":-abp-") || s2.contains(":nth-ancestor") || s2.contains(":others") ||
+            s2.contains(":if(") || s2.contains(":if-not(") || s2.contains(":not(:has-text") || s2.contains("^")) return
+        if (s2.contains(":has-text(") || s2.contains(":upward(") || s2.contains(":remove(")) {
+            if (exception || domains.isEmpty()) return
+            if (s2.contains("{") || s2.contains("}")) return
+            for (h in domains.split(',').map { it.trim().lowercase() }) {
+                if (h.isEmpty() || h.startsWith("~") || h.contains('*')) continue
+                procSpecific.getOrPut(h) { ArrayList() }.add(s2)
+            }
+            return
+        }
         if (sel.contains("{") || sel.contains("}") || sel.contains("\\")) return
         if (domains.isEmpty()) {
             if (exception) return
@@ -161,7 +175,7 @@ class AdEngine {
             opts = line.substring(d + 1)
             line = line.substring(0, d)
         }
-        if (line.startsWith("/") && line.endsWith("/") && line.length > 2) return // regular expressions are skipped
+        val isRegex = line.startsWith("/") && line.endsWith("/") && line.length > 2
         var flags = 0
         var types = 0
         var neg = 0
@@ -178,9 +192,10 @@ class AdEngine {
                     o == "first-party" || o == "1p" -> flags = flags or (if (no) F_3P else F_1P)
                     o == "important" -> flags = flags or F_IMPORTANT
                     o == "match-case" -> { }
-                    o.startsWith("domain=") -> {
+                    o == "all" -> { if (!no) types = T_ALL }
+                    o.startsWith("domain=") || o.startsWith("from=") -> {
                         val a = ArrayList<String>(); val b = ArrayList<String>()
-                        for (x in o.substring(7).split('|')) { if (x.startsWith("~")) b.add(x.substring(1)) else if (x.isNotEmpty()) a.add(x) }
+                        for (x in o.substring(o.indexOf('=') + 1).split('|')) { if (x.startsWith("~")) b.add(x.substring(1)) else if (x.isNotEmpty()) a.add(x) }
                         if (a.isNotEmpty()) inc = a.toTypedArray()
                         if (b.isNotEmpty()) exc = b.toTypedArray()
                     }
@@ -193,6 +208,12 @@ class AdEngine {
         if (neg != 0) types = types and neg.inv()
         if (types == 0) return
 
+        if (isRegex) {
+            val re = try { Regex(line.substring(1, line.length - 1), RegexOption.IGNORE_CASE) } catch (e: Exception) { return }
+            ruleCount++
+            (if (allow) allowRe else blockRe).add(Rule("", flags, types, inc, exc, re))
+            return
+        }
         var p = line
         if (p.startsWith("||")) { flags = flags or F_HOST; p = p.substring(2) }
         else if (p.startsWith("|")) { flags = flags or F_START; p = p.substring(1) }
@@ -257,6 +278,7 @@ class AdEngine {
             }
             for (t in toks) { val l = blockTok[t]; if (l != null) for (r in l) if (matches(r, u, host, pageHost, third, type)) { hit = true; if (r.flags and F_IMPORTANT != 0) important = true } }
             for (r in blockAny) if (matches(r, u, host, pageHost, third, type)) { hit = true; if (r.flags and F_IMPORTANT != 0) important = true }
+            for (r in blockRe) if (matches(r, u, host, pageHost, third, type)) { hit = true; if (r.flags and F_IMPORTANT != 0) important = true }
         }
         if (!hit) return false
         if (important) return true
@@ -271,6 +293,7 @@ class AdEngine {
         }
         for (t in toks) { val l = allowTok[t]; if (l != null) for (r in l) if (matches(r, u, host, pageHost, third, type)) return false }
         for (r in allowAny) if (matches(r, u, host, pageHost, third, type)) return false
+        for (r in allowRe) if (matches(r, u, host, pageHost, third, type)) return false
         return true
     }
 
@@ -299,6 +322,8 @@ class AdEngine {
         if (r.flags and F_1P != 0 && third) return false
         if (r.inc != null && !domainIn(pageHost, r.inc)) return false
         if (r.exc != null && domainIn(pageHost, r.exc)) return false
+        val re = r.re
+        if (re != null) return re.containsMatchIn(u)
         return matchPattern(r, u)
     }
 
@@ -454,5 +479,20 @@ class AdEngine {
         }
         for (x in sel) sb.append(x).append(HIDE)
         return sb.toString()
+    }
+
+    /** The procedural hiding rules for a page, as a JSON list of strings. */
+    @Synchronized
+    fun proc(host0: String): String {
+        var h = host0.lowercase()
+        val sb = StringBuilder("[")
+        var n = 0
+        while (true) {
+            procSpecific[h]?.let { for (s in it) { if (n++ > 0) sb.append(','); sb.append(jsonStr(s)) } }
+            val dot = h.indexOf('.')
+            if (dot < 0) break
+            h = h.substring(dot + 1)
+        }
+        return sb.append(']').toString()
     }
 }
