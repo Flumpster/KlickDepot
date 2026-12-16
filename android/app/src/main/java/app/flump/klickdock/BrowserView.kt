@@ -1050,7 +1050,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             v.visibility = View.GONE
             v.addJavascriptInterface(object {
                 @android.webkit.JavascriptInterface fun open(u: String) { post { if (u.startsWith("http")) go(u) } }
-                @android.webkit.JavascriptInterface fun hold(id: String, u: String, t: String) { post { pinMenu(id, u, t) } }
+                @android.webkit.JavascriptInterface fun hold(id: String, u: String, t: String, l: Double, tp: Double, r: Double, b: Double) {
+                    post {
+                        // the tile's box (page pixels are dp) in screen pixels, so the menu opens right beside it
+                        val loc = IntArray(2); startView?.getLocationOnScreen(loc)
+                        val d = resources.displayMetrics.density
+                        pinMenu(id, u, t, android.graphics.Rect(loc[0] + (l * d).toInt(), loc[1] + (tp * d).toInt(), loc[0] + (r * d).toInt(), loc[1] + (b * d).toInt()))
+                    }
+                }
                 @android.webkit.JavascriptInterface fun shield() { post { current?.let { showShield(it) } } }
             }, "KDStart")
             content.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -1098,7 +1105,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             "fit();window.addEventListener('resize',fit);" +
             "sa.onclick=function(){g.classList.toggle('all');document.getElementById('sat').textContent=g.classList.contains('all')?'Show less':'Show all'};" +
             "g.addEventListener('contextmenu',function(e){e.preventDefault()});" +
-            "g.addEventListener('pointerdown',function(e){var a=e.target.closest('a');if(!a)return;held=false;clearTimeout(tm);tm=setTimeout(function(){held=true;KDStart.hold(a.dataset.d,a.dataset.u,a.dataset.t)},520)});" +
+            "g.addEventListener('pointerdown',function(e){var a=e.target.closest('a');if(!a)return;held=false;clearTimeout(tm);tm=setTimeout(function(){held=true;var r=a.getBoundingClientRect();KDStart.hold(a.dataset.d,a.dataset.u,a.dataset.t,r.left,r.top,r.right,r.bottom)},520)});" +
             "['pointerup','pointercancel','pointermove'].forEach(function(n){g.addEventListener(n,function(){clearTimeout(tm)})});" +
             "g.addEventListener('click',function(e){var a=e.target.closest('a');if(!a)return;e.preventDefault();if(held){held=false;return}KDStart.open(a.dataset.u)});" +
             "</script></body></html>"
@@ -1107,15 +1114,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     /** Press and hold on a pinned tile: Edit, Unpin, Share or Delete. */
-    private fun pinMenu(id: String, url: String, title: String) {
-        if (priv) { showThemedMenu(this, false, listOf(MItem("Share") { act.shareText(url, title) }), title.ifEmpty { hostOf(url) }, center = true); return }
+    private fun pinMenu(id: String, url: String, title: String, box: android.graphics.Rect) {
+        if (priv) { showThemedMenu(this, false, listOf(MItem("Share") { act.shareText(url, title) }), at = box); return }
         val q = org.json.JSONObject.quote(id)
         showThemedMenu(this, false, listOf(
             MItem("Edit") { hide(); act.js("try{KD.editLink(" + q + ")}catch(e){}") },
             MItem("Unpin") { act.js("try{KD.unpinLink(" + q + ")}catch(e){}"); act.toast("Unpinned") },
             MItem("Share") { act.shareText(url, title) },
             MItem("Delete") { confirmDelete(id, title.ifEmpty { hostOf(url) }) }
-        ), title.ifEmpty { hostOf(url) }, center = true)
+        ), at = box)
     }
 
     private fun confirmDelete(id: String, name: String) {
@@ -1269,7 +1276,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private class MItem(val label: String, val on: Boolean? = null, val enabled: Boolean = true, val sub: String? = null, val side: String? = null, val run: () -> Unit)
 
     /** A menu in the app's colours, so it matches the light and dark switch (the stock popup can't be themed). */
-    private fun showThemedMenu(anchor: View, endAlign: Boolean, items: List<MItem>, title: String? = null, center: Boolean = false, keepFocus: Boolean = false) {
+    private fun showThemedMenu(anchor: View, endAlign: Boolean, items: List<MItem>, title: String? = null, center: Boolean = false, keepFocus: Boolean = false, at: android.graphics.Rect? = null) {
         val col = LinearLayout(context)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(0, dp(6), 0, dp(6))
@@ -1353,13 +1360,16 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         pw = p
         val loc = IntArray(2)
         anchor.getLocationOnScreen(loc)
+        val aw = at?.width() ?: anchor.width
+        val ah = at?.height() ?: anchor.height
+        if (at != null) { loc[0] = at.left; loc[1] = at.top }
         val host = act.window.decorView
         if (center) {
             p.showAtLocation(host, Gravity.CENTER, 0, 0)
         } else {
-            var x = if (endAlign) loc[0] + anchor.width - w else loc[0]
+            var x = if (endAlign) loc[0] + aw - w else if (at != null) loc[0] + aw / 2 else loc[0]
             x = x.coerceIn(dp(8), sw - w - dp(8))
-            var y = loc[1] + anchor.height + dp(4)
+            var y = loc[1] + ah + dp(4)
             if (y + h > sh - dp(8)) y = (loc[1] - h - dp(4)).coerceAtLeast(dp(8))
             p.showAtLocation(host, Gravity.NO_GRAVITY, x, y)
         }
@@ -1802,7 +1812,12 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         sec.setPadding(0, dp(16), 0, dp(2))
         box.addView(sec)
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        val wide = act.resources.configuration.screenWidthDp >= 600
+        // columns for the protection settings: read the real window size, and treat any sideways screen as wide
+        val dm = act.resources.displayMetrics
+        val winDp = (maxOf(dm.widthPixels, 1) / dm.density).toInt()
+        val sideways = act.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val cols = if (winDp >= 900) 3 else if (winDp >= 560 || sideways) 2 else 1
+        val wide = cols > 1
         val items = ArrayList<View>()   // the protection settings, laid out in two columns on wide screens so nothing needs scrolling
         fun toggle(label: String, caption: String, isOn: Boolean, change: (Boolean) -> Unit) {
             val r = LinearLayout(ctx)
@@ -1862,14 +1877,15 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             var k = 0
             while (k < items.size) {
                 val rowL = LinearLayout(ctx); rowL.orientation = LinearLayout.HORIZONTAL
-                for (c in 0..1) {
+                for (c in 0 until cols) {
                     val v = items.getOrNull(k + c)
                     val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    if (c == 0) lp.rightMargin = dp(14) else lp.leftMargin = dp(14)
+                    if (c > 0) lp.leftMargin = dp(12)
+                    if (c < cols - 1) lp.rightMargin = dp(12)
                     rowL.addView(v ?: View(ctx), lp)
                 }
                 box.addView(rowL)
-                k += 2
+                k += cols
             }
         } else items.forEach { box.addView(it) }
         val note = text("Fingerprinting and cookie changes apply to pages you open next.", 12f, mutedC)
@@ -1882,7 +1898,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             .create().also {
                 it.show(); themeDialog(it)
                 if (wide) {
-                    val w = (act.resources.configuration.screenWidthDp - 48).coerceAtMost(760)
+                    val w = (winDp - 48).coerceAtMost(if (cols == 3) 1000 else 760)
                     it.window?.setLayout(dp(w), ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
             }

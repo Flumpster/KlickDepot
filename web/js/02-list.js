@@ -133,7 +133,7 @@ function cardHtml(l){
     '<button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>' +
     '<div class="cbody"><div class="ttl">' + esc(l.title || d) + '</div>' +
     '<div class="meta"><span class="dm">' + esc(d) + '</span>' + fold + '</div>' +
-    (l.tags.length ? '<div class="tags">' + l.tags.slice(0, 4).map(t => '<span class="tg">' + esc(t) + '</span>').join("") + (l.tags.length > 4 ? '<span class="tg">+' + (l.tags.length - 4) + '</span>' : "") + '</div>' : "") +
+    (l.tags.length ? '<div class="tags">' + l.tags.map(t => '<span class="tg">' + esc(t) + '</span>').join("") + '</div>' : "") +
     (l.note ? '<div class="note">' + esc(l.note) + '</div>' : "") + '</div></article>';
 }
 function rowHtml(l){
@@ -648,9 +648,50 @@ function fitFlags(){
     chip.dataset.names = hid.reverse().map(f => (f.textContent.trim() || f.getAttribute("title") || "").replace(/^In the reading list$/, "Read")).join(", ");
   });
 }
+// ---- card tags: one row only, the ones that do not fit fold into a +N chip that shows them in a small popup ----
+function fitTags(){
+  document.querySelectorAll("#content .card .tags").forEach(box => {
+    box.querySelectorAll(".tgx").forEach(x => x.remove());
+    const tg = [...box.querySelectorAll(".tg")];
+    tg.forEach(t => t.classList.remove("fit-hide"));
+    const room = box.clientWidth;
+    const width = () => tg.filter(t => !t.classList.contains("fit-hide")).reduce((n, t, i) => n + t.offsetWidth + (i ? 5 : 0), 0);
+    if (tg.length < 2 || width() <= room) return;
+    const chip = document.createElement("span");
+    chip.className = "tg tgx"; chip.setAttribute("role", "button");
+    box.appendChild(chip);
+    let hid = [];
+    while (tg.length - hid.length > 1) {
+      const t = tg[tg.length - 1 - hid.length];
+      t.classList.add("fit-hide"); hid.push(t);
+      chip.textContent = "+" + hid.length;
+      if (width() + 5 + chip.offsetWidth <= room) break;
+    }
+  });
+}
+let tagPopCard = null;
+document.addEventListener("click", e => {
+  const x = e.target.closest && e.target.closest(".tgx"), had = document.querySelector(".tagpop");
+  if (had) had.remove();
+  const prev = tagPopCard; tagPopCard = null;
+  if (!x) return;
+  e.stopPropagation(); e.preventDefault();
+  const box = x.parentElement, card = box.closest(".card");
+  if (prev === card) return;
+  const pop = document.createElement("div");
+  pop.className = "tagpop";
+  box.querySelectorAll(".tg.fit-hide").forEach(t => { const c = t.cloneNode(true); c.classList.remove("fit-hide"); pop.appendChild(c); });
+  document.body.appendChild(pop);   // on the page itself, so the card's edge can't clip it
+  const r = x.getBoundingClientRect();
+  let top = r.bottom + 6; if (top + pop.offsetHeight > window.innerHeight - 8) top = Math.max(8, r.top - pop.offsetHeight - 6);
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8));
+  pop.style.top = top + "px"; pop.style.left = left + "px";
+  tagPopCard = card; fitObs.takeRecords();
+}, true);
+document.addEventListener("scroll", () => { const p = document.querySelector(".tagpop"); if (p) { p.remove(); tagPopCard = null; } }, true);
 let fitQueued = false;
 const fitObs = new MutationObserver(queueFit);
-function queueFit(){ if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; try { fitFlags(); } catch (e) {} fitObs.takeRecords(); }); }
+function queueFit(){ if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; try { fitFlags(); fitTags(); } catch (e) {} fitObs.takeRecords(); }); }
 fitObs.observe($("content") || document.body, { childList: true, subtree: true });
 window.addEventListener("resize", queueFit);
 document.addEventListener("click", e => {

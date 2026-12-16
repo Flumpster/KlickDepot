@@ -9,7 +9,7 @@
 }
 [data-theme="light"] {
   --bg: #e8e4da; --surface: #ffffff; --surface2: #f1eee7; --surface3: #e0dbcf;
-  --line: #cfc8b8; --ink: #181a20; --muted: #5f6676; --faint: #7d8393;
+  --line: #bdb5a2; --ink: #101218; --muted: #454b5a; --faint: #5d6474;
   --accent: #e08e00; --accent-ink: #1b1204; --accent-soft: rgba(224,142,0,.24);
   --ok: #17935f; --bad: #d63c3c; --warn: #b87900;
   --shadow: 0 10px 30px rgba(40,30,10,.14);
@@ -112,8 +112,8 @@ select.field { appearance: none; -webkit-appearance: none; background-image: url
 /* ---------- pinned strip and launcher tiles ---------- */
 .strip { display: flex; gap: 10px; overflow-x: auto; padding: 2px 0 14px; scrollbar-width: none; }
 .strip::-webkit-scrollbar { display: none; }
-.strip.pcards > .card { width: 236px; flex: none; }
-@media (max-width: 560px) { .strip.pcards > .card { width: 160px; } }
+.strip.pcards > .card { width: 200px; flex: none; }
+@media (max-width: 560px) { .strip.pcards > .card { width: 136px; } }
 .sec-t { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 8px 0 8px; display: flex; align-items: center; gap: 8px; }
 .sec-t svg { width: 15px; height: 15px; color: var(--accent); }
 .tile { width: 92px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px 10px; border-radius: 16px; position: relative; text-align: center; }
@@ -487,3 +487,39 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
 .fav { border: 1px solid rgba(150,162,185,.75); }
 .flag { border: 1px solid rgba(150,162,185,.75); }
 [data-theme="light"] .fav, [data-theme="light"] .flag { border-color: rgba(199,125,0,.6); }
+
+/* card titles stay on one line with dots, and cards are a little more compact on phones */
+.card .ttl { -webkit-line-clamp: 1; line-clamp: 1; }
+@media (max-width: 560px) {
+  .card .cbody { padding: 9px 11px 10px; gap: 3px; }
+  .card .ttl { font-size: 15px; line-height: 1.25; }
+  .card .meta { font-size: 12px; }
+}
+
+/* card tags: a single row */
+.card .tags { flex-wrap: nowrap; overflow: hidden; }
+.card .tg { flex: none; white-space: nowrap; }
+.card .tg.fit-hide { display: none; }
+.tgx { cursor: pointer; color: var(--accent); }
+.tagpop { position: fixed; z-index: 60; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 8px; border-radius: 14px; background: var(--surface); border: 1px solid rgba(150,162,185,.75); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+[data-theme="light"] .tagpop { background: #fff; border-color: rgba(199,125,0,.6); box-shadow: 0 4px 14px rgba(40,30,10,.25); }
+
+/* light theme: orange text and small grey text are darker so they read on white and on the beige page */
+[data-theme="light"] .sec-t svg { color: #8f5400; }
+[data-theme="light"] .side-h { color: #5d6474; }
+[data-theme="light"] .tgx { color: #8f5400; border-color: #b36d00; }
+[data-theme="light"] .sec-t { color: #454b5a; }
+[data-theme="light"] .card .tg { color: #353a47; border-color: #a99f89; }
+
+/* pinned cards: off-screen cards reserved a fixed 260px height, which left a gap under the row */
+.strip.pcards > .card { content-visibility: visible; }
+
+/* phones only: pinned cards drop the bottom-left site icon, get a small menu button and a small round pin badge */
+@media (max-width: 560px) {
+  .strip.pcards .card .fav { display: none; }
+  .strip.pcards .card .more { width: 24px; height: 24px; border-radius: 12px; right: 5px; top: 5px; }
+  .strip.pcards .card .more svg { width: 14px; height: 14px; }
+  .strip.pcards .flags { left: 5px; top: 5px; }
+  .strip.pcards .flag.pin { width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: 12px; justify-content: center; }
+  .strip.pcards .flag.pin svg { width: 14px; height: 14px; }
+}
