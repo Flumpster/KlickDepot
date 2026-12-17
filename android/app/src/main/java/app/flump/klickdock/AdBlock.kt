@@ -34,6 +34,58 @@ object AdBlock {
         Def("hagezi-tiktok", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.tiktok.txt", "HaGeZi TikTok trackers", true),
         Def("peterlowe", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext", "Peter Lowe's ad servers", true)
     )
+    private const val OWN_ID = "klickdock-lists"
+    /** Hand-picked ad, analytics, tracking and telemetry hosts that are safe to block (none of them serve content that sites need). It is added once as a list the person can switch off or remove, and kept up to date with the app. */
+    private val OWN_HOSTS = listOf(
+        "vid.connatix.com",
+        "prd.jwpltx.com",
+        "a.klaviyo.com",
+        "static.klaviyo.com",
+        "api.onesignal.com",
+        "sdk.iad-01.braze.com",
+        "cdn.dynamicyield.com",
+        "tvinteractive.tv",
+        "amoeba.web.roku.com",
+        "telemetry.microsoft.com",
+        "watson.telemetry.microsoft.com",
+        "vortex-win.data.microsoft.com",
+        "settings-win.data.microsoft.com",
+        "ngfts.lge.com",
+        "us.ibs.lgappstv.com",
+        "ads.huawei.com",
+        "ads.x.com",
+        "analytics.twitter.com",
+        "snap.licdn.com",
+        "ads.snapchat.com",
+        "mineralt.io",
+        "rudderstack.com",
+        "us.i.posthog.com",
+        "eu.posthog.com",
+        "app.posthog.com",
+        "tagmanager.google.com",
+        "pangleglobal.com",
+        "ironsource.mobi",
+        "metrika.yandex.ru"
+    )
+    private fun ownText() = "! KlickDock lists: hosts that are safe to block\n" + OWN_HOSTS.joinToString("\n") { "||" + it + "^\$important" } + "\n"
+
+    /** Adds the KlickDock list the first time (so removing it sticks) and rewrites its file when the app's copy changes. */
+    private fun seedOwn(app: Context) {
+        try {
+            val c = cfg(app)
+            if (!c.getBoolean("ownSeeded", false)) {
+                val cur = customDefs(app)
+                if (cur.none { it.id == OWN_ID }) saveCustom(app, cur + Def(OWN_ID, "app:" + OWN_ID, "KlickDock lists", false))
+                c.edit().putBoolean("ownSeeded", true).apply()
+            }
+            if (customDefs(app).any { it.id == OWN_ID }) {
+                val f = File(dirOf(app), OWN_ID + ".txt")
+                val t = ownText()
+                if (!f.exists() || f.readText() != t) f.writeText(t)
+            }
+        } catch (e: Throwable) { }
+    }
+
     private const val MAX_AGE = 3L * 24 * 3600 * 1000
 
     @Volatile private var engine: AdEngine? = null
@@ -139,6 +191,7 @@ object AdBlock {
         worker.execute {
             try {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                seedOwn(app)
                 refresh(app, false)
             } catch (e: Throwable) {
                 note = e.javaClass.simpleName + (e.message?.let { " " + it.take(60) } ?: "")
@@ -288,11 +341,13 @@ object AdBlock {
 
     /** Blocks or unblocks a whole host with one line in the person's rules, and takes out the opposite line if it is there.
      *  The answer comes as soon as the file is saved, the lists rebuild afterwards. Reading and saving happen in order on the worker, so fast taps can't lose each other. */
+    /** Block and Unblock taps are saved on their own thread, so they never wait behind a long list rebuild and can be tapped quickly one after another. */
+    private val ruleWorker = Executors.newSingleThreadExecutor()
     fun userHost(ctx: Context, host: String, block: Boolean, done: () -> Unit) {
         val app = ctx.applicationContext
         val h = host.trim().lowercase()
         if (block) AdProxy.markHard(h) else AdProxy.unmark(h)
-        worker.execute {
+        ruleWorker.execute {
             try {
                 val rule = (if (block) "" else "@@") + "||" + h + "^\$important"
                 val opposite = (if (block) "@@" else "") + "||" + h + "^\$important"
@@ -366,6 +421,7 @@ object AdBlock {
     }
 
     private fun download(url: String, dest: File): Boolean {
+        if (url.startsWith("app:")) return dest.exists()   // the KlickDock list lives in the app, there is nothing to fetch
         return try {
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 15000; c.readTimeout = 30000

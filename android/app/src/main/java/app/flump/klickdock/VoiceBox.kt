@@ -42,7 +42,7 @@ class VoiceBox(private val act: Activity, private val light: Boolean, private va
     private val ink = if (light) 0xFF181A20.toInt() else 0xFFEEF1F6.toInt()
     private val muted = if (light) 0xFF5F6676.toInt() else 0xFF98A1B3.toInt()
 
-    /** The rings: three thin circles around the disc that spread out and brighten with the voice level, then fade back. */
+    /** The rings: three bold circles around the disc that spread out and brighten with the voice level, then fade back. */
     private inner class MicView(ctx: Context) : View(ctx) {
         var target = 0f
         private var lvl = 0f
@@ -61,10 +61,12 @@ class VoiceBox(private val act: Activity, private val light: Boolean, private va
         override fun onDraw(c: Canvas) {
             val cx = width / 2f; val cy = height / 2f
             val r = dp(38).toFloat()
-            p.style = Paint.Style.STROKE; p.strokeWidth = dp(1).toFloat(); p.shader = null
+            p.style = Paint.Style.STROKE; p.shader = null
+            // three bold rings that thicken, brighten and reach further the louder you speak (they stay inside the box's height)
             for (i in 0..2) {
-                val spread = r * (1f + (0.28f + 0.26f * i) * lvl * 1.6f)
-                p.color = accent; p.alpha = (255 * 0.32f * lvl * (1f - i * 0.28f)).toInt().coerceIn(0, 255)
+                val spread = r * (1.1f + (0.2f + 0.2f * i) * lvl * 1.8f)
+                p.strokeWidth = dp(1) + dp(3) * lvl
+                p.color = accent; p.alpha = (255 * minOf(1f, 0.25f + 0.75f * lvl) * (1f - i * 0.25f)).toInt().coerceIn(0, 255)
                 c.drawCircle(cx, cy, spread, p)
             }
             val hsv = FloatArray(3); Color.colorToHSV(accent, hsv); hsv[0] = (hsv[0] - 18f + 360f) % 360f
@@ -139,7 +141,13 @@ class VoiceBox(private val act: Activity, private val light: Boolean, private va
             override fun onEndOfSpeech() { mic.target = 0f }
             override fun onEvent(eventType: Int, params: Bundle?) {}
             override fun onPartialResults(partialResults: Bundle?) {
-                val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                val pr = partialResults ?: return
+                // The recogniser splits a running sentence in two: the words it is sure of, and the ones it is still working out.
+                // Showing only the first part is what left "what is the" on screen, so both are joined.
+                val sure = pr.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                val raw = pr.get("android.speech.extra.UNSTABLE_TEXT")
+                val rest = (if (raw is java.util.ArrayList<*>) raw.firstOrNull()?.toString() else raw?.toString()) ?: ""
+                val t = (sure.trim() + " " + rest.trim()).trim()
                 if (t.isNotEmpty()) { words.text = t; words.setTextColor(ink) }
             }
             override fun onResults(results: Bundle?) {
@@ -160,6 +168,10 @@ class VoiceBox(private val act: Activity, private val light: Boolean, private va
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        // wait longer through a pause before deciding the sentence is finished (the default is well under a second)
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 3000L)
         i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, act.packageName)
         r.startListening(i)
         return true

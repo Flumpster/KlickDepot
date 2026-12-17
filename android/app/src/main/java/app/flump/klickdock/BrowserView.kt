@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -252,6 +253,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         engBtn.setPadding(dp(10), 0, dp(10), 0)
         engBtn.visibility = View.GONE
         engBtn.setOnClickListener { showEngineMenu() }
+        fx(engBtn, 14)
         addrBox.addView(engBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START).also { it.setMargins(dp(4), dp(4), 0, dp(4)) })
         shareBtn = icon(R.drawable.ic_share, "Share") { current?.let { t -> val u = t.web.url ?: t.url; if (u.startsWith("http")) act.shareText(u, t.title) } }
         // in the side layout this sits inside the address box and, like Firefox, only shows while typing, to clear the box
@@ -362,6 +364,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         shell.addView(railLine, LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT))
         shell.addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         addView(shell, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    /** Press and hover feedback laid over a view (a soft wash, clipped to a rounded shape), whatever its background is. */
+    private fun fx(v: View, radius: Int = 22): View {
+        val mask = GradientDrawable()
+        mask.cornerRadius = dp(radius).toFloat()
+        mask.setColor(Color.BLACK)
+        v.foreground = RippleDrawable(android.content.res.ColorStateList.valueOf(if (light) 0x33000000 else 0x40FFFFFF), null, mask)
+        return v
     }
 
     private fun ripple(fill: Int): RippleDrawable {
@@ -982,15 +993,133 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         x.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         x.setPadding(dp(9), dp(9), dp(9), dp(9))
         x.contentDescription = "Close tab"
+        fx(x, 15)
         x.setOnClickListener { closeTab(t) }
         x.background = null
         chip.addView(x, LinearLayout.LayoutParams(dp(30), dp(30)))
         chip.setOnClickListener { select(t) }
+        attachTabDrag(chip, t)
         t.chip = chip
         t.label = label
         row.addView(chip, chipParams(sideMode()))
         sizeChip(t, sideMode())
         redrawChips()
+    }
+
+    /** Hold a tab for a moment and drag it along the strip (top layout) or down the rail (side layout) to reorder. The others slide out of the way, and the row scrolls by itself when the tab is held near an end. */
+    private fun attachTabDrag(chip: View, t: Tab) {
+        val slop = android.view.ViewConfiguration.get(act).scaledTouchSlop
+        var downRaw = 0f; var downRawOther = 0f; var curRaw = 0f
+        var dragging = false; var base = 0f; var busy = false
+        fun axisProp() = if (sideMode()) View.TRANSLATION_Y else View.TRANSLATION_X
+        fun start(x: View) = if (sideMode()) x.top else x.left
+        fun size(x: View) = if (sideMode()) x.height else x.width
+        // moves the dragged tab past a neighbour once its middle crosses the neighbour's middle
+        fun checkSwap() {
+            if (busy || !dragging) return
+            val sd = sideMode()
+            val prop = axisProp()
+            val v = chip
+            val idx = tabs.indexOf(t)
+            val centre = start(v) + size(v) / 2f + prop.get(v)
+            val next = tabs.getOrNull(idx + 1)?.chip
+            val prev = tabs.getOrNull(idx - 1)?.chip
+            var dir = 0
+            if (next != null && centre > start(next) + size(next) / 2f) dir = 1
+            else if (prev != null && centre < start(prev) + size(prev) / 2f) dir = -1
+            if (dir == 0) return
+            val n = (if (dir == 1) next else prev)!!
+            val gap = if (dir == 1) start(n) - (start(v) + size(v)) else start(v) - (start(n) + size(n))
+            val step = (size(n) + gap).toFloat()
+            val slide = (size(v) + gap).toFloat()
+            val delta = curRaw - downRaw
+            tabs.removeAt(idx); tabs.add(idx + dir, t)
+            row.removeView(v); row.addView(v, idx + dir, chipParams(sd))
+            // the dragged tab keeps its place under the finger, the neighbour slides across
+            base += dir * step
+            prop.set(v, delta - base)
+            prop.set(n, dir * slide)
+            busy = true
+            row.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    row.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    n.animate().setDuration(130).let { a -> if (sd) a.translationY(0f) else a.translationX(0f) }.start()
+                    busy = false
+                }
+            })
+        }
+        // scrolls the strip or rail while the finger sits near its start or end, faster the closer to the edge
+        val scroller = object : Runnable {
+            override fun run() {
+                if (!dragging) return
+                val sd = sideMode()
+                val vp: View = if (sd) rail else strip
+                val loc = IntArray(2); vp.getLocationOnScreen(loc)
+                val vpStart = (if (sd) loc[1] else loc[0]).toFloat()
+                val vpSize = (if (sd) vp.height else vp.width).toFloat()
+                val rel = curRaw - vpStart
+                val zone = dp(64).toFloat()
+                var dx = 0
+                if (rel < zone) dx = -(dp(14) * ((zone - rel) / zone).coerceIn(0.1f, 1f)).toInt()
+                else if (rel > vpSize - zone) dx = (dp(14) * ((rel - (vpSize - zone)) / zone).coerceIn(0.1f, 1f)).toInt()
+                if (dx != 0) {
+                    val before = if (sd) rail.scrollY else strip.scrollX
+                    if (sd) rail.scrollBy(0, dx) else strip.scrollBy(dx, 0)
+                    val moved = (if (sd) rail.scrollY else strip.scrollX) - before
+                    if (moved != 0) {
+                        // the row slid under the finger, so the dragged tab is moved the other way to stay beneath it
+                        base -= moved
+                        axisProp().set(chip, (curRaw - downRaw) - base)
+                        checkSwap()
+                    }
+                }
+                chip.postOnAnimation(this)
+            }
+        }
+        val lift = Runnable {
+            dragging = true
+            chip.isPressed = false
+            chip.parent?.requestDisallowInterceptTouchEvent(true)
+            row.clipChildren = false; row.clipToPadding = false
+            chip.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            chip.translationZ = dp(10).toFloat()
+            chip.animate().scaleX(1.07f).scaleY(1.07f).setDuration(110).start()
+            chip.postOnAnimation(scroller)
+        }
+        chip.setOnTouchListener { v, e ->
+            val sd = sideMode()
+            val raw = if (sd) e.rawY else e.rawX
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRaw = raw; curRaw = raw; downRawOther = if (sd) e.rawX else e.rawY
+                    dragging = false; base = 0f
+                    v.postDelayed(lift, 380)
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!dragging) {
+                        if (Math.abs(raw - downRaw) > slop || Math.abs((if (sd) e.rawX else e.rawY) - downRawOther) > slop) v.removeCallbacks(lift)
+                        false
+                    } else {
+                        curRaw = raw
+                        axisProp().set(v, (raw - downRaw) - base)
+                        checkSwap()
+                        true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.removeCallbacks(lift)
+                    if (dragging) {
+                        dragging = false
+                        v.removeCallbacks(scroller)
+                        v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(140).withEndAction { v.translationZ = 0f }.start()
+                        saveTabs()
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        }
     }
 
     private fun redrawChips() {
@@ -1636,38 +1765,59 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     private var saveToast: View? = null
-    /** A toast in the app's colours with an Edit button and a line that runs down over 8 seconds. */
+    /** A pill toast in the app's colours: a green tick, the message, and an Edit button inside a thin ring that counts down over 8 seconds. */
     fun editToast(msg: String, id: String) {
         saveToast?.let { removeView(it) }
-        val box = FrameLayout(context)
-        val bg = GradientDrawable(); bg.cornerRadius = dp(16).toFloat(); bg.setColor(chipC); bg.setStroke(dp(1), lineC)
+        val box = LinearLayout(context)
+        box.orientation = LinearLayout.HORIZONTAL
+        box.gravity = Gravity.CENTER_VERTICAL
+        box.setPadding(dp(14), dp(8), dp(10), dp(8))
+        val bg = GradientDrawable(); bg.cornerRadius = dp(32).toFloat(); bg.setColor(chipC); bg.setStroke(dp(1), lineC)
         box.background = bg
-        box.clipToOutline = true
         box.elevation = dp(8).toFloat()
-        val row = LinearLayout(context)
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(18), dp(10), dp(10), dp(14))
+        val tick = android.widget.TextView(context)
+        tick.text = "\u2713"; tick.textSize = 13f; tick.typeface = Typeface.DEFAULT_BOLD; tick.gravity = Gravity.CENTER
+        tick.setTextColor(0xFF06210F.toInt())
+        tick.background = GradientDrawable().also { it.shape = GradientDrawable.OVAL; it.setColor(okC) }
+        box.addView(tick, LinearLayout.LayoutParams(dp(22), dp(22)).also { it.rightMargin = dp(10) })
         val tv = android.widget.TextView(context)
         tv.text = msg; tv.setTextColor(inkC); tv.textSize = 14.5f
-        row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        box.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val div = View(context); div.setBackgroundColor(lineC)
+        box.addView(div, LinearLayout.LayoutParams(dp(1), dp(22)).also { it.setMargins(dp(12), 0, dp(6), 0) })
+        var progress = 1f
+        val ringView = object : View(context) {
+            private val pt = Paint(Paint.ANTI_ALIAS_FLAG).also { it.style = Paint.Style.STROKE; it.strokeWidth = dp(2).toFloat() + dp(1) / 2f; it.strokeCap = Paint.Cap.ROUND }
+            override fun onDraw(c: Canvas) {
+                val inset = pt.strokeWidth / 2f
+                val r = RectF(inset, inset, width - inset, height - inset)
+                pt.color = lineC; c.drawArc(r, 0f, 360f, false, pt)
+                pt.color = accent; c.drawArc(r, -90f, 360f * progress, false, pt)
+            }
+        }
+        val edit = FrameLayout(context)
+        edit.addView(ringView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val b = android.widget.TextView(context)
-        b.text = "Edit"; b.setTextColor(accent); b.textSize = 14.5f; b.typeface = Typeface.DEFAULT_BOLD
-        b.gravity = Gravity.CENTER
-        b.setPadding(dp(16), 0, dp(16), 0)
-        b.background = ripple(tint(accent, 0x26))
-        row.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)))
-        box.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val line = View(context); line.setBackgroundColor(accent); line.pivotX = 0f
-        box.addView(line, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4), Gravity.BOTTOM))
-        val lp = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
-        val m = dp(14); lp.setMargins(m, 0, m, dp(22))
-        if (resources.configuration.screenWidthDp >= 600) { lp.width = dp(460); lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
+        b.text = "Edit"; b.setTextColor(accentInk); b.textSize = 13.5f; b.typeface = Typeface.DEFAULT_BOLD; b.gravity = Gravity.CENTER
+        edit.addView(b, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        fx(edit, 23)
+        box.addView(edit, LinearLayout.LayoutParams(dp(46), dp(46)))
+        val lp = LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        lp.setMargins(dp(14), 0, dp(14), dp(22))
         addView(box, lp)
         saveToast = box
-        val anim = line.animate().scaleX(0f).setDuration(8000).setInterpolator(android.view.animation.LinearInterpolator())
+        val anim = android.animation.ValueAnimator.ofFloat(1f, 0f)
+        anim.duration = 8000
+        anim.interpolator = android.view.animation.LinearInterpolator()
+        anim.addUpdateListener { progress = it.animatedValue as Float; ringView.invalidate() }
         val end = Runnable { if (saveToast === box) { saveToast = null; removeView(box) } }
-        anim.withEndAction(end).start()
-        b.setOnClickListener { line.animate().cancel(); end.run(); act.editLinkFromBrowser(id) }
+        anim.addListener(object : android.animation.AnimatorListenerAdapter() {
+            private var cancelled = false
+            override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
+            override fun onAnimationEnd(a: android.animation.Animator) { if (!cancelled) end.run() }
+        })
+        anim.start()
+        edit.setOnClickListener { anim.cancel(); end.run(); act.editLinkFromBrowser(id) }
     }
 
     private fun openMenu(t: Tab, state: String) {
@@ -1879,7 +2029,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (bad.isNotEmpty() && sslOk.contains(bad)) { handler.proceed(); return }
             handler.cancel()
             t.url = error.url ?: t.url
-            view.loadDataWithBaseURL(null, errorPage(t.url, "The site’s security certificate can’t be trusted, so the page wasn’t opened.", "Connection not secure", "<a href=\"kd://sslok\">Continue anyway (not safe)</a>"), "text/html", "utf-8", null)
+            view.loadDataWithBaseURL(null, errorPage(t.url, "The site’s security certificate can’t be trusted, so the page wasn’t opened.", "Connection not secure", "<a href=\"kd://sslok\">Continue anyway<small>NOT SAFE</small></a>"), "text/html", "utf-8", null)
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
@@ -2073,6 +2223,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val bg = if (light) "#f5f3ef" else "#0f1115"
         val card = if (light) "rgba(255,255,255,.86)" else "rgba(23,26,33,.84)"
         val line = if (light) "#d8d2c4" else "#2a2f3a"
+        val edge = if (light) "#6f6753" else "#8a93a8"   // button outlines, clearly visible
         val acc = if (light) "#c27800" else "#ffb224"
         val orb = if (light) 0.55 else 1.0
         val host = hostOf(url).removePrefix("www.").ifEmpty { url.take(40) }
@@ -2098,9 +2249,9 @@ p{color:$muted;line-height:1.5;margin:6px 0}
 .bar{height:3px;border-radius:2px;background:$line;margin-top:16px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:$acc;animation:f linear forwards}
 @keyframes f{to{width:100%}}
 .r{display:flex;gap:10px;margin-top:18px}
-a{display:block;text-align:center;padding:12px;border-radius:13px;font-weight:700;text-decoration:none;color:$ink;border:1px solid $line}
+a{display:block;text-align:center;padding:12px;border-radius:13px;font-weight:700;text-decoration:none;color:$ink;border:1.5px solid $edge}
 .r a{flex:1}
-.x a{color:#e5484d;border-color:rgba(229,72,77,.45);font-weight:600}
+.x a{color:$ink;border-color:$edge;font-weight:600}.x small{color:#e5484d;font-size:.75rem;font-weight:700;margin-left:8px;letter-spacing:.04em}
 a.p{background:rgba(255,178,36,.16);color:$acc;border-color:$acc}
 .x a{margin-top:10px}
 a.lg{display:inline-block;margin-top:12px;padding:9px 16px;border:1px solid $acc;border-radius:999px;color:$acc;font-size:.85rem;text-decoration:none}details{margin-top:14px;color:$muted;font-size:.85rem}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
@@ -2331,6 +2482,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         }
         v.setTextColor(if (filled) 0xFF140E00.toInt() else accentInk)
         v.setOnClickListener { onClick() }
+        fx(v, 22)
         return v
     }
 
@@ -2341,6 +2493,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         v.setPadding(dp(14), dp(8), dp(14), dp(8))
         styleChip(v, selected)
         v.setOnClickListener { onClick() }
+        fx(v, 20)
         return v
     }
     private fun styleChip(v: TextView, selected: Boolean) {
@@ -2399,12 +2552,22 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         val sub = txt(ctx, "", 12.5f, mutedC)
         tcol.addView(title); tcol.addView(sub)
         head.addView(tcol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // a small label beside the switch so it is clear what it controls: "AD BLOCKING" over a bold On or Off
+        val swLbl = LinearLayout(ctx); swLbl.orientation = LinearLayout.VERTICAL; swLbl.gravity = Gravity.END
+        val swCap = txt(ctx, "AD BLOCKING", 10.5f, mutedC, true)
+        swCap.letterSpacing = 0.08f
+        val swState = txt(ctx, "", 15f, accentInk, true)
+        swState.gravity = Gravity.END
+        swLbl.addView(swCap); swLbl.addView(swState)
+        head.addView(swLbl, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(10) })
         val sw = Switch(ctx)
         styleSwitch(sw)
         sw.isChecked = adsOn
         head.addView(sw)
         root.addView(head)
         fun refreshHead() {
+            swState.text = if (adsOn) "On" else "Off"
+            swState.setTextColor(if (adsOn) accentInk else mutedC)
             title.text = if (adsOn) "Shield is on" else "Shield is off"
             sub.text = if (adsOn) AdBlock.status() else "Ads and trackers are not blocked right now"
         }
@@ -2522,6 +2685,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         row.addView(txt(ctx, "\u203A", 26f, accentInk, true))
         c.addView(row)
         c.setOnClickListener { onClick() }
+        fx(c, 16)
         return c
     }
 
@@ -2561,6 +2725,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                     if (!inf.def.builtin) {
                         val rm = txt(ctx, "Remove", 13.5f, accentInk, true)
                         rm.setPadding(dp(10), dp(8), dp(10), dp(8))
+                        fx(rm, 10)
                         rm.setOnClickListener {
                             val msg = txt(ctx, inf.def.title, 15f, inkC)
                             sheet(ctx, "Remove this list?", "It stops blocking and its file is deleted.", msg, "Remove") { d ->
@@ -2773,6 +2938,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         chips.gravity = Gravity.CENTER_VERTICAL
         outer.addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(10) })
         var refill: () -> Unit = {}
+        var drawChipsRef: () -> Unit = {}
+        val painters = HashMap<String, MutableList<() -> Unit>>()
         val listBox = LinearLayout(ctx)
         listBox.orientation = LinearLayout.VERTICAL
         val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
@@ -2789,31 +2956,46 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 e.setPadding(0, dp(16), 0, dp(16)); c.addView(e)
             }
             val shown = all.take(300)
+            painters.clear()
             shown.forEachIndexed { idx, en ->
                 val row = LinearLayout(ctx)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
                 row.setPadding(0, dp(11), 0, dp(11))
-                val dot = View(ctx); dot.background = GradientDrawable().also { it.shape = GradientDrawable.OVAL; it.setColor(if (en.blocked) badC else okC) }
+                val dot = View(ctx)
                 row.addView(dot, LinearLayout.LayoutParams(dp(9), dp(9)).also { it.rightMargin = dp(12) })
                 val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
                 val h = txt(ctx, en.host, 15.5f, inkC, true); h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
-                val meta = txt(ctx, (if (en.blocked) "Blocked" else "Processed") + (if (en.count > 1) " \u00D7" + en.count else "") + "  \u00B7  " + fmt.format(java.util.Date(en.time)) + (if (en.page.isNotEmpty() && en.page != en.host) "  \u00B7  on " + en.page.removePrefix("www.") else ""), 12f, if (en.blocked) badC else mutedC)
+                val meta = txt(ctx, "", 12f, mutedC)
                 meta.maxLines = 1; meta.ellipsize = TextUtils.TruncateAt.END
                 col.addView(h); col.addView(meta)
                 col.setOnClickListener { openCheck(en.host) }
+                fx(col, 8)
                 row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                row.addView(pill(ctx, if (en.blocked) "Unblock" else "Block", en.blocked, true) {
-                    val nowBlocked = !en.blocked
-                    AdProxy.unmark(en.host)
-                    AdBlock.userHost(act, en.host, nowBlocked) {
-                        act.runOnUiThread {
-                            QueryLog.setBlockedFor(en.host, nowBlocked)
-                            fill()
-                            flash(if (nowBlocked) en.host + " is blocked now" else en.host + " is allowed now")
-                        }
+                val btn = pill(ctx, "", false, true) {}
+                // Repaints this row from the entry, in place, so a tap shows at once and the list never jumps.
+                val paint = {
+                    dot.background = GradientDrawable().also { it.shape = GradientDrawable.OVAL; it.setColor(if (en.blocked) badC else okC) }
+                    meta.text = (if (en.blocked) "Blocked" else "Processed") + (if (en.count > 1) " \u00D7" + en.count else "") + "  \u00B7  " + fmt.format(java.util.Date(en.time)) + (if (en.page.isNotEmpty() && en.page != en.host) "  \u00B7  on " + en.page.removePrefix("www.") else "")
+                    meta.setTextColor(if (en.blocked) badC else mutedC)
+                    btn.text = if (en.blocked) "Unblock" else "Block"
+                    btn.background = GradientDrawable().also {
+                        it.cornerRadius = dp(22).toFloat()
+                        if (en.blocked) it.setColor(accent) else { it.setColor(Color.TRANSPARENT); it.setStroke(dp(1), tint(accent, 0x8C)) }
                     }
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8) })
+                    btn.setTextColor(if (en.blocked) 0xFF140E00.toInt() else accentInk)
+                }
+                paint()
+                painters.getOrPut(en.host) { ArrayList() }.add(paint)
+                btn.setOnClickListener {
+                    val nowBlocked = !en.blocked
+                    QueryLog.setBlockedFor(en.host, nowBlocked)
+                    painters[en.host]?.forEach { it() }
+                    drawChipsRef()
+                    flash(if (nowBlocked) en.host + " is blocked now" else en.host + " is allowed now")
+                    AdBlock.userHost(act, en.host, nowBlocked) {}
+                }
+                row.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8) })
                 c.addView(row)
                 if (idx < shown.size - 1) c.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
             }
@@ -2831,6 +3013,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             chips.addView(pill(ctx, "\u21BB", false, true) { drawChips(); fill() })
             chips.addView(pill(ctx, "Clear", false, true) { QueryLog.clear(); drawChips(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(6); it.rightMargin = dp(16) })
         }
+        drawChipsRef = { drawChips() }
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) { fill() }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -2953,6 +3136,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         mainSw.setOnCheckedChangeListener { _, v -> if (!syncing) { setAdblock(v); applyOn(v) } }
         val ml = text("Filters, rules and logs  \u203A", 13.5f, accent, true)
         ml.setPadding(0, dp(8), 0, dp(4))
+        fx(ml, 8)
         ml.setOnClickListener { showShieldPage(0) { if (adsOn != mainSw.isChecked) { syncing = true; mainSw.isChecked = adsOn; syncing = false; applyOn(adsOn) } } }
         box.addView(ml)
         // big number and the week as seven bars
@@ -3045,6 +3229,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             sw.trackTintList = android.content.res.ColorStateList(states, intArrayOf((accent and 0x00FFFFFF) or 0x66000000, lineC))
             sw.setOnCheckedChangeListener { _, v -> change(v) }
             r.addView(sw)
+            fx(r, 12)
             r.setOnClickListener { sw.toggle() }
             items.add(r)
         }
@@ -3075,6 +3260,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 v.gravity = Gravity.CENTER
                 v.setPadding(dp(18), dp(7), dp(18), dp(7))
                 v.setOnClickListener { change(k); paint(k) }
+                fx(v, 14)
                 views.add(v)
                 seg.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(8) })
             }
