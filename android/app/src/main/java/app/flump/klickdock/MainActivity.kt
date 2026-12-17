@@ -592,6 +592,15 @@ class MainActivity : Activity() {
 
     /** Voice search from the browser's address bar, through the phone's speech recogniser. */
     fun listen() {
+        askAndroidPerms(arrayOf(android.Manifest.permission.RECORD_AUDIO)) { ok ->
+            if (!ok) { toast("Allow the microphone to use voice search"); return@askAndroidPerms }
+            val shown = try { VoiceBox(this, browser.isLight, browser.accent) { browser.voiceResult(it) }.show() } catch (e: Exception) { false }
+            if (!shown) listenSystem()
+        }
+    }
+
+    /** The phone's own voice window, used only if KlickDock's box can't start. */
+    private fun listenSystem() {
         try {
             val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

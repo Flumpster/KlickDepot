@@ -118,6 +118,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private val prefs = act.getSharedPreferences("browser", Context.MODE_PRIVATE)
     init { Shield.init(act) }
     private var light = false
+    val isLight: Boolean get() = light
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
     private val maxTabs = 40
@@ -2101,7 +2102,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
     }
 
     /** An amber grab handle on the right edge of a long scrolling window. Fingers still scroll the list as before, the handle can also be dragged to jump through it. It shows whenever the list scrolls at all. */
-    private fun attachHandle(ctx: Context, box: FrameLayout, sc: android.widget.ScrollView) {
+    private fun attachHandle(ctx: Context, box: FrameLayout, sc: android.widget.ScrollView, edge: Int = 6) {
         val pillW = dp(14).toFloat(); val pillH = dp(54).toFloat(); val gap = dp(6)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = accent }
         val grip = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = 0xFF140E00.toInt() }
@@ -2114,7 +2115,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             }
         }
         h.visibility = View.GONE
-        box.addView(h, FrameLayout.LayoutParams(dp(26), pillH.toInt(), Gravity.END or Gravity.TOP).also { it.rightMargin = dp(6) })
+        box.addView(h, FrameLayout.LayoutParams(dp(26), pillH.toInt(), Gravity.END or Gravity.TOP).also { it.rightMargin = dp(edge) })
         fun range(): Int = ((sc.getChildAt(0)?.height ?: 0) - sc.height).coerceAtLeast(0)
         fun track(): Float = (box.height - 2 * gap - pillH).coerceAtLeast(1f)
         sc.viewTreeObserver.addOnPreDrawListener {
@@ -2249,7 +2250,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         // the content fades out above the Done button instead of ending on a hard line
         val scrollBox = FrameLayout(ctx)
         scrollBox.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        attachHandle(ctx, scrollBox, scroll)
+        attachHandle(ctx, scrollBox, scroll, 5)
         root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.bottomMargin = dp(4) })
         // a Done bar so the window can always be closed
         val doneRow = LinearLayout(ctx)
