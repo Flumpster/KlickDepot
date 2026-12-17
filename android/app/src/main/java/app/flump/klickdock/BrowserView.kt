@@ -1912,13 +1912,19 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
 
     private fun divider(ctx: Context): View { val v = View(ctx); v.setBackgroundColor(tint(lineC, 0x66)); return v }
 
+    /** The accent colour for small text and outlines. In the light theme it is a deeper shade so it can be read on white. */
+    private val accentInk: Int get() = if (light) (if (priv) 0xFF5B34D6.toInt() else 0xFF8F5200.toInt()) else accent
+
     private fun pill(ctx: Context, label: String, filled: Boolean, small: Boolean = false, onClick: () -> Unit): TextView {
         val v = TextView(ctx)
-        v.text = label; v.textSize = if (small) 12.5f else 14f; v.gravity = Gravity.CENTER
+        v.text = label; v.textSize = if (small) 13.5f else 15f; v.gravity = Gravity.CENTER
         v.setTypeface(null, android.graphics.Typeface.BOLD)
-        if (small) v.setPadding(dp(12), dp(6), dp(12), dp(6)) else v.setPadding(dp(16), dp(9), dp(16), dp(9))
-        v.background = GradientDrawable().also { it.cornerRadius = dp(20).toFloat(); if (filled) it.setColor(accent) else it.setStroke(dp(1), accent) }
-        v.setTextColor(if (filled) (if (light) 0xFFFFFFFF.toInt() else 0xFF1A1300.toInt()) else accent)
+        if (small) v.setPadding(dp(14), dp(7), dp(14), dp(7)) else v.setPadding(dp(18), dp(10), dp(18), dp(10))
+        v.background = GradientDrawable().also {
+            it.cornerRadius = dp(22).toFloat()
+            if (filled) it.setColor(accent) else { it.setColor(tint(accent, 0x22)); it.setStroke(dp(2), accentInk) }
+        }
+        v.setTextColor(if (filled) 0xFF140E00.toInt() else inkC)
         v.setOnClickListener { onClick() }
         return v
     }
@@ -1933,8 +1939,8 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         return v
     }
     private fun styleChip(v: TextView, selected: Boolean) {
-        v.background = if (selected) roundBg(tint(accent, 0x2A), 20, accent) else roundBg(chipC, 20, lineSoft())
-        v.setTextColor(if (selected) accent else mutedC)
+        v.background = if (selected) roundBg(accent, 20) else roundBg(chipC, 20, lineSoft())
+        v.setTextColor(if (selected) 0xFF140E00.toInt() else inkC)
         v.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
     }
 
@@ -2010,12 +2016,19 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val holder = FrameLayout(ctx)
         scroll.addView(holder)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // a Done bar so the window can always be closed
+        root.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+        val doneRow = LinearLayout(ctx)
+        doneRow.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        doneRow.setPadding(dp(20), dp(10), dp(20), dp(12))
+        doneRow.addView(pill(ctx, "Done", true) { dlg.dismiss() })
+        root.addView(doneRow)
         // message strip at the bottom
         val snack = txt(ctx, "", 14f, inkC, true)
         snack.background = roundBg(chipOnC, 14, accent)
         snack.setPadding(dp(16), dp(11), dp(16), dp(11))
         snack.visibility = View.GONE
-        frame.addView(snack, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).also { it.bottomMargin = dp(18) })
+        frame.addView(snack, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).also { it.bottomMargin = dp(70) })
         val hide = Runnable { snack.visibility = View.GONE }
         flashFn = { m -> snack.text = m; snack.visibility = View.VISIBLE; snack.removeCallbacks(hide); snack.postDelayed(hide, 2400) }
         val names = arrayOf("Statistics", "Filter lists", "Custom rules", "Query log", "Check")
@@ -2045,6 +2058,50 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val hgt = minOf((dm.heightPixels * 0.9f).toInt(), dp(840))
         dlg.window?.setLayout(w, hgt)
         dlg.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(roundBg(barC, 22, lineC), dp(4)))
+    }
+
+    /** A small window over the Shield filters window, in the same cards-and-pills look. [onPrimary] gets the window and decides when to close it. */
+    private fun sheet(ctx: Context, title: String, sub: String, body: View, primary: String?, tall: Boolean = false, onPrimary: (android.app.Dialog) -> Unit = {}): android.app.Dialog {
+        val dlg = android.app.Dialog(ctx, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_NoActionBar else android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+        val root = LinearLayout(ctx)
+        root.orientation = LinearLayout.VERTICAL
+        root.setPadding(dp(22), dp(22), dp(22), dp(18))
+        root.addView(txt(ctx, title, 20f, inkC, true))
+        if (sub.isNotEmpty()) root.addView(txt(ctx, sub, 13.5f, mutedC).also { it.setPadding(0, dp(4), 0, 0) })
+        val sc = android.widget.ScrollView(ctx)
+        sc.addView(body)
+        val lpBody = if (tall) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lpBody.topMargin = dp(14)
+        root.addView(sc, lpBody)
+        val row = LinearLayout(ctx)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        row.setPadding(0, dp(16), 0, 0)
+        row.addView(pill(ctx, if (primary == null) "Close" else "Cancel", false) { dlg.dismiss() })
+        if (primary != null) row.addView(pill(ctx, primary, true) { onPrimary(dlg) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(10) })
+        root.addView(row)
+        dlg.setContentView(root)
+        dlg.show()
+        val dm = resources.displayMetrics
+        val winDp = (maxOf(dm.widthPixels, 1) / dm.density).toInt()
+        val w = if (winDp >= 600) dp(minOf(winDp - 64, 560)) else dm.widthPixels - dp(24)
+        dlg.window?.setLayout(w, if (tall) minOf((dm.heightPixels * 0.86f).toInt(), dp(760)) else ViewGroup.LayoutParams.WRAP_CONTENT)
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(roundBg(barC, 22, lineC), dp(4)))
+        dlg.window?.setDimAmount(0.35f)
+        return dlg
+    }
+
+    /** A big tappable choice for the sheets. */
+    private fun choiceCard(ctx: Context, title: String, sub: String, onClick: () -> Unit): View {
+        val c = card(ctx, 14)
+        val row = LinearLayout(ctx); row.orientation = LinearLayout.HORIZONTAL; row.gravity = Gravity.CENTER_VERTICAL
+        val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
+        col.addView(txt(ctx, title, 16f, inkC, true)); col.addView(txt(ctx, sub, 13f, mutedC).also { it.setPadding(0, dp(2), 0, 0) })
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(txt(ctx, "\u203A", 26f, accentInk, true))
+        c.addView(row)
+        c.setOnClickListener { onClick() }
+        return c
     }
 
     private fun initials(t: String): String {
@@ -2081,13 +2138,14 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
                     col.addView(t1); col.addView(t3)
                     row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     if (!inf.def.builtin) {
-                        val rm = txt(ctx, "Remove", 13f, accent, true)
+                        val rm = txt(ctx, "Remove", 13.5f, accentInk, true)
                         rm.setPadding(dp(10), dp(8), dp(10), dp(8))
                         rm.setOnClickListener {
-                            val c2 = AlertDialog.Builder(ctx).setTitle("Remove this list?").setMessage(inf.def.title)
-                                .setPositiveButton("Remove") { _, _ -> AdBlock.remove(act, inf.def.id) { act.runOnUiThread { fill() } } }
-                                .setNegativeButton("Cancel", null).create()
-                            c2.show(); themeDialog(c2)
+                            val msg = txt(ctx, inf.def.title, 15f, inkC)
+                            sheet(ctx, "Remove this list?", "It stops blocking and its file is deleted.", msg, "Remove") { d ->
+                                AdBlock.remove(act, inf.def.id) { act.runOnUiThread { fill() } }
+                                d.dismiss()
+                            }
                         }
                         row.addView(rm)
                     }
@@ -2109,28 +2167,26 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         fun addCustom() {
             val form = LinearLayout(ctx)
             form.orientation = LinearLayout.VERTICAL
-            form.setPadding(dp(22), dp(8), dp(22), 0)
-            val name = EditText(ctx); name.hint = "Name (optional)"; name.setSingleLine(true)
-            val url = EditText(ctx); url.hint = "https://example.com/list.txt"; url.setSingleLine(true)
-            url.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            form.addView(name); form.addView(url)
-            form.addView(txt(ctx, "Adblock lists, hosts files and plain lists of domains all work.", 12f, mutedC).also { it.setPadding(0, dp(8), 0, 0) })
-            val a = AlertDialog.Builder(ctx).setTitle("Add a custom list").setView(form)
-                .setPositiveButton("Add", null).setNegativeButton("Cancel", null).create()
-            a.show(); themeDialog(a)
-            a.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = field(ctx, "Name (optional)")
+            name.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            val url = field(ctx, "https://example.com/list.txt")
+            form.addView(name)
+            form.addView(url, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(10) })
+            form.addView(txt(ctx, "Adblock lists, hosts files and plain lists of domains all work.", 12.5f, mutedC).also { it.setPadding(dp(2), dp(10), 0, 0) })
+            sheet(ctx, "Add a custom list", "Give it a name and the address of the list.", form, "Add") { d ->
                 flash("Adding the list")
-                AdBlock.add(act, name.text.toString(), url.text.toString()) { err -> act.runOnUiThread { if (err != null) flash(err) else { a.dismiss(); fill() } } }
+                AdBlock.add(act, name.text.toString(), url.text.toString()) { err -> act.runOnUiThread { if (err != null) flash(err) else { d.dismiss(); fill() } } }
             }
         }
         val btns = LinearLayout(ctx)
         btns.orientation = LinearLayout.HORIZONTAL
         btns.gravity = Gravity.CENTER_VERTICAL
         btns.addView(pill(ctx, "+ Add list", true) {
-            val c = AlertDialog.Builder(ctx).setTitle("New filter list")
-                .setItems(arrayOf("Choose from the list", "Add a custom list")) { _, which -> if (which == 0) showCatalog { fill() } else addCustom() }
-                .setNegativeButton("Cancel", null).create()
-            c.show(); themeDialog(c)
+            val choices = LinearLayout(ctx); choices.orientation = LinearLayout.VERTICAL
+            var sh: android.app.Dialog? = null
+            choices.addView(choiceCard(ctx, "Choose from the list", "Ready-made blocklists, the same ones AdGuard Home offers") { sh?.dismiss(); showCatalog { fill() } }, cardLp())
+            choices.addView(choiceCard(ctx, "Add a custom list", "Type the address of a list of your own") { sh?.dismiss(); addCustom() }, cardLp())
+            sh = sheet(ctx, "New filter list", "", choices, null)
         })
         btns.addView(pill(ctx, "Check for updates", false) {
             flash("Checking the lists")
@@ -2147,42 +2203,35 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
 
     /** The blocklists from AdGuard's registry, grouped like in AdGuard Home. Ticking adds a list, unticking removes it. */
     private fun showCatalog(onDone: () -> Unit) {
-        val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        val ctx = ContextThemeWrapper(act, pageThemeRes)
         val have = AdBlock.infos(act).map { it.def.id }.toSet()
         val picked = HashSet<String>(have.filter { it.startsWith("g") })
         val box = LinearLayout(ctx)
         box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(20), dp(6), dp(20), dp(6))
-        fun tv(t: String, size: Float, color: Int, bold: Boolean = false): TextView {
-            val v = TextView(ctx); v.text = t; v.textSize = size; v.setTextColor(color)
-            if (bold) v.setTypeface(null, android.graphics.Typeface.BOLD)
-            return v
-        }
-        box.addView(tv("Big lists use more memory and make the start a little slower.", 12.5f, mutedC))
+        box.addView(txt(ctx, "Big lists use more memory and make the start a little slower.", 12.5f, mutedC))
         AdCatalog.GROUPS.forEachIndexed { gi, g ->
-            val h = tv(g.first, 16f, inkC, true); h.setPadding(0, dp(18), 0, dp(2)); box.addView(h)
-            box.addView(tv(g.second, 12.5f, mutedC))
-            AdCatalog.ALL.filter { it.group == gi + 1 }.forEach { c ->
+            box.addView(txt(ctx, g.first, 16f, inkC, true).also { it.setPadding(dp(2), dp(16), 0, dp(2)) })
+            box.addView(txt(ctx, g.second, 12.5f, mutedC).also { it.setPadding(dp(2), 0, 0, dp(8)) })
+            val c = card(ctx, 2)
+            val list = AdCatalog.ALL.filter { it.group == gi + 1 }
+            list.forEachIndexed { idx, ct ->
                 val cb = android.widget.CheckBox(ctx)
-                cb.text = c.name; cb.textSize = 15f; cb.setTextColor(inkC)
+                cb.text = ct.name; cb.textSize = 15f; cb.setTextColor(inkC)
                 cb.buttonTintList = android.content.res.ColorStateList.valueOf(accent)
-                cb.isChecked = c.id in picked
-                cb.setPadding(dp(6), dp(8), 0, dp(8))
-                cb.setOnCheckedChangeListener { _, on -> if (on) picked.add(c.id) else picked.remove(c.id) }
-                box.addView(cb)
+                cb.isChecked = ct.id in picked
+                cb.setPadding(dp(8), dp(12), 0, dp(12))
+                cb.setOnCheckedChangeListener { _, on -> if (on) picked.add(ct.id) else picked.remove(ct.id) }
+                c.addView(cb)
+                if (idx < list.size - 1) c.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
             }
+            box.addView(c)
         }
-        val scroll = android.widget.ScrollView(ctx)
-        scroll.addView(box)
-        val dlg = AlertDialog.Builder(ctx).setTitle("Choose blocklists").setView(scroll)
-            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
-        dlg.show(); themeDialog(dlg)
-        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        sheet(ctx, "Choose blocklists", "Tick the lists you want, then save.", box, "Save", true) { d ->
             val add = AdCatalog.ALL.filter { it.id in picked && it.id !in have }
             val rem = have.filter { it.startsWith("g") && it !in picked }
-            if (add.isEmpty() && rem.isEmpty()) { dlg.dismiss(); return@setOnClickListener }
+            if (add.isEmpty() && rem.isEmpty()) { d.dismiss(); return@sheet }
             flash("Updating the lists")
-            AdBlock.applyCatalog(act, add, rem) { bad -> act.runOnUiThread { dlg.dismiss(); if (bad > 0) flash("$bad couldn’t be downloaded"); onDone() } }
+            AdBlock.applyCatalog(act, add, rem) { bad -> act.runOnUiThread { d.dismiss(); if (bad > 0) flash("$bad couldn\u2019t be downloaded"); onDone() } }
         }
     }
 
@@ -2352,7 +2401,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             }
             chips.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
             chips.addView(pill(ctx, "Refresh", false, true) { fill() })
-            chips.addView(pill(ctx, "Clear", false, true) { QueryLog.clear(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8) })
+            chips.addView(pill(ctx, "Clear", false, true) { QueryLog.clear(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8); it.rightMargin = dp(16) })
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) { fill() }
