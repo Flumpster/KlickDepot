@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
@@ -1476,6 +1477,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             col.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         items.forEach { it0 ->
+            if (it0.label == "-") {
+                val d = View(context); d.setBackgroundColor(tint(lineC, 0x88))
+                col.addView(d, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).also { it.setMargins(dp(14), dp(5), dp(14), dp(5)) })
+                return@forEach
+            }
             val row = LinearLayout(context)
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
@@ -1583,25 +1589,47 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
     }
 
+    private var saveToast: View? = null
+    /** A toast in the app's colours with an Edit button and a line that runs down over 8 seconds. */
+    fun editToast(msg: String, id: String) {
+        saveToast?.let { removeView(it) }
+        val box = FrameLayout(context)
+        val bg = GradientDrawable(); bg.cornerRadius = dp(16).toFloat(); bg.setColor(chipC); bg.setStroke(dp(1), lineC)
+        box.background = bg
+        box.clipToOutline = true
+        box.elevation = dp(8).toFloat()
+        val row = LinearLayout(context)
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(18), dp(10), dp(10), dp(14))
+        val tv = android.widget.TextView(context)
+        tv.text = msg; tv.setTextColor(inkC); tv.textSize = 14.5f
+        row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val b = android.widget.TextView(context)
+        b.text = "Edit"; b.setTextColor(accent); b.textSize = 14.5f; b.typeface = Typeface.DEFAULT_BOLD
+        b.gravity = Gravity.CENTER
+        b.setPadding(dp(16), 0, dp(16), 0)
+        b.background = ripple(tint(accent, 0x26))
+        row.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)))
+        box.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val line = View(context); line.setBackgroundColor(accent); line.pivotX = 0f
+        box.addView(line, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4), Gravity.BOTTOM))
+        val lp = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
+        val m = dp(14); lp.setMargins(m, 0, m, dp(22))
+        if (resources.configuration.screenWidthDp >= 600) { lp.width = dp(460); lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
+        addView(box, lp)
+        saveToast = box
+        val anim = line.animate().scaleX(0f).setDuration(8000).setInterpolator(android.view.animation.LinearInterpolator())
+        val end = Runnable { if (saveToast === box) { saveToast = null; removeView(box) } }
+        anim.withEndAction(end).start()
+        b.setOnClickListener { line.animate().cancel(); end.run(); act.editLinkFromBrowser(id) }
+    }
+
     private fun openMenu(t: Tab, state: String) {
         val saved = state != "none"
         val url = listOf(t.web.url, t.url).firstOrNull { it != null && it.startsWith("http") } ?: (t.web.url ?: t.url)
         val hasPage = url.startsWith("http")
         val items = ArrayList<MItem>()
-        items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         val shareUrl = if (Shield.stripOn) Shield.stripTracking(url) ?: url else url
-        items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
-        val themeKeys = listOf("system", "dark", "light")
-        items.add(MItem("Theme", picks = listOf(R.drawable.ic_theme_device, R.drawable.ic_theme_dark, R.drawable.ic_theme_light), pickCur = themeKeys.indexOf(if (themeMode == "dark" || themeMode == "light") themeMode else "system"), pickRun = { n ->
-            val k = themeKeys[n]
-            themeMode = k
-            act.js("try{db.settings.theme='" + k + "';persist();applyTheme();}catch(e){}")
-        }) { })
-        items.add(MItem("Copy link", null, hasPage) { act.copyText(shareUrl) })
-        if (resources.configuration.screenWidthDp < 600) {
-            items.add(MItem("Share", null, hasPage) { act.shareText(shareUrl, t.title) })
-            if (!priv) items.add(MItem("Private mode") { togglePrivate() })
-        }
         if (priv) {
             items.add(MItem("Save to KlickDock…", null, hasPage) { act.savePrivateLink(url, t.title) })
         } else {
@@ -1609,18 +1637,32 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (state == "later") items.add(MItem("Remove from reading list") { act.removeLater(url) })
             else items.add(MItem("Read later in KlickDock", null, hasPage) { act.saveToDock(url, t.title, true) })
         }
+        items.add(MItem("Copy link", null, hasPage) { act.copyText(shareUrl) })
+        if (resources.configuration.screenWidthDp < 600) items.add(MItem("Share", null, hasPage) { act.shareText(shareUrl, t.title) })
+        items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
+        items.add(MItem("-"))
+        items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
+        if (adsOn) {
+            val ph = AdEngine.hostOf(url).ifEmpty { try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" } }
+            val off = ph.isNotEmpty() && siteOff(ph, t.priv)
+            items.add(MItem("Block ads on this site", !off, ph.isNotEmpty(), if (off || t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { toggleSite(ph, t.priv); act.toast(if (siteOff(ph, t.priv)) "Ads allowed on " + ph.removePrefix("www.") else "Blocking ads on " + ph.removePrefix("www.")); t.web.reload() })
+        }
+        items.add(MItem("-"))
         items.add(MItem("Desktop site", t.desktop) {
             t.desktop = !t.desktop
             t.web.settings.userAgentString = if (t.desktop) desktopUa() else defaultUa
             chromeLike(t.web, t.desktop)
             t.web.reload()
         })
-        if (adsOn) {
-            val ph = AdEngine.hostOf(url).ifEmpty { try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" } }
-            val off = ph.isNotEmpty() && siteOff(ph, t.priv)
-            items.add(MItem("Block ads on this site", !off, ph.isNotEmpty(), if (off || t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { toggleSite(ph, t.priv); act.toast(if (siteOff(ph, t.priv)) "Ads allowed on " + ph.removePrefix("www.") else "Blocking ads on " + ph.removePrefix("www.")); t.web.reload() })
-        }
         items.add(MItem(if (act.libFull) "Exit full screen" else "Full screen") { act.toggleLibFull() })
+        val themeKeys = listOf("system", "dark", "light")
+        items.add(MItem("Theme", picks = listOf(R.drawable.ic_theme_device, R.drawable.ic_theme_dark, R.drawable.ic_theme_light), pickCur = themeKeys.indexOf(if (themeMode == "dark" || themeMode == "light") themeMode else "system"), pickRun = { n ->
+            val k = themeKeys[n]
+            themeMode = k
+            act.js("try{db.settings.theme='" + k + "';persist();applyTheme();}catch(e){}")
+        }) { })
+        if (resources.configuration.screenWidthDp < 600 && !priv) items.add(MItem("Private mode") { togglePrivate() })
+        items.add(MItem("-"))
         items.add(MItem("Close this tab") { closeTab(t) })
         items.add(MItem("Close all tabs") { closeAll() })
         if (priv) items.add(MItem("Exit private mode") { leavePrivate(false); act.toast("Private tabs closed and cleared") })
@@ -1997,7 +2039,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val v = txt(ctx, t, 11.5f, mutedC); v.letterSpacing = 0.09f; v.setPadding(dp(2), dp(14), 0, dp(8)); return v
     }
 
-    /** An amber grab handle on the right edge of a long scrolling window. Fingers still scroll the list as before, the handle can also be dragged to jump through it. It only shows when the list is much longer than the window. */
+    /** An amber grab handle on the right edge of a long scrolling window. Fingers still scroll the list as before, the handle can also be dragged to jump through it. It shows whenever the list scrolls at all. */
     private fun attachHandle(ctx: Context, box: FrameLayout, sc: android.widget.ScrollView) {
         val pillW = dp(14).toFloat(); val pillH = dp(54).toFloat(); val gap = dp(6)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = accent }
@@ -2011,11 +2053,11 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             }
         }
         h.visibility = View.GONE
-        box.addView(h, FrameLayout.LayoutParams(dp(26), pillH.toInt(), Gravity.END or Gravity.TOP))
+        box.addView(h, FrameLayout.LayoutParams(dp(26), pillH.toInt(), Gravity.END or Gravity.TOP).also { it.rightMargin = dp(6) })
         fun range(): Int = ((sc.getChildAt(0)?.height ?: 0) - sc.height).coerceAtLeast(0)
         fun track(): Float = (box.height - 2 * gap - pillH).coerceAtLeast(1f)
         sc.viewTreeObserver.addOnPreDrawListener {
-            val long = range() > sc.height * 0.6f
+            val long = range() > dp(60)
             val want = if (long) View.VISIBLE else View.GONE
             if (h.visibility != want) h.visibility = want
             if (long) h.translationY = gap + track() * (sc.scrollY.toFloat() / range()).coerceIn(0f, 1f)

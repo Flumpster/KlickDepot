@@ -1010,6 +1010,7 @@ body.vaultview #content { padding-top: 0; padding-bottom: 0; overscroll-behavior
 .vsr .sw { padding: 0; }
 .vnote2 { margin: 0 4px 14px; font-size: 13px; color: var(--muted); line-height: 1.45; }
 .vgen { padding: 14px 16px 6px; }
+.vgen .vgcreate { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); display: flex; height: 38px; margin: 10px 0 4px auto; }
 .vwide { width: 100%; height: 48px; justify-content: center; margin-bottom: 14px; }
 .vnav { position: sticky; bottom: 0; z-index: 15; display: flex; margin: 0 -18px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line); }
 [data-theme="light"] .vnav { background: #f2efe8; }
@@ -1035,9 +1036,10 @@ body.vaultview .vfab { position: fixed; right: 20px; bottom: 88px; z-index: 16; 
 .vnote { margin-top: 18px; font-size: 13px; color: var(--muted); }
 .vmeter { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
 .vmeter:empty { display: none; }
-.vmeter .vm { height: 6px; border-radius: 3px; background: var(--bad); transition: width .2s; max-width: 70%; }
-.vmeter .vm.warn { background: var(--warn); } .vmeter .vm.ok { background: var(--ok); }
-.vmeter span { font-size: 13px; font-weight: 600; white-space: nowrap; } .vmeter span.bad { color: var(--bad); } .vmeter span.warn { color: var(--warn); } .vmeter span.ok { color: var(--ok); }
+.vmeter .vm { display: flex; gap: 4px; width: 140px; flex: none; height: 6px; }
+.vmeter .vm b { flex: 1; border-radius: 3px; background: var(--line); transition: background .2s; }
+.vmeter .vm.l1 b.on { background: var(--bad); } .vmeter .vm.l2 b.on { background: #f27a1a; } .vmeter .vm.l3 b.on { background: #e6c200; } .vmeter .vm.l4 b.on { background: var(--ok); }
+.vmeter span { font-size: 13px; font-weight: 600; white-space: nowrap; } .vmeter span.bad { color: var(--bad); } .vmeter span.warn { color: #f27a1a; } .vmeter span.good { color: #e6c200; } .vmeter span.ok { color: var(--ok); }
 .vtile { flex: none; width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; font-weight: 800; font-size: 18px; color: hsl(var(--h) 70% 62%); background: hsl(var(--h) 60% 50% / .18); }
 [data-theme="light"] .vtile { color: hsl(var(--h) 70% 34%); }
 .vhead { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
@@ -1094,7 +1096,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .vgen #gPass > .fld:first-child, .vgen #gPhr > .fld:first-child { display: flex; flex-direction: row-reverse; align-items: center; gap: 14px; }
 .vgen #gPass > .fld:first-child label, .vgen #gPhr > .fld:first-child label { flex: none; min-width: 84px; margin: 0; text-align: right; }
 .vgen #gPass > .fld:first-child input, .vgen #gPhr > .fld:first-child input { flex: 1; min-width: 0; }
-button.vsyncb { background: transparent; box-shadow: none; min-height: 46px; height: 46px; border: 1.5px solid var(--accent); color: var(--accent); }
+button.vsyncb { background: var(--accent-soft); box-shadow: none; min-height: 0; height: 38px; width: auto; margin: 0; padding: 0 18px; border: 1px solid var(--accent); border-radius: 12px; color: var(--accent); font-size: 14px; font-weight: 600; }
 /* master password boxes on the create and unlock screens */
 .vuf { position: relative; text-align: left; margin: 12px 0 4px; padding: 10px 52px 8px 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
 [data-theme="light"] .vuf { background: #f7f5f0; }
@@ -1205,3 +1207,5 @@ button.vsyncb { background: transparent; box-shadow: none; min-height: 46px; hei
   .strip { scrollbar-width: none; }
   .strip::-webkit-scrollbar { display: none; }
 }
+
+.vsyncrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px 14px; } .vsyncrow .vnote2 { margin: 0; padding: 0; }

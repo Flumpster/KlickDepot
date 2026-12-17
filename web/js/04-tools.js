@@ -7,10 +7,11 @@ function toolsMenu(){
     "-",
     { icon: IC.refresh, label: "Check links", small: dead ? dead + " dead" : "", fn: () => checkDialog(visibleLinks()) },
     { icon: IC.merge, label: "Find duplicates", fn: dupesDialog },
+    "-",
     { icon: VIC.key, label: "Passwords", small: VAULT.open ? "" : vaultExists() ? "Locked" : "", fn: openVault },
     { icon: VIC.wand, label: "Password generator", fn: () => genDialog() },
-    { icon: IC.download, label: "Backup and restore", fn: backupDialog },
     "-",
+    { icon: IC.download, label: "Backup and restore", fn: backupDialog },
     SHOW_NAT ? { icon: IC.full, label: db.settings.fullscreen ? "Exit full screen" : "Full screen", fn: () => { db.settings.fullscreen = !db.settings.fullscreen; persist(); nat("setLibFull", !!db.settings.fullscreen); } } : null,
     { icon: IC.gear, label: "Settings", fn: settingsDialog },
     { icon: IC.info, label: "About", fn: aboutDialog }

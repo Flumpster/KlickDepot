@@ -34,8 +34,8 @@ window.KD = {
   deleteLink(id){ const l = byId(id); if (l) { trashLinks([l]); db.links = db.links.filter(x => x.id !== id); persist(); render(); } },
   saveFromBrowser(url, title, later){
     const had = findByUrl(url);
-    if (had) { if (later && !had.later) { had.later = true; had.read = false; persist(); render(); return "later"; } return "exists"; }
-    const l = quickSave(url, title, null, later); return l ? (later ? "later" : "added") : "bad";
+    if (had) { if (later && !had.later) { had.later = true; had.read = false; persist(); render(); return "later:" + had.id; } return "exists:" + had.id; }
+    const l = quickSave(url, title, null, later); return l ? (later ? "later:" : "added:") + l.id : "bad";
   },
   isSaved(url){ return !!findByUrl(url); },
   saveState(url){ const l = findByUrl(url); return !l ? "none" : l.later ? "later" : "saved"; },

@@ -59,7 +59,9 @@ function entropyBits(pw, o){
   if (/^(.)\1+$/.test(pw) || /^(?:password|qwerty|123456|letmein|admin)/i.test(pw)) bits = Math.min(bits, 12);
   return Math.round(bits);
 }
-function strengthOf(bits){ return bits < 40 ? ["Weak", "bad"] : bits < 60 ? ["Fair", "warn"] : bits < 80 ? ["Good", "ok"] : ["Strong", "ok"]; }
+// Four steps, filled up to the level: Weak 1, Fair 2, Good 3, Strong 4.
+function meterBar(name){ const n = ["Weak", "Fair", "Good", "Strong"].indexOf(name) + 1; let h = '<i class="vm l' + n + '">'; for (let i = 1; i <= 4; i++) h += '<b' + (i <= n ? ' class="on"' : '') + '></b>'; return h + '</i>'; }
+function strengthOf(bits){ return bits < 40 ? ["Weak", "bad"] : bits < 60 ? ["Fair", "warn"] : bits < 80 ? ["Good", "good"] : ["Strong", "ok"]; }
 
 // ---- encryption (PBKDF2 then AES-GCM, done by the browser's own crypto) ----
 async function vMaster(pw, salt, iter){ return passKey(pw, salt, iter); }
@@ -456,7 +458,7 @@ function vCopy(text, what){
 function openVault(){ setView("vault"); }
 function vaultDraw(){ if (view.t === "vault") renderMain(); renderSide(); }
 function pwMeter(inp, out, o){
-  const f = () => { const v = inp.value; if (!v) { out.innerHTML = ""; return; } const b = entropyBits(v, o), s = strengthOf(b); out.innerHTML = '<i class="vm ' + s[1] + '" style="width:' + Math.min(100, Math.round(b / 1.1)) + '%"></i><span class="' + s[1] + '">' + s[0] + '</span>'; };
+  const f = () => { const v = inp.value; if (!v) { out.innerHTML = ""; return; } const b = entropyBits(v, o), s = strengthOf(b); out.innerHTML = '' + meterBar(s[0]) + '<span class="' + s[1] + '">' + s[0] + '</span>'; };
   inp.addEventListener("input", f); f();
 }
 const vBig = ic => ic.replace("<svg", '<svg class="big"');
@@ -570,7 +572,7 @@ function catHtml(){
 }
 function genPageHtml(){
   const o = Object.assign({}, GEN_DEFAULT, db.settings.gen || {});
-  return '<div class="head vhd vghd"><div><h1>Generator</h1><div class="sub">Passwords, passphrases and usernames</div></div></div><div class="vgrp vgen">' + genBodyHtml(o, true) + '</div><button class="btn pri vwide" id="gCreate">' + IC.plus + 'Create login with this</button>';
+  return '<div class="head vhd vghd"><div><h1>Generator</h1><div class="sub">Passwords, passphrases and usernames</div></div></div><div class="vgrp vgen">' + genBodyHtml(o, true) + '<button class="btn pri vgcreate" id="gCreate">' + IC.plus + 'Create login</button></div>';
 }
 const VS_PAGES = [["sec", IC.lock, "Account security"], ["auto", IC.check, "Autofill"], ["vault", VIC.key, "Vault"], ["other", IC.layers, "Other"], ["about", IC.info, "About"]];
 function setHtml(){
@@ -806,7 +808,7 @@ function genBodyHtml(o, page){
 }
 function genBind(root, o, setCur){
   const q = s => root.querySelector(s);
-  const run = () => { const cur = generate(o); setCur(cur); q("#gOut").textContent = cur || (o.mode === "user" ? (o.utype === "catch" ? "Type your domain below" : "Type your email below") : ""); if (o.mode === "user") { q("#gM").innerHTML = ""; db.settings.gen = Object.assign({}, o); persist(); return; } const b = entropyBits(cur, o), s = strengthOf(b); q("#gM").innerHTML = '<i class="vm ' + s[1] + '" style="width:' + Math.min(100, Math.round(b / 1.1)) + '%"></i><span class="' + s[1] + '">' + s[0] + " · about " + b + " bits</span>"; db.settings.gen = Object.assign({}, o); persist(); };
+  const run = () => { const cur = generate(o); setCur(cur); q("#gOut").textContent = cur || (o.mode === "user" ? (o.utype === "catch" ? "Type your domain below" : "Type your email below") : ""); if (o.mode === "user") { q("#gM").innerHTML = ""; db.settings.gen = Object.assign({}, o); persist(); return; } const b = entropyBits(cur, o), s = strengthOf(b); q("#gM").innerHTML = '' + meterBar(s[0]) + '<span class="' + s[1] + '">' + s[0] + " · about " + b + " bits</span>"; db.settings.gen = Object.assign({}, o); persist(); };
   const show = () => { q("#gPass").hidden = o.mode !== "password"; q("#gPhr").hidden = o.mode !== "phrase"; const gu = q("#gUser"); if (gu) { gu.hidden = o.mode !== "user"; q("#gUEm").hidden = o.utype !== "plus"; q("#gUDm").hidden = o.utype !== "catch"; q("#gUWd").hidden = o.utype !== "word"; } root.querySelectorAll(".vtab[data-m]").forEach(b => b.classList.toggle("on", b.dataset.m === o.mode)); };
   root.querySelectorAll(".vtab[data-m]").forEach(b => b.onclick = () => { o.mode = b.dataset.m; show(); run(); });
   const len = q("#gLen"), wd = q("#gWd"), sep = q("#gSep");
@@ -854,8 +856,7 @@ function vsHtml(sub){
   if (sub === "vault") return vSecH("Folders") + '<div class="vgrp">' + btn("vsFold", IC.folder, "Manage folders") + '</div>' + vSecH("Import") + '<div class="vgrp">' + btn("vsImp", IC.upload, "Import a file") + '</div>' + vSecH("Export") + '<div class="vgrp">' + btn("vsExE", IC.download, "Export (password protected)") + '</div>' +
     note("Import takes Bitwarden .json (plain or password protected) and .csv files, and the .csv that Chrome, Edge, Firefox and most other managers export. The export is a Bitwarden password protected file, so it stays locked until you give its password.") +
     '<input type="file" id="vsFile" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden>';
-  if (sub === "other") return '<div class="vgrp"><div class="vsr">' + toggleHtml("vsSyncR", "Allow sync on refresh", "Pull the list down to save the backup copy.", s.vaultSyncR === true) + '</div></div>' +
-    '<button class="vsyncb" id="vsSync">Sync now</button><p class="vnote2" id="vsSyncT">' + (s.vaultSynced ? "Last sync: " + new Date(s.vaultSynced).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Last sync: never") + '</p>' +
+  if (sub === "other") return '<div class="vgrp"><div class="vsr">' + toggleHtml("vsSyncR", "Allow sync on refresh", "Pull the list down to save the backup copy.", s.vaultSyncR === true) + '</div><div class="vsyncrow"><p class="vnote2" id="vsSyncT">' + (s.vaultSynced ? "Last sync: " + new Date(s.vaultSynced).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Last sync: never") + '</p><button class="vsyncb" id="vsSync">Sync now</button></div></div>' +
     '<div class="vgrp">' + sel("vsClip", "Clear clipboard", s.vaultClip == null ? 30 : s.vaultClip, [[10, "10 seconds"], [20, "20 seconds"], [30, "30 seconds"], [60, "1 minute"], [120, "2 minutes"], [300, "5 minutes"], [0, "Never"]], "Automatically clear copied values from your clipboard.") + '</div>' +
     ((NATIVE || window.__DEMO) ? '<div class="vgrp"><div class="vsr">' + toggleHtml("vsCap", "Allow screen capture", "", s.vaultCap !== false) + '</div></div>' : "");
   return note("KlickDock keeps your passwords in a Bitwarden-style vault that lives only on this device. Nothing is sent anywhere and there is no account.") + '<div class="vgrp"><div class="vsr"><b>' + plural(VAULT.data.items.length, "item") + '</b><span class="muted"> and ' + plural(VAULT.data.folders.length, "folder") + '</span></div></div>';

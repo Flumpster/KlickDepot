@@ -182,6 +182,12 @@ class MainActivity : Activity() {
 
     fun tabsChanged(n: Int) { js("window.__tabs&&window.__tabs($n)") }
 
+    /** From the browser's save toast: show the library and open that link's edit page. */
+    fun editLinkFromBrowser(id: String) {
+        if (browser.isOpen) browser.hide()
+        js("try{KD.editLink(" + JSONObject.quote(id) + ")}catch(e){}")
+    }
+
     fun browserHidden() { web.requestFocus() }
 
     /** Asks the library whether an address is already saved, on the main thread. */
@@ -198,9 +204,12 @@ class MainActivity : Activity() {
 
     fun saveToDock(url: String, title: String, later: Boolean = false) {
         web.evaluateJavascript("(function(){try{return KD.saveFromBrowser(" + JSONObject.quote(url) + "," + JSONObject.quote(title) + "," + later + ")}catch(e){return 'bad'}})()") { r ->
-            when (r?.trim('"')) {
-                "added" -> toast("Saved to KlickDock")
-                "later" -> toast("Added to your reading list")
+            val v = r?.trim('"') ?: "bad"
+            val kind = v.substringBefore(":")
+            val id = v.substringAfter(":", "")
+            when (kind) {
+                "added" -> runOnUiThread { browser.editToast("Saved to KlickDock", id) }
+                "later" -> runOnUiThread { browser.editToast("Added to your reading list", id) }
                 "exists" -> toast("Already in KlickDock")
                 else -> toast("Couldn’t save that link")
             }
