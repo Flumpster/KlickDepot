@@ -170,7 +170,9 @@ function startTour(){
       let cl = Math.min(Math.max(12, L + W / 2 - cw / 2), innerWidth - cw - 12);
       let ct = below ? T + H + 14 : Math.max(8, T - ch - 14);
       if (!below && T - ch - 14 < 8) ct = Math.max(8, Math.min(innerHeight - ch - 8, T + H / 2 - ch / 2));
-      if (phoneDrawer) { cl = (innerWidth - cw) / 2; ct = innerHeight - ch - 14; }   // over the bottom of the drawer, so the library list stays in view
+      const sideStep = s.sel === "#side";
+      if (sideStep && innerWidth - (L + W) >= cw + 28) { cl = L + W + 16; ct = Math.max(8, Math.min(innerHeight - ch - 8, T + H / 2 - ch / 2)); }   // a tablet has room, so the card sits beside the library panel and not on it
+      else if (phoneDrawer) { cl = (innerWidth - cw) / 2; ct = innerHeight - ch - 14; }   // over the bottom of the drawer, so the library list stays in view
       card.style.left = cl + "px"; card.style.top = ct + "px";
       card.classList.toggle("up", !below);
       card.classList.add("show");

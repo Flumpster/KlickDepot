@@ -5,7 +5,9 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
@@ -17,6 +19,7 @@ import android.text.TextUtils
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -1981,6 +1984,43 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val v = txt(ctx, t, 11.5f, mutedC); v.letterSpacing = 0.09f; v.setPadding(dp(2), dp(14), 0, dp(8)); return v
     }
 
+    /** An amber grab handle on the right edge of a long scrolling window. Fingers still scroll the list as before, the handle can also be dragged to jump through it. It only shows when the list is much longer than the window. */
+    private fun attachHandle(ctx: Context, box: FrameLayout, sc: android.widget.ScrollView) {
+        val pillW = dp(14).toFloat(); val pillH = dp(54).toFloat(); val gap = dp(6)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = accent }
+        val grip = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = 0xFF140E00.toInt() }
+        val h = object : View(ctx) {
+            override fun onDraw(c: Canvas) {
+                val r = width.toFloat(); val l = r - pillW
+                c.drawRoundRect(l, 0f, r, pillH, pillW / 2, pillW / 2, fill)
+                val cx1 = l + pillW * 0.32f; val cx2 = l + pillW * 0.68f
+                for (k in -1..1) { val cy = pillH / 2 + k * dp(7); c.drawCircle(cx1, cy, dp(1).toFloat() + 0.3f, grip); c.drawCircle(cx2, cy, dp(1).toFloat() + 0.3f, grip) }
+            }
+        }
+        h.visibility = View.GONE
+        box.addView(h, FrameLayout.LayoutParams(dp(26), pillH.toInt(), Gravity.END or Gravity.TOP))
+        fun range(): Int = ((sc.getChildAt(0)?.height ?: 0) - sc.height).coerceAtLeast(0)
+        fun track(): Float = (box.height - 2 * gap - pillH).coerceAtLeast(1f)
+        sc.viewTreeObserver.addOnPreDrawListener {
+            val long = range() > sc.height * 0.6f
+            val want = if (long) View.VISIBLE else View.GONE
+            if (h.visibility != want) h.visibility = want
+            if (long) h.translationY = gap + track() * (sc.scrollY.toFloat() / range()).coerceIn(0f, 1f)
+            true
+        }
+        h.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { v.parent?.requestDisallowInterceptTouchEvent(true); true }
+                MotionEvent.ACTION_MOVE -> {
+                    val y = e.rawY - IntArray(2).also { box.getLocationOnScreen(it) }[1] - gap - pillH / 2
+                    sc.scrollTo(0, (range() * (y / track()).coerceIn(0f, 1f)).toInt()); true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.parent?.requestDisallowInterceptTouchEvent(false); true }
+                else -> false
+            }
+        }
+    }
+
     private fun divider(ctx: Context): View { val v = View(ctx); v.setBackgroundColor(tint(lineC, 0x66)); return v }
 
     /** The accent colour for small text and outlines. In the light theme it is a deeper shade so it can be read on white. */
@@ -2093,6 +2133,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         // the content fades out above the Done button instead of ending on a hard line
         val scrollBox = FrameLayout(ctx)
         scrollBox.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        attachHandle(ctx, scrollBox, scroll)
         root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.bottomMargin = dp(4) })
         // a Done bar so the window can always be closed
         val doneRow = LinearLayout(ctx)
@@ -2153,7 +2194,10 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         sc.addView(body)
         val lpBody = if (tall) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         lpBody.topMargin = dp(14)
-        root.addView(sc, lpBody)
+        val scBox = FrameLayout(ctx)
+        scBox.addView(sc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        attachHandle(ctx, scBox, sc)
+        root.addView(scBox, lpBody)
         val row = LinearLayout(ctx)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.END or Gravity.CENTER_VERTICAL
