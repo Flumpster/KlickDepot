@@ -2028,12 +2028,17 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         scroll.isVerticalScrollBarEnabled = false
         val holder = FrameLayout(ctx)
         scroll.addView(holder)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // the content fades out above the Done button instead of ending on a hard line
+        val scrollBox = FrameLayout(ctx)
+        scrollBox.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val fade = View(ctx)
+        fade.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(tint(sheetC, 0), sheetC))
+        scrollBox.addView(fade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34), Gravity.BOTTOM))
+        root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         // a Done bar so the window can always be closed
-        root.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
         val doneRow = LinearLayout(ctx)
         doneRow.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        doneRow.setPadding(dp(20), dp(10), dp(20), dp(12))
+        doneRow.setPadding(dp(20), dp(4), dp(20), dp(16))
         doneRow.addView(pill(ctx, "Done", true) { dlg.dismiss() })
         root.addView(doneRow)
         // message strip at the bottom
@@ -2706,7 +2711,8 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
                 val sz = { if (flashFn == null) { resizers.clear(); it.dismiss(); showShield(t) } }
                 resizers.add(sz)
                 it.setOnDismissListener { resizers.remove(sz) }
-                // the same pill buttons as the filters window
+                // the same pill buttons as the filters window, lifted off the bottom edge like on the other pages
+                (it.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.parent as? View)?.setPadding(dp(14), dp(4), dp(14), dp(14))
                 for ((which, filled) in listOf(Pair(android.content.DialogInterface.BUTTON_POSITIVE, true), Pair(android.content.DialogInterface.BUTTON_NEUTRAL, false))) {
                     val b = it.getButton(which) ?: continue
                     b.isAllCaps = false; b.textSize = 15f; b.minHeight = 0; b.minimumHeight = 0
