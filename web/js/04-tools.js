@@ -3,14 +3,14 @@
 function toolsMenu(){
   const dead = db.links.filter(l => isDead(l)).length;
   menuSheet("KlickDock", [
+    "# Links",
     { icon: IC.select, label: "Select links", fn: () => { if (!db.links.length) return toast("Nothing to select yet"); startSel(""); selecting = true; render(); } },
-    "-",
     { icon: IC.refresh, label: "Check links", small: dead ? dead + " dead" : "", fn: () => checkDialog(visibleLinks()) },
     { icon: IC.merge, label: "Find duplicates", fn: dupesDialog },
-    "-",
+    "# Passwords",
     { icon: VIC.key, label: "Passwords", small: VAULT.open ? "" : vaultExists() ? "Locked" : "", fn: openVault },
     { icon: VIC.wand, label: "Password generator", fn: () => genDialog() },
-    "-",
+    "# App",
     { icon: IC.download, label: "Backup and restore", fn: backupDialog },
     SHOW_NAT ? { icon: IC.full, label: db.settings.fullscreen ? "Exit full screen" : "Full screen", fn: () => { db.settings.fullscreen = !db.settings.fullscreen; persist(); nat("setLibFull", !!db.settings.fullscreen); } } : null,
     { icon: IC.gear, label: "Settings", fn: settingsDialog },

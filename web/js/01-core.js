@@ -365,6 +365,7 @@ function menuSheet(title, items, sub){
   items.forEach(it => {
     if (it === "-") { const d = document.createElement("div"); d.className = "mi-sep"; list.appendChild(d); return; }
     if (!it) return;
+    if (typeof it === "string" && it.charAt(0) === "#") { const h = document.createElement("div"); h.className = "mi-h"; h.textContent = it.slice(1).trim(); list.appendChild(h); return; }
     const b = document.createElement("button");
     b.className = "mi" + (it.danger ? " danger" : "");
     b.innerHTML = (it.icon || "") + "<span>" + esc(it.label) + "</span>" + (it.small ? "<small>" + esc(it.small) + "</small>" : "");

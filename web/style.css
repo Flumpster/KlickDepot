@@ -231,6 +231,7 @@ select.field { appearance: none; -webkit-appearance: none; background-image: url
 .mi small { margin-left: auto; color: var(--faint); font-size: 12.5px; }
 @media (hover: hover) { .mi:hover { background: var(--surface2); } }
 .mi:active { background: var(--surface3); }
+.mi-h { padding: 12px 16px 4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); } .mi-h:first-child { padding-top: 4px; }
 .mi-sep { height: 1px; background: var(--line); margin: 3px 12px; }
 .lnk-head { padding: 0 0 8px; color: var(--muted); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
