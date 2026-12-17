@@ -156,29 +156,20 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private var startData = ""
     private lateinit var moreBtn: ImageButton
     private lateinit var shareBtn: ImageButton
-    /** Test switch: true leaves the page engine's own identity alone (its real user agent, no client hint changes, no chrome shim) to see if Cloudflare passes. */
-    // The parts of the identity, switched by the test setting. The default is "rwonly": the engine's own user agent text with the X-Requested-With header removed (Chrome's custom text made nxbrew drop connections).
-    private val uaCustom: Boolean get() = Shield.idMode in setOf("chrome", "nometa", "uaonly", "linux")
-    private val rwOff: Boolean get() = Shield.idMode in setOf("chrome", "nometa", "rwonly", "linux")
-    private val metaOn: Boolean get() = Shield.idMode in setOf("chrome", "linux")
-    private val jsOn: Boolean get() = Shield.idMode in setOf("chrome", "nometa", "linux")
-    private val defaultUa: String by lazy {
-        val base = WebSettings.getDefaultUserAgent(act)
-        when (Shield.idMode) { "linux" -> linuxUa(base); "chrome", "nometa", "uaonly" -> cleanUa(base); else -> base }
-    }
+    // The tab keeps the page engine's own user agent text. Chrome's custom text made nxbrew drop connections on a VPN.
+    private val defaultUa: String by lazy { WebSettings.getDefaultUserAgent(act) }
     /** Google's sign-in pages refuse a web view, so only on those pages the tab takes on the Chrome look. */
     private val GOOGLE_ID = setOf("accounts.google.com", "accounts.youtube.com", "myaccount.google.com")
 
-    /** Switches the tab to the Chrome look on Google sign-in pages and back to the plain identity elsewhere. Only in the default mode. */
+    /** Switches the tab to the Chrome look on Google sign-in pages and back to the plain identity elsewhere. */
     private fun identityFor(t: Tab, url: String) {
-        if (Shield.idMode != "rwonly") return
         val host = try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" }
         val g = host in GOOGLE_ID
         if (t.googleId == g) return
         t.googleId = g
         val st = t.web.settings
         st.userAgentString = if (g) cleanUa(WebSettings.getDefaultUserAgent(act)) else if (t.desktop) desktopUa() else defaultUa
-        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) WebSettingsCompat.setUserAgentMetadata(st, if (g) chromeMeta(t.desktop, false) else UserAgentMetadata.Builder().build()) } catch (e: Exception) { }
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) WebSettingsCompat.setUserAgentMetadata(st, if (g) chromeMeta(t.desktop) else UserAgentMetadata.Builder().build()) } catch (e: Exception) { }
     }
 
     // colours follow the library's light and dark switch
@@ -623,15 +614,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeMajor()}.0.0.0 Safari/537.36"
 
     /** Makes the tab look like Chrome to sites. Google's sign-in refuses a web view, and tells by the X-Requested-With header (our package name), the client hint brands (Android WebView) and a missing window.chrome. */
-    private fun chromeLike(w: WebView, desktop: Boolean) {
-        if (!rwOff && !metaOn) return
-        val st = w.settings
-        if (rwOff) try { if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) WebSettingsCompat.setRequestedWithHeaderOriginAllowList(st, emptySet()) } catch (e: Exception) { }
-        try { if (metaOn && WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) WebSettingsCompat.setUserAgentMetadata(st, chromeMeta(desktop, Shield.idMode == "linux")) } catch (e: Exception) { }
+    private fun chromeLike(w: WebView) {
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) WebSettingsCompat.setRequestedWithHeaderOriginAllowList(w.settings, emptySet()) } catch (e: Exception) { }
     }
 
-    /** The client hints of a Chrome of this engine's version. With linux it is the Linux desktop form, like Chrome sends on this kind of tablet. */
-    private fun chromeMeta(desktop: Boolean, linux: Boolean): UserAgentMetadata {
+    /** The client hints of a Chrome of this engine's version, used on Google sign-in pages. */
+    private fun chromeMeta(desktop: Boolean): UserAgentMetadata {
         val m = chromeMajor()
         val full = engineFullVersion()
         fun b(n: String, v: String, f: String) = UserAgentMetadata.BrandVersion.Builder().setBrand(n).setMajorVersion(v).setFullVersion(f).build()
@@ -647,18 +635,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         return UserAgentMetadata.Builder()
             .setBrandVersionList(brands.filterNotNull())
             .setFullVersion(full)
-            .setPlatform(if (linux) "Linux" else "Android")
-            .setPlatformVersion(if (linux) "" else Build.VERSION.RELEASE + ".0.0")
-            .setMobile(!linux && !desktop && !isTablet())
+            .setPlatform("Android")
+            .setPlatformVersion(Build.VERSION.RELEASE + ".0.0")
+            .setMobile(!desktop && !isTablet())
             .setArchitecture("")
             .setBitness(UserAgentMetadata.BITNESS_DEFAULT)
-            .setModel(if (linux) "" else Build.MODEL)
+            .setModel(Build.MODEL)
             .build()
-    }
-
-    private fun linuxUa(ua: String): String {
-        val v = Regex("Chrome/(\\d+)").find(ua)?.groupValues?.get(1) ?: "124"
-        return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$v.0.0.0 Safari/537.36"
     }
 
     /** One unused page engine is made a moment after the app starts, so the first link doesn't wait for it. */
@@ -690,7 +673,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // new tabs start as desktop sites when the setting says so, and the tab menu can still flip one tab
         t.desktop = prefs.getBoolean("deskdef", false)
         s.userAgentString = if (t.desktop) desktopUa() else defaultUa
-        chromeLike(w, t.desktop)
+        chromeLike(w)
         s.mediaPlaybackRequiresUserGesture = true
         if (!priv) {
             CookieManager.getInstance().setAcceptCookie(true)
@@ -739,8 +722,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // walls that say "ads blocker detected" are taken off the page by what they say, whatever their class names are
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, WallJs.JS, setOf("*")) } catch (e: Exception) { }
         // a real Chrome has window.chrome, Google's sign-in page looks for it
-        if (jsOn) try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com", "https://challenges.cloudflare.com", "https://*.hcaptcha.com")) } catch (e: Exception) { }
-        else if (Shield.idMode == "rwonly") try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com")) } catch (e: Exception) { }
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, PRIVACY_JS, setOf("*")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, DESK_JS, setOf("*")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, ProcJs.JS, setOf("*")) } catch (e: Exception) { }
@@ -1716,7 +1698,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         items.add(MItem("Desktop site", t.desktop) {
             t.desktop = !t.desktop
             t.web.settings.userAgentString = if (t.desktop) desktopUa() else defaultUa
-            chromeLike(t.web, t.desktop)
+            chromeLike(t.web)
             t.web.reload()
         })
         items.add(MItem(if (act.libFull) "Exit full screen" else "Full screen") { act.toggleLibFull() })
@@ -1969,7 +1951,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         sb.append("KlickDock ").append(ver).append("  Android ").append(android.os.Build.VERSION.RELEASE).append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")  ")
             .append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append('\n')
         sb.append("WebView: ").append(try { WebViewCompat.getCurrentWebViewPackage(act)?.let { it.packageName + " " + it.versionName } } catch (e: Throwable) { null } ?: "?").append('\n')
-        sb.append("Identity mode: ").append(Shield.idMode).append(" (set in the Shield panel)\n")
+        sb.append("Identity: the engine's own, with the Chrome look on Google sign-in pages only
+")
         sb.append("Identity sent: ").append(t.web.settings.userAgentString).append('\n')
         val host = hostOf(t.url)
         val recent = QueryLog.list().filter { it.host == host || it.page == host }.takeLast(12)
@@ -3072,15 +3055,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         toggle("Block third-party cookies", "May break some sign-ins", Shield.thirdOff) { Shield.thirdOff = it; applyShield() }
         toggle("Reduce fingerprinting", "Gives sites a generic device", Shield.fpOn) { Shield.fpOn = it }
         toggle("Warn about dangerous sites", "Android safe browsing", Shield.safeOn) { Shield.safeOn = it; applyShield() }
-        fun choice(label: String, caption: String, cur: String, opts: List<Pair<String, String>> = listOf("ask" to "Ask", "always" to "Always", "off" to "Off"), compact: Boolean = false, change: (String) -> Unit) {
+        fun choice(label: String, caption: String, cur: String, change: (String) -> Unit) {
             val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
             col.setPadding(0, dp(7), 0, dp(7))
             col.addView(text(label, 15f, inkC))
             col.addView(text(caption, 12f, mutedC))
-            val seg = LinearLayout(ctx); seg.orientation = LinearLayout.VERTICAL
+            val seg = LinearLayout(ctx); seg.orientation = LinearLayout.HORIZONTAL
             seg.setPadding(0, dp(8), 0, 0)
-            var segRow: LinearLayout? = null
-            val perRow = if (compact) 3 else 99
+            val opts = listOf("ask" to "Ask", "always" to "Always", "off" to "Off")
             val views = ArrayList<TextView>()
             fun paint(sel: String) {
                 views.forEachIndexed { i, v ->
@@ -3089,14 +3071,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                     v.background = rounded(if (on) accent else lineC, 14)
                 }
             }
-            opts.forEachIndexed { oi, (k, n) ->
-                if (oi % perRow == 0) { segRow = LinearLayout(ctx).also { r -> r.orientation = LinearLayout.HORIZONTAL; if (oi > 0) r.setPadding(0, dp(6), 0, 0); seg.addView(r) } }
-                val v = text(n, if (compact) 13f else 14f, inkC, true)
+            opts.forEach { (k, n) ->
+                val v = text(n, 14f, inkC, true)
                 v.gravity = Gravity.CENTER
-                v.setPadding(dp(if (compact) 10 else 18), dp(7), dp(if (compact) 10 else 18), dp(7))
+                v.setPadding(dp(18), dp(7), dp(18), dp(7))
                 v.setOnClickListener { change(k); paint(k) }
                 views.add(v)
-                segRow!!.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(if (compact) 6 else 8) })
+                seg.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(8) })
             }
             paint(cur)
             col.addView(seg)
@@ -3104,8 +3085,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         }
         choice("Camera and microphone", "What to do when a site asks", Shield.camMode) { Shield.camMode = it }
         choice("Location", "What to do when a site asks", Shield.locMode) { Shield.locMode = it }
-        choice("Browser identity (test)", "Default is Header only. Close KlickDock fully and reopen it to apply", Shield.idMode, listOf("chrome" to "Chrome", "nometa" to "No hints", "uaonly" to "UA only", "rwonly" to "Header only", "plain" to "Plain", "linux" to "Copy Chrome"), true) { Shield.idMode = it }
-        val idRow = items.removeAt(items.size - 1)   // the test row sits under the grid, so the two columns stay as they were
         if (wide) {
             var k = 0
             while (k < items.size) {
@@ -3121,7 +3100,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 k += cols
             }
         } else items.forEach { box.addView(it) }
-        box.addView(idRow)
         val note = text("Fingerprinting and cookie changes apply to pages you open next.", 12f, mutedC)
         note.setPadding(0, dp(10), 0, dp(8)); box.addView(note)
         val sc = android.widget.ScrollView(ctx)
