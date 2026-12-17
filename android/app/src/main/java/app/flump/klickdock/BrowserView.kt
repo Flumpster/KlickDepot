@@ -149,6 +149,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private val bgC: Int get() = if (priv) (if (light) 0xFFF1EDFA.toInt() else 0xFF1D1630.toInt()) else if (light) 0xFFE8E4DA.toInt() else 0xFF0F1115.toInt()
     private val barC: Int get() = if (priv) (if (light) 0xFFFFFFFF.toInt() else 0xFF2A2140.toInt()) else if (light) 0xFFDCD6C8.toInt() else 0xFF171A21.toInt()
     private val chipC: Int get() = if (priv) (if (light) 0xFFEAE4F7.toInt() else 0xFF3A2F57.toInt()) else if (light) 0xFFFFFFFF.toInt() else 0xFF1E222B.toInt()
+    /** Cards and chips in the Shield windows: light beige in the light theme, like the cards in the app's pages. */
+    private val cardC: Int get() = if (priv) chipC else if (light) 0xFFF2EFE8.toInt() else chipC
     private val chipOnC: Int get() = if (priv) (if (light) 0xFFDDD3F2.toInt() else 0xFF4A3D6E.toInt()) else if (light) 0xFFFFFFFF.toInt() else 0xFF2B303C.toInt()
     private val inkC: Int get() = if (priv) (if (light) 0xFF1E1633.toInt() else 0xFFEAE6F7.toInt()) else if (light) 0xFF14161C.toInt() else 0xFFEEF1F6.toInt()
     private val mutedC: Int get() = if (priv) (if (light) 0xFF6A5F8C.toInt() else 0xFFB9AEDB.toInt()) else if (light) 0xFF3A4050.toInt() else 0xFF98A1B3.toInt()
@@ -1251,6 +1253,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         applyTabLayout()
+        for (r in ArrayList(resizers)) r()
+    }
+
+    /** Open windows that size themselves to the screen, so they can follow a rotation. */
+    private val resizers = ArrayList<() -> Unit>()
+    private fun followScreen(d: android.app.Dialog, size: () -> Unit) {
+        resizers.add(size); size()
+        d.setOnDismissListener { resizers.remove(size) }
     }
 
     private fun hostOf(u: String): String = try { Uri.parse(u).host?.removePrefix("www.") ?: u } catch (e: Exception) { u }
@@ -1517,7 +1527,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val items = ArrayList<MItem>()
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         val shareUrl = if (Shield.stripOn) Shield.stripTracking(url) ?: url else url
-        items.add(MItem("Shield", null, true, if (!adsOn) "Ad blocking is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
+        items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
         val themeKeys = listOf("system", "dark", "light")
         items.add(MItem("Theme", picks = listOf(R.drawable.ic_theme_device, R.drawable.ic_theme_dark, R.drawable.ic_theme_light), pickCur = themeKeys.indexOf(if (themeMode == "dark" || themeMode == "light") themeMode else "system"), pickRun = { n ->
             val k = themeKeys[n]
@@ -1894,7 +1904,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
 
     private fun card(ctx: Context, padV: Int = 14): LinearLayout {
         val c = LinearLayout(ctx); c.orientation = LinearLayout.VERTICAL
-        c.background = roundBg(chipC, 16, lineSoft())
+        c.background = roundBg(cardC, 16, lineSoft())
         c.setPadding(dp(16), dp(padV), dp(16), dp(padV))
         return c
     }
@@ -1939,7 +1949,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         return v
     }
     private fun styleChip(v: TextView, selected: Boolean) {
-        v.background = if (selected) roundBg(accent, 20) else roundBg(chipC, 20, lineSoft())
+        v.background = if (selected) roundBg(accent, 20) else roundBg(cardC, 20, lineSoft())
         v.setTextColor(if (selected) 0xFF140E00.toInt() else inkC)
         v.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
     }
@@ -2000,11 +2010,11 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         head.addView(sw)
         root.addView(head)
         fun refreshHead() {
-            title.text = if (adsOn) "Shield is on" else "Ad blocking is off"
+            title.text = if (adsOn) "Shield is on" else "Shield is off"
             sub.text = if (adsOn) AdBlock.status() else "Ads and trackers are not blocked right now"
         }
         refreshHead()
-        sw.setOnCheckedChangeListener { _, v -> setAdblock(v); refreshHead(); flash(if (v) "Ad blocking is on" else "Ad blocking is off") }
+        sw.setOnCheckedChangeListener { _, v -> setAdblock(v); refreshHead(); flash(if (v) "Shield is on" else "Shield is off") }
         val tabScroll = android.widget.HorizontalScrollView(ctx)
         tabScroll.isHorizontalScrollBarEnabled = false
         val tabs = LinearLayout(ctx); tabs.orientation = LinearLayout.HORIZONTAL
@@ -2013,6 +2023,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         root.addView(tabScroll)
         root.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
         val scroll = android.widget.ScrollView(ctx)
+        scroll.isVerticalScrollBarEnabled = false
         val holder = FrameLayout(ctx)
         scroll.addView(holder)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -2050,13 +2061,16 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         }
         select(start, host)
         dlg.setContentView(frame)
-        dlg.setOnDismissListener { flashFn = null; onClosed() }
         dlg.show()
-        val dm = resources.displayMetrics
-        val winDp = (maxOf(dm.widthPixels, 1) / dm.density).toInt()
-        val w = if (winDp >= 600) dp(minOf(winDp - 48, 720)) else dm.widthPixels - dp(16)
-        val hgt = minOf((dm.heightPixels * 0.9f).toInt(), dp(840))
-        dlg.window?.setLayout(w, hgt)
+        followScreen(dlg) {
+            val dm = resources.displayMetrics
+            val winDp = (maxOf(dm.widthPixels, 1) / dm.density).toInt()
+            val w = if (winDp >= 600) dp(minOf(winDp - 48, 720)) else dm.widthPixels - dp(16)
+            val hgt = minOf((dm.heightPixels * 0.9f).toInt(), dp(840))
+            dlg.window?.setLayout(w, hgt)
+        }
+        val keepOnDismiss = resizers.last()
+        dlg.setOnDismissListener { resizers.remove(keepOnDismiss); flashFn = null; onClosed() }
         dlg.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(roundBg(barC, 22, lineC), dp(4)))
     }
 
@@ -2069,6 +2083,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         root.addView(txt(ctx, title, 20f, inkC, true))
         if (sub.isNotEmpty()) root.addView(txt(ctx, sub, 13.5f, mutedC).also { it.setPadding(0, dp(4), 0, 0) })
         val sc = android.widget.ScrollView(ctx)
+        sc.isVerticalScrollBarEnabled = false
         sc.addView(body)
         val lpBody = if (tall) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         lpBody.topMargin = dp(14)
@@ -2082,10 +2097,12 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         root.addView(row)
         dlg.setContentView(root)
         dlg.show()
-        val dm = resources.displayMetrics
-        val winDp = (maxOf(dm.widthPixels, 1) / dm.density).toInt()
-        val w = if (winDp >= 600) dp(minOf(winDp - 64, 560)) else dm.widthPixels - dp(24)
-        dlg.window?.setLayout(w, if (tall) minOf((dm.heightPixels * 0.86f).toInt(), dp(760)) else ViewGroup.LayoutParams.WRAP_CONTENT)
+        followScreen(dlg) {
+            val dm = resources.displayMetrics
+            val winDp = (maxOf(dm.widthPixels, 1) / dm.density).toInt()
+            val w = if (winDp >= 600) dp(minOf(winDp - 64, 560)) else dm.widthPixels - dp(24)
+            dlg.window?.setLayout(w, if (tall) minOf((dm.heightPixels * 0.86f).toInt(), dp(760)) else ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
         dlg.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(roundBg(barC, 22, lineC), dp(4)))
         dlg.window?.setDimAmount(0.35f)
         return dlg
@@ -2320,7 +2337,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
                     rc.addView(section(ctx, label.uppercase()))
                     detail.drop(1).forEach { d -> rc.addView(txt(ctx, d.removePrefix("\u2022 "), 15f, inkC).also { it.setPadding(0, dp(3), 0, dp(3)) }) }
                 }
-                rc.background = roundBg(chipC, 16, tint(col, 0x80))
+                rc.background = roundBg(cardC, 16, tint(col, 0x80))
             } else rc.addView(txt(ctx, answer, 15f, inkC))
             resBox.addView(rc, cardLp())
         }
@@ -2350,7 +2367,13 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val chips = LinearLayout(ctx)
         chips.orientation = LinearLayout.HORIZONTAL
         chips.gravity = Gravity.CENTER_VERTICAL
-        outer.addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(10) })
+        outer.addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(8) })
+        val acts = LinearLayout(ctx)
+        acts.orientation = LinearLayout.HORIZONTAL
+        acts.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        acts.addView(pill(ctx, "Refresh", false, true) { fill() })
+        acts.addView(pill(ctx, "Clear", false, true) { QueryLog.clear(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8); it.rightMargin = dp(16) })
+        outer.addView(acts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(10) })
         val listBox = LinearLayout(ctx)
         listBox.orientation = LinearLayout.VERTICAL
         val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
@@ -2399,9 +2422,6 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             arrayOf("All", "Blocked", "Processed").forEachIndexed { i, name ->
                 chips.addView(chip(ctx, name, i == mode) { mode = i; drawChips(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(8) })
             }
-            chips.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
-            chips.addView(pill(ctx, "Refresh", false, true) { fill() })
-            chips.addView(pill(ctx, "Clear", false, true) { QueryLog.clear(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8); it.rightMargin = dp(16) })
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) { fill() }
@@ -2502,7 +2522,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         head.gravity = Gravity.CENTER_VERTICAL
         val ic = text("\uD83D\uDEE1\uFE0F", 22f, inkC)
         head.addView(ic)
-        val ht = text(if (on) "Shield is on" else "Ad blocking is off", 18f, inkC, true)
+        val ht = text(if (on) "Shield is on" else "Shield is off", 18f, inkC, true)
         ht.setPadding(dp(10), 0, 0, 0)
         head.addView(ht, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // the switch that turns ad blocking on and off. The panel is drawn again so the rest of it matches.
@@ -2673,6 +2693,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val note = text("Fingerprinting and cookie changes apply to pages you open next.", 12f, mutedC)
         note.setPadding(0, dp(10), 0, dp(8)); box.addView(note)
         val sc = android.widget.ScrollView(ctx)
+        sc.isVerticalScrollBarEnabled = false
         sc.addView(box)
         AlertDialog.Builder(ctx).setView(sc)
             .setPositiveButton("Done", null)
@@ -2680,10 +2701,10 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             .create().also {
                 shieldDlg = it
                 it.show(); themeDialog(it)
-                if (wide) {
-                    val w = (winDp - 48).coerceAtMost(760)
-                    it.window?.setLayout(dp(w), ViewGroup.LayoutParams.WRAP_CONTENT)
-                }
+                // the columns depend on the screen shape, so a rotation builds the panel again
+                val sz = { if (flashFn == null) { resizers.clear(); it.dismiss(); showShield(t) } }
+                resizers.add(sz)
+                it.setOnDismissListener { resizers.remove(sz) }
             }
     }
 
