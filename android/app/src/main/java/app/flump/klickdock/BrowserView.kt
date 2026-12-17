@@ -1679,6 +1679,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.isForMainFrame) {
+                t.blocked = 0   // a new page starts here, ahead of every request it makes, so the page count can't be wiped late by the page-started callback
                 request.url.host?.let { AdProxy.unmark(it); if (adsOn && !t.priv) QueryLog.add(it.lowercase(), "", false) }   // opening a site as a page always works
                 if (t.popupFrom != null && popupCheck(t, request.url.toString())) return blockedResponse(request, true)
                 return null
@@ -1709,7 +1710,6 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             if (t === current) hideAf()
-            t.blocked = 0
             t.lastGood = System.currentTimeMillis()
             if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.title = "" }
             if (t === current) { showAddress(); updateNav() }
