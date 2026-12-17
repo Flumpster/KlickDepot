@@ -53,7 +53,9 @@ function settingsDialog(){
       if (pn) { lockPriv(); lsSet(PKEY, ""); }
       allowEmpty = true;
       withUndo("Everything deleted", () => { db.links = []; db.folders = []; db.trash = []; view = { t: "all", id: "" }; query = ""; });
+      db.settings.introDone = false; persist();   // a fresh start gets the welcome tour again
       m.close();
+      setTimeout(() => { try { maybeIntro(); } catch (e) {} }, 600);
     }
   });
 }
