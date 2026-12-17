@@ -117,6 +117,16 @@ object Shield {
         return out
     }
 
+    /** Wipes the totals and the daily counts and starts counting again from today. The Shield settings are left alone. */
+    @Synchronized fun resetStats() {
+        for (i in 0..4) pending[i] = 0L
+        if (!::prefs.isInitialized) return
+        val e = prefs.edit()
+        for (k in prefs.all.keys) if (k.startsWith("t_") || k.startsWith("d_")) e.remove(k)
+        e.putString("since", day(0))
+        e.apply()
+    }
+
     fun since(): String {
         if (!::prefs.isInitialized) return ""
         return try {

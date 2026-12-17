@@ -39,7 +39,7 @@ function splashPlay(s){
     const { ctx, buf } = s; if (ctx.resume) ctx.resume();
     const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf;
     const t0 = ctx.currentTime + 0.2;   // start a little ahead so the first audio buffers are ready
-    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.9, t0 + 0.12);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.6, t0 + 0.12);
     src.connect(g); g.connect(ctx.destination); src.start(t0); splashCtx = ctx; splashSrc = src; splashGain = g;
     src.onended = () => { try { ctx.close(); } catch (e) {} if (splashCtx === ctx) { splashCtx = null; splashSrc = null; splashGain = null; } };
   } catch (e) {}

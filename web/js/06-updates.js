@@ -144,6 +144,7 @@ let lastUpdCheck = 0;
 async function atStart(attempt){
   attempt = attempt || 1;
   if (!NATIVE || !appVersion) return;
+  if (/-test/i.test(appVersion)) return;   // a test build never offers a release, the About page still checks on request
   let rel;
   try { rel = await fetchLatest(); } catch (e) { if (attempt < 4) setTimeout(() => atStart(attempt + 1), 3000 * attempt); return; }   // the network may not be up yet
   lastUpdCheck = now();

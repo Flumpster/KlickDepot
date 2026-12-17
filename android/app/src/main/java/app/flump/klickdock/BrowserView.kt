@@ -2101,9 +2101,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         val v = txt(ctx, t, 11.5f, mutedC); v.letterSpacing = 0.09f; v.setPadding(dp(2), dp(14), 0, dp(8)); return v
     }
 
-    /** An amber grab handle on the right edge of a long scrolling window. Fingers still scroll the list as before, the handle can also be dragged to jump through it. It shows whenever the list scrolls at all. */
-    private fun attachHandle(ctx: Context, box: FrameLayout, sc: android.widget.ScrollView, edge: Int = 6) {
-        val pillW = dp(14).toFloat(); val pillH = dp(54).toFloat(); val gap = dp(6)
+    /** An amber grab handle on the right edge of a long scrolling window. Fingers still scroll the list as before, the handle can also be dragged to jump through it. It shows only when the list is long enough to need it. */
+    private fun attachHandle(ctx: Context, box: FrameLayout, sc: android.widget.ScrollView, edge: Int = 8) {
+        val pillW = dp(10).toFloat(); val pillH = dp(54).toFloat(); val gap = dp(6)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = accent }
         val grip = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = 0xFF140E00.toInt() }
         val h = object : View(ctx) {
@@ -2119,7 +2119,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         fun range(): Int = ((sc.getChildAt(0)?.height ?: 0) - sc.height).coerceAtLeast(0)
         fun track(): Float = (box.height - 2 * gap - pillH).coerceAtLeast(1f)
         sc.viewTreeObserver.addOnPreDrawListener {
-            val long = range() > dp(60)
+            val long = range() > maxOf(dp(200), sc.height / 2)
             val want = if (long) View.VISIBLE else View.GONE
             if (h.visibility != want) h.visibility = want
             if (long) h.translationY = gap + track() * (sc.scrollY.toFloat() / range()).coerceIn(0f, 1f)
@@ -2250,7 +2250,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         // the content fades out above the Done button instead of ending on a hard line
         val scrollBox = FrameLayout(ctx)
         scrollBox.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        attachHandle(ctx, scrollBox, scroll, 5)
+        attachHandle(ctx, scrollBox, scroll, 7)
         root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.bottomMargin = dp(4) })
         // a Done bar so the window can always be closed
         val doneRow = LinearLayout(ctx)
@@ -3156,8 +3156,8 @@ if(p){if(all){pws.forEach(function(e){setv(e,p)})}else if(pw){setv(pw,p)}}
 
     private fun showClearData() {
         val ctx = ContextThemeWrapper(act, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert)
-        val items = arrayOf("Cookies and site data", "Cache", "Back and forward history")
-        val on = booleanArrayOf(true, true, false)
+        val items = arrayOf("Cookies and site data", "Cache", "Back and forward history", "Shield statistics", "Query log")
+        val on = booleanArrayOf(true, true, false, false, false)
         AlertDialog.Builder(ctx).setTitle("Clear browsing data")
             .setMultiChoiceItems(items, on) { _, i, v -> on[i] = v }
             .setPositiveButton("Clear") { _, _ ->
@@ -3168,6 +3168,8 @@ if(p){if(all){pws.forEach(function(e){setv(e,p)})}else if(pw){setv(pw,p)}}
                 }
                 if (on[1]) (normalTabs + privateTabs).forEach { try { it.web.clearCache(true) } catch (e: Exception) { } }
                 if (on[2]) { (normalTabs + privateTabs).forEach { try { it.web.clearHistory(); it.web.clearFormData() } catch (e: Exception) { } }; suggest.clearVisited(); prefs.edit().remove("visited").apply() }
+                if (on[3]) { Shield.resetStats(); QueryLog.resetStats() }
+                if (on[4]) QueryLog.clear()
                 act.toast("Browsing data cleared")
             }
             .setNegativeButton("Cancel", null)

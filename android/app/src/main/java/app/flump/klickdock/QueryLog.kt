@@ -69,6 +69,13 @@ object QueryLog {
 
     @Synchronized fun clear() { items.clear() }
 
+    /** Wipes the saved hourly counts and top sites behind the Statistics tab. The list in the Query log tab is left alone. */
+    @Synchronized fun resetStats() {
+        pendTotal = 0L; pendBlocked = 0L; hostsDirty = false
+        cur = HashMap()
+        if (::prefs.isInitialized) prefs.edit().clear().apply()
+    }
+
     /** After the person blocks or unblocks a host, the rows for it in the log show the new state. */
     @Synchronized fun setBlockedFor(host: String, blocked: Boolean) { for (e in items) if (e.host == host) e.blocked = blocked }
 
