@@ -1809,7 +1809,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 return
             }
             t.errorShown = true
-            view.loadDataWithBaseURL(null, errorPage(t.url, why(error.errorCode, error.description?.toString() ?: "")), "text/html", "utf-8", null)
+            view.loadDataWithBaseURL(null, errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), extra = "<p style=\"opacity:.7;font-size:12px;margin:14px 0 0\">" + TextUtils.htmlEncode(AdProxy.noteFor(hostOf(t.url)) + ", code " + error.errorCode + (if (t.blocked > 0) ", " + t.blocked + " blocked on this page" else "")) + "</p>"), "text/html", "utf-8", null)
         }
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {

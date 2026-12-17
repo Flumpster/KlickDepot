@@ -27,6 +27,14 @@ object AdProxy {
 
     fun active() = installed
 
+    /** What the proxy last did to a host, kept for a minute so an error page can say if the proxy was involved. */
+    private val notes = ConcurrentHashMap<String, Pair<Long, String>>()
+    private fun note(host: String, what: String) { notes[host.lowercase()] = Pair(System.currentTimeMillis(), what) }
+    fun noteFor(host: String): String {
+        val n = notes[host.lowercase()] ?: return "Shield proxy: no problem seen for this site"
+        return if (System.currentTimeMillis() - n.first < 60000) "Shield proxy: " + n.second else "Shield proxy: no problem seen for this site"
+    }
+
     /** Hosts a tab has just opened as a page. The proxy never refuses these, so another tab's request can't block a page being opened. */
     private val pages = ConcurrentHashMap<String, Long>()
     private const val PAGE_HOLD = 3L * 60 * 1000
@@ -90,6 +98,23 @@ object AdProxy {
         marks.clear()
     }
 
+    /** Tries every address a site has, IPv4 first, a few seconds each. A VPN often has no IPv6 route or drops one address of a busy site, and a single try would fail the whole page. */
+    private fun openUpstream(host: String, port: Int): Socket {
+        val all = try { InetAddress.getAllByName(host).toList() } catch (e: Throwable) { note(host, "could not look the site up (" + e.javaClass.simpleName + ")"); throw e }
+        val list = all.sortedBy { if (it is java.net.Inet4Address) 0 else 1 }
+        var last: Throwable? = null
+        for ((i, a) in list.withIndex()) {
+            val s = Socket()
+            try {
+                s.tcpNoDelay = true
+                s.connect(InetSocketAddress(a, port), if (i == list.lastIndex) 12000 else 4000)
+                return s
+            } catch (e: Throwable) { last = e; try { s.close() } catch (x: Throwable) { } }
+        }
+        note(host, "could not connect (" + (last?.javaClass?.simpleName ?: "unknown") + ")")
+        throw last ?: java.io.IOException("no address")
+    }
+
     private fun readHead(ins: InputStream): String? {
         val sb = StringBuilder()
         var last4 = 0
@@ -132,14 +157,13 @@ object AdProxy {
                 path = (u.rawPath ?: "").ifEmpty { "/" } + (if (u.rawQuery != null) "?" + u.rawQuery else "")
             }
             if (refused(host)) {
+                note(host, "refused the connection (blocked host)")
                 // blocked: for a tunnel say yes and drop it so the connection fails, for plain http just drop it
                 if (tunnel) { cout.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray()); cout.flush() }
                 c.close()
                 return
             }
-            val s = Socket()
-            s.tcpNoDelay = true
-            s.connect(InetSocketAddress(host, port), 15000)
+            val s = openUpstream(host, port)
             up = s
             val uin = s.getInputStream()
             val uout = s.getOutputStream()

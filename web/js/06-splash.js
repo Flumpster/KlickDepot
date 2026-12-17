@@ -28,7 +28,7 @@ function splashLoadSound(){
     try {
       if (window.__SPLASH_SOUND) { res(window.__SPLASH_SOUND()); return; }
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) { res(null); return; }
-      const ctx = new AC();
+      let ctx; try { ctx = new AC({ latencyHint: "playback" }); } catch (e) { ctx = new AC(); }   // a bigger audio buffer, so a busy page can't make it crackle
       fetch("launch.mp3").then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no)))
         .then(buf => res({ ctx, buf })).catch(() => res(null));
     } catch (e) { res(null); }
@@ -37,8 +37,10 @@ function splashLoadSound(){
 function splashPlay(s){
   try {
     const { ctx, buf } = s; if (ctx.resume) ctx.resume();
-    const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; g.gain.value = 0.9;
-    src.connect(g); g.connect(ctx.destination); src.start(); splashCtx = ctx; splashSrc = src; splashGain = g;
+    const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf;
+    const t0 = ctx.currentTime + 0.2;   // start a little ahead so the first audio buffers are ready
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.9, t0 + 0.12);
+    src.connect(g); g.connect(ctx.destination); src.start(t0); splashCtx = ctx; splashSrc = src; splashGain = g;
     src.onended = () => { try { ctx.close(); } catch (e) {} if (splashCtx === ctx) { splashCtx = null; splashSrc = null; splashGain = null; } };
   } catch (e) {}
 }
