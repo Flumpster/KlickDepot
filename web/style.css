@@ -785,19 +785,21 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
 /* art, slide 3: nested folders, tags, a pin */
 .a3 .fo { position: absolute; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-weight: 700; font-size: 14px; opacity: 0; }
 .a3 .fo svg { width: 20px; height: 20px; color: var(--atxt); }
-.a3 .fo.f1 { left: 10px; top: 6px; width: 150px; } .a3 .fo.f2 { left: 40px; top: 58px; width: 150px; }
+.a3 .fo.f1 { left: 10px; top: 6px; width: 132px; } .a3 .fo.f2 { left: 34px; top: 58px; width: 132px; }
 .in-slide.on .a3 .fo.f1 { animation: inSlideIn 7s infinite; } .in-slide.on .a3 .fo.f2 { animation: inSlideIn 7s .5s infinite; }
 @keyframes inSlideIn { 0%, 3% { opacity: 0; transform: translateX(-24px); } 10%, 90% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; } }
 .a3 .tags { position: absolute; left: 10px; top: 124px; display: flex; }
 .a3 .tags em { opacity: 0; font-size: 13px; padding: 6px 12px; }
 .in-slide.on .a3 .tags em { animation: inPopTag 7s infinite; } .in-slide.on .a3 .tags em:nth-child(2) { animation-delay: .25s; } .in-slide.on .a3 .tags em:nth-child(3) { animation-delay: .5s; }
 @keyframes inPopTag { 0%, 22% { opacity: 0; transform: scale(.4); } 30% { opacity: 1; transform: scale(1.12); } 34%, 90% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; } }
-.a3 .pinw { position: absolute; right: 14px; top: 14px; width: 84px; text-align: center; }
-.a3 .pt { width: 76px; height: 76px; margin: 0 auto; border-radius: 22px; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; font-weight: 800; font-size: 34px; color: #4fb52e; box-shadow: var(--shadow); }
+.a3 .pinw { position: absolute; right: 8px; top: 10px; width: 100px; text-align: center; }
+.a3 .pt { width: 100px; margin: 0 auto; border-radius: 16px; overflow: hidden; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); text-align: left; }
+.a3 .pp { height: 54px; display: grid; place-items: center; font-weight: 800; font-size: 30px; color: #fff; background: linear-gradient(135deg, #2f8a5a, #6bbf3a); }
+.a3 .pt b { display: block; padding: 8px 10px 9px; font-size: 12.5px; font-weight: 700; }
 .a3 .pn { position: absolute; right: -6px; top: -16px; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #140e00; display: grid; place-items: center; opacity: 0; }
 .a3 .pn svg { width: 19px; height: 19px; }
 .a3 .pinw small { display: block; margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--muted); }
-.a3 .ringp { position: absolute; left: 4px; top: 0; width: 76px; height: 76px; border-radius: 22px; border: 2px solid var(--accent); opacity: 0; }
+.a3 .ringp { position: absolute; left: 0; top: 0; width: 100px; height: 86px; border-radius: 16px; border: 2px solid var(--accent); opacity: 0; }
 .in-slide.on .a3 .pn { animation: inPinDrop 7s infinite; } .in-slide.on .a3 .ringp { animation: inPinRing 7s infinite; } .in-slide.on .a3 .pt { animation: inTile 7s infinite; }
 @keyframes inPinDrop { 0%, 44% { opacity: 0; transform: translateY(-46px) rotate(-30deg); } 52% { opacity: 1; transform: translateY(4px) rotate(8deg); } 56%, 90% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; } }
 @keyframes inPinRing { 0%, 50% { opacity: 0; transform: scale(1); } 54% { opacity: .9; transform: scale(1); } 66% { opacity: 0; transform: scale(1.45); } 100% { opacity: 0; } }

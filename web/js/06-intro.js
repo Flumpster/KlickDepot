@@ -17,7 +17,7 @@ const INTRO_SLIDES = [
   { title: 'Keep it organised', text: 'Put links in folders, even folders inside folders. Add tags to find things fast and pin your favourites to the top.',
     art: '<div class="ia a3"><div class="fo f1">' + IC.folder + '<span>Dev</span></div><div class="fo f2">' + IC.folder + '<span>Tools</span></div>' +
       '<div class="tags"><em>code</em><em>reference</em><em>android</em></div>' +
-      '<div class="pinw"><div class="pt">G</div><div class="pn">' + IC.pin + '</div><i class="ringp"></i><small>Pinned</small></div></div>' },
+      '<div class="pinw"><div class="pt"><div class="pp">G</div><b>GitHub</b></div><div class="pn">' + IC.pin + '</div><i class="ringp"></i><small>Pinned</small></div></div>' },
   { title: 'Drag to reorder', text: 'Tap Reorder, then hold a card and drag it where you like. Drop it on the Pinned row to pin it.',
     art: '<div class="ia a6"><div class="dg"><div class="dc cA"><div class="til" style="--g:#3b6cf4,#8a4bd8">A</div><b>Arch Linux</b></div><div class="dc cB"><div class="til" style="--g:#ef5b5b,#ffb224">D</div><b>Debian</b></div><div class="dc cC"><div class="til" style="--g:#4cd6a0,#3b6cf4">R</div><b>Rust Programming</b></div></div><div class="fing"><i></i></div></div>' },
   { title: 'Nest folders by dragging', text: 'In the sidebar, drag a folder onto another to put it inside. Drag it to the bar at the bottom to bring it back out.',

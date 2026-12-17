@@ -23,25 +23,24 @@ function settingsDialog(){
   const s = db.settings;
   const html =
     '<div class="sect">Appearance</div><div class="fld"><span class="lbl">Theme</span>' + segHtml("sTheme", [["system", "Device"], ["dark", "Dark"], ["light", "Light"]], s.theme) + '</div>' +
-    '<div class="sect">Opening links</div><div class="fld"><span class="lbl">Tap a link to open it in</span>' + segHtml("sOpen", [["internal", "KlickDock"], ["external", "External browser"], ["ask", "Ask"]], s.openMode) + '<span class="hint">A link can have its own choice, set when you edit it.</span></div>' +
-    (SHOW_NAT ? toggleHtml("sChooser", "Pick the external browser each time", "Shows Android’s list of browsers instead of using your default", s.chooser) : "") +
-    (SHOW_NAT ? toggleHtml("sDesktop", "Desktop sites by default", "The built-in browser asks every new tab for the desktop version of a site. A tab’s menu can still switch it back.", s.desktop) : "") +
+    toggleHtml("sPinIcons", "Show pinned links as icons", "Off shows the Pinned row as cards. On shows small icon tiles.", !s.pinCards) +
     '<div class="fld"><span class="lbl">Launch animation</span>' + segHtml("sSplash", [["on", "On"], ["day", "Off for a day"], ["week", "Off for a week"], ["off", "Off"]], splashChoice()) + '<span class="hint">A short logo animation when KlickDock opens. Tap it to skip.</span></div>' +
     toggleHtml("sSplashSound", "Launch sound", "A short jingle with the launch animation", s.splashSound !== false) +
-    toggleHtml("sPinCards", "Show pinned links as cards", "The Pinned row uses cards instead of small tiles", !!s.pinCards) +
-    (SHOW_NAT ? toggleHtml("sAdblock", "Shield", "Blocks ads and trackers in the built-in browser. Lists and rules are in Shield, from a tab’s menu.", (typeof nat("adblockOn") === "boolean" ? nat("adblockOn") : s.adblock !== false)) : "") +
-    (SHOW_NAT ? toggleHtml("sClip", "Offer to save copied links", "Shows a suggestion when you copy a web address and open KlickDock", s.clip) : "") +
-    (SHOW_NAT ? '<div class="sect">Private</div>' + toggleHtml("sPriv", "Show the private folder", "Shows a locked Private folder in Folders, at the top until you move it. Hiding it locks it first.", s.showPriv !== false) + toggleHtml("sPrivPins", "Private folder pins", "Shows the private folder’s pinned links on the new tab page in private mode. Off by default.", !!s.privPins) + '<div class="fld"><label for="sLock">Ask for your fingerprint or PIN</label><select class="field" id="sLock"><option value="always"' + (s.lockWhen === "always" ? " selected" : "") + '>Every time</option><option value="away"' + (s.lockWhen === "away" ? " selected" : "") + '>After a few minutes away</option><option value="restart"' + (s.lockWhen === "restart" ? " selected" : "") + '>Only when the app restarts</option></select><div class="hint muted" style="font-size:12.5px;margin-top:6px">Applies to private browsing and the private folder. Private tabs are closed and cleared when the lock comes due.</div></div>' : "") +
+    '<div class="sect">Opening links</div><div class="fld"><span class="lbl">Tap a link to open it in</span>' + segHtml("sOpen", [["internal", "KlickDock"], ["external", "External browser"], ["ask", "Ask"]], s.openMode) + '<span class="hint">A link can have its own choice, set when you edit it.</span></div>' +
+    (SHOW_NAT ? toggleHtml("sChooser", "Pick the external browser each time", "Shows Android’s list of browsers instead of using your default", s.chooser) : "") +
+    (SHOW_NAT ? '<div class="sect">Browser</div>' + toggleHtml("sAdblock", "Shield", "Blocks ads and trackers in the built-in browser. Lists and rules are in Shield, from a tab’s menu.", (typeof nat("adblockOn") === "boolean" ? nat("adblockOn") : s.adblock !== false)) + toggleHtml("sDesktop", "Desktop sites by default", "The built-in browser asks every new tab for the desktop version of a site. A tab’s menu can still switch it back.", s.desktop) : "") +
+    (SHOW_NAT ? '<div class="sect">Saving links</div>' + toggleHtml("sClip", "Offer to save copied links", "Shows a suggestion when you copy a web address and open KlickDock", s.clip) : "") +
+    (SHOW_NAT ? '<div class="sect">Private</div>' + toggleHtml("sPriv", "Show the private folder", "Shows a locked Private folder at the bottom of Folders. Hiding it locks it first.", s.showPriv !== false) + toggleHtml("sPrivPins", "Private folder pins", "Shows the private folder’s pinned links on the new tab page in private mode. Off by default.", !!s.privPins) + '<div class="fld"><label for="sLock">Ask for your fingerprint or PIN</label><select class="field" id="sLock"><option value="always"' + (s.lockWhen === "always" ? " selected" : "") + '>Every time</option><option value="away"' + (s.lockWhen === "away" ? " selected" : "") + '>After a few minutes away</option><option value="restart"' + (s.lockWhen === "restart" ? " selected" : "") + '>Only when the app restarts</option></select><div class="hint muted" style="font-size:12.5px;margin-top:6px">Applies to private browsing and the private folder. Private tabs are closed and cleared when the lock comes due.</div></div>' : "") +
     '<div class="sect">Your data</div><div class="menu-list"><button class="mi" data-s="backup">' + IC.download + '<span>Backup and restore</span></button><button class="mi danger" data-s="wipe">' + IC.trash + '<span>Reset everything</span></button></div>';
   const m = modal({ title: "Settings", body: html, wide: true, actions: [{ label: "Done", cls: "pri" }] });
   bindSeg(m.body, "sTheme", v => { s.theme = v; persist(); applyTheme(); });
   bindSeg(m.body, "sOpen", v => { s.openMode = v; persist(); });
   bindSeg(m.body, "sSplash", v => setSplashChoice(v));
   bindToggle(m.body, "sSplashSound", on => { s.splashSound = on; persist(); });
+  bindToggle(m.body, "sPinIcons", on => { s.pinCards = !on; persist(); render(); });
   if (SHOW_NAT) {
     bindToggle(m.body, "sChooser", on => { s.chooser = on; persist(); nat("setChooser", on); });
     bindToggle(m.body, "sDesktop", on => { s.desktop = on; persist(); pushEngine(); });
-    bindToggle(m.body, "sPinCards", on => { s.pinCards = on; persist(); render(); });
     bindToggle(m.body, "sAdblock", on => { s.adblock = on; persist(); nat("setAdblock", on); });
     bindToggle(m.body, "sClip", on => { s.clip = on; persist(); });
     bindToggle(m.body, "sPrivPins", on => { s.privPins = on; persist(); if (!on) nat("setStartPriv", ""); });

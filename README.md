@@ -17,7 +17,7 @@ Android &nbsp;|&nbsp; Dark and light themes &nbsp;|&nbsp; Phone and tablet layou
 
 ## What is it?
 
-**KlickDock** is a link manager. Save the links you care about, sort them into folders, tag them, keep notes on them, and open any of them in the app's own tabbed browser or in whatever browser you like. Your links stay on your device. There is no account, no ads and no tracking.
+**KlickDock** is a link manager. Save the links you care about, sort them into folders, tag them, keep notes on them, and open any of them in the app's own tabbed browser or in whatever browser you like. There is also a built-in **password manager**, so your logins live next to your links. Everything stays on your device. There is no account, no ads and no tracking.
 
 Tap the **+** button (or share a link to KlickDock from any app), and the link is saved with its title, a preview and an icon fetched from the page.
 
@@ -55,6 +55,22 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pictures-light.png"><img src="docs/screenshots/pictures.png" alt="Card picture and pin icon" width="420"></picture></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/image-edit-light.png"><img src="docs/screenshots/image-edit.png" alt="Editing a card picture" width="420"></picture></td>
   </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/backup-light.png"><img src="docs/screenshots/backup.png" alt="Backup and restore" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tour-light.png"><img src="docs/screenshots/tour.png" alt="The welcome tour" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-home-light.png"><img src="docs/screenshots/vault-home.png" alt="Password vault: My vault" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-logins-light.png"><img src="docs/screenshots/vault-logins.png" alt="Password vault: logins" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-item-light.png"><img src="docs/screenshots/vault-item.png" alt="Password vault: a login" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-edit-light.png"><img src="docs/screenshots/vault-edit.png" alt="Password vault: editing a login" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-generator-light.png"><img src="docs/screenshots/vault-generator.png" alt="Password generator" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-settings-light.png"><img src="docs/screenshots/vault-settings.png" alt="Password vault: security settings" width="420"></picture></td>
+  </tr>
 </table>
 
 <br>
@@ -66,6 +82,11 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-1-light.png"><img src="docs/screenshots/phone-1.png" alt="Phone: your library" width="280"></picture></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-2-light.png"><img src="docs/screenshots/phone-2.png" alt="Phone: reading list" width="280"></picture></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-3-light.png"><img src="docs/screenshots/phone-3.png" alt="Phone: menu and folders" width="280"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-4-light.png"><img src="docs/screenshots/phone-4.png" alt="Phone: password vault" width="280"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-5-light.png"><img src="docs/screenshots/phone-5.png" alt="Phone: generator" width="280"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-6-light.png"><img src="docs/screenshots/phone-6.png" alt="Phone: a login" width="280"></picture></td>
   </tr>
 </table>
 
@@ -96,14 +117,25 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/folders.png"><img src="docs/screenshots/folders-light.png" alt="Folders" width="420"></picture></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings.png"><img src="docs/screenshots/settings-light.png" alt="Settings" width="420"></picture></td>
   </tr>
-</table>
-
-<br>
-
-<table>
   <tr>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pictures.png"><img src="docs/screenshots/pictures-light.png" alt="Card picture and pin icon" width="420"></picture></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/image-edit.png"><img src="docs/screenshots/image-edit-light.png" alt="Editing a card picture" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/backup.png"><img src="docs/screenshots/backup-light.png" alt="Backup and restore" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tour.png"><img src="docs/screenshots/tour-light.png" alt="The welcome tour" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-home.png"><img src="docs/screenshots/vault-home-light.png" alt="Password vault: My vault" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-logins.png"><img src="docs/screenshots/vault-logins-light.png" alt="Password vault: logins" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-item.png"><img src="docs/screenshots/vault-item-light.png" alt="Password vault: a login" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-edit.png"><img src="docs/screenshots/vault-edit-light.png" alt="Password vault: editing a login" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-generator.png"><img src="docs/screenshots/vault-generator-light.png" alt="Password generator" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-settings.png"><img src="docs/screenshots/vault-settings-light.png" alt="Password vault: security settings" width="420"></picture></td>
   </tr>
 </table>
 
@@ -116,6 +148,11 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-1.png"><img src="docs/screenshots/phone-1-light.png" alt="Phone: your library" width="280"></picture></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-2.png"><img src="docs/screenshots/phone-2-light.png" alt="Phone: reading list" width="280"></picture></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-3.png"><img src="docs/screenshots/phone-3-light.png" alt="Phone: menu and folders" width="280"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-4.png"><img src="docs/screenshots/phone-4-light.png" alt="Phone: password vault" width="280"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-5.png"><img src="docs/screenshots/phone-5-light.png" alt="Phone: generator" width="280"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-6.png"><img src="docs/screenshots/phone-6-light.png" alt="Phone: a login" width="280"></picture></td>
   </tr>
 </table>
 
@@ -134,7 +171,7 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 ### Sorting them
 - **Folders inside folders**, as many as you like. Drag a folder onto another to nest it, or onto the bar at the bottom to bring it back to the top level.
 - **Tags.** Add as many as you want to a link and tap one to see everything with it.
-- **Pin your favourites.** Pinned links get a row at the top of each folder. A setting in Settings shows them as cards instead of small tiles.
+- **Pin your favourites.** Pinned links get a row of cards at the top of each folder. A setting in Settings switches them to small icon tiles.
 - **Reorder** links and folders by dragging, and drag links in or out of the Pinned row. The card you carry follows your finger as a small copy of itself.
 - **Search** covers titles, addresses, tags, notes and folders as you type.
 - **Sort** by newest, oldest, A to Z, most opened or recently opened.
@@ -165,7 +202,19 @@ The **Shield** in the browser menu shows what has been blocked on the page, this
 - **Camera, microphone and location.** When a site asks, you get a box with Allow and Block. In the Shield you can switch each to Ask, Always or Off. Blocked requests are counted.
 
 ### Private folder
-- A locked **Private folder** for links you want kept apart. It opens with your fingerprint, face or PIN, and it is left out of normal backups. It can be hidden in Settings.
+- A locked **Private folder** for links you want kept apart. It sits at the bottom of the Folders list and opens with your fingerprint, face or PIN. It is left out of normal backups and can be hidden in Settings.
+
+### Password manager
+A password vault inside KlickDock. It works on your device only: no account, no server and no syncing.
+- **Looks familiar.** **My vault** lists your items by type (Login, Card, Identity, Secure note) and by folder, with **My vault**, **Generator** and **Settings** along the bottom and a round **+** button for new items.
+- **Logins, cards, identities and secure notes**, with favourites, folders, search, your own extra fields and a verification code (TOTP) that counts down on screen. Passwords are hidden until you tap the eye, and copying is one tap.
+- **Password generator.** Make a password, a passphrase or a username. Pick the length and what goes in, leave out look-alike characters, and watch the strength meter. **Create login with this** starts a new item with the result.
+- **Locked with a master password** that is never stored. Your items are scrambled with strong encryption (AES-256) using a key made from that password. If you forget it, nobody can get the passwords back, so keep it safe.
+- **Choose how it unlocks.** Master password only, your fingerprint, face or PIN as well, and a timeout of your choice (or the same as the Private folder). **Lock now** is one tap away.
+- **Autofill in KlickDock's browser.** When you open a sign-in page the browser offers the matching login. Autofill works on secure (https) pages only and never in private tabs. When you sign in somewhere new, it asks if you want to save the login. You can choose how sites are matched, block sites from autofill and copy the verification code automatically.
+- **Import and export.** Bring your passwords in from a Bitwarden file (plain or password protected) or a CSV from another manager. Export gives a password protected file.
+- **Backups.** The vault goes into encrypted backups too, and is still locked by its own master password.
+- **Screen capture** can be switched off for the vault.
 
 ### Keeping it tidy
 - **Link checker** finds links that no longer work and links that moved, and lets you fix or delete them in one tap.
@@ -175,14 +224,17 @@ The **Shield** in the browser menu shows what has been blocked on the page, this
 - **Undo** after deleting, merging or moving.
 
 ### Backup and import
-- **Back up** everything to a file you choose, and restore it any time. Choose a normal backup or one **encrypted with a passphrase** (the only kind that includes the Private folder).
+- **Back up** to a `.kdz` file you choose and restore it any time. Choose a normal backup or one **encrypted with a passphrase**. The encrypted one is the only kind that can include the Private folder and your passwords.
+- **Pick what goes in.** The backup box has tick boxes for your links and folders, your settings, the Private folder and your passwords. The restore list works the same way.
 - **Send a backup to the cloud** through Android's share list.
 - **Import bookmarks** from Chrome, Firefox or Edge, or paste a list of links. Folders and tags come across.
 - **Export** back out as browser bookmarks.
 - **Safety copies.** The app keeps its own copies of your library, so an empty or damaged library can never overwrite your saved links.
+- **Reset everything** in Settings wipes the app back to a fresh install, which is handy before you hand a device on.
 
 ### Look and feel
 - **A welcome tour** for new users: animated slides that show saving, organising, dragging, selecting, opening and editing pictures, then a short spotlight tour of the real buttons. Replay it any time from the menu under **Welcome tour**.
+- **A launch animation** with an optional sound. Tap to skip it, or turn it off for a day, a week or for good in Settings.
 - Dark and light themes, following your device or set by hand. The browser menu has a **Theme** item (Device, Dark or Light) so you can switch without leaving the browser.
 - Phone layout with a slide-out menu, and a two-pane layout on tablets.
 - **About** has its own item in the menu with the version, a check for updates and the links.
@@ -205,6 +257,7 @@ Grab the latest build from the **[Releases page](../../releases/latest)**.
 - Your links, folders and settings are stored on your own device. Nothing is sent anywhere except the pages you ask it to open or check.
 - Previews, link checks and updates go straight from your device to the sites and to GitHub. The ad filter lists come from the uBlock Origin and EasyList sites. The Shield counters stay on your device.
 - The Private folder is a lock on the screen, not encryption, and it is not kept in normal backups, so use an encrypted backup if you want it saved.
+- The password vault is different. It is encrypted on your device, and only your master password can open it. It is kept in encrypted backups only.
 - The app is a native Android shell around a web interface. The built-in browser is made of native Android web views, one per tab, and the pages in it never get access to the app's own data.
 
 ## Building it yourself

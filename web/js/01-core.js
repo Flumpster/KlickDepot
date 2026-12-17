@@ -106,7 +106,7 @@ const plural = (n, a, b) => n + " " + (n === 1 ? a : (b || a + "s"));
 
 // ---- saved data ----
 const KEY = "kd1";
-const DEFAULTS = { lockWhen: "away", theme: "system", openMode: "internal", chooser: false, clip: true, showPriv: true, pinCards: false, adblock: true, privPins: false, fullscreen: false, view: "cards", sort: "new", engine: "ddg", lastBackup: 0, splash: "on", splashUntil: 0 };
+const DEFAULTS = { lockWhen: "away", theme: "system", openMode: "internal", chooser: false, clip: true, showPriv: true, pinCards: true, adblock: true, privPins: false, fullscreen: false, view: "cards", sort: "new", engine: "ddg", lastBackup: 0, splash: "on", splashUntil: 0 };
 let db = { v: 1, links: [], folders: [], settings: { ...DEFAULTS }, trash: [] };
 function fixLink(l){
   if (!l || typeof l !== "object") return null;
