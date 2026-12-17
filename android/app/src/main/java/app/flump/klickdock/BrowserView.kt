@@ -151,12 +151,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     // private mode has its own violet look, in light and dark
     private val bgC: Int get() = if (priv) (if (light) 0xFFF1EDFA.toInt() else 0xFF1D1630.toInt()) else if (light) 0xFFE8E4DA.toInt() else 0xFF0F1115.toInt()
     private val barC: Int get() = if (priv) (if (light) 0xFFFFFFFF.toInt() else 0xFF2A2140.toInt()) else if (light) 0xFFDCD6C8.toInt() else 0xFF171A21.toInt()
-    private val chipC: Int get() = if (priv) (if (light) 0xFFEAE4F7.toInt() else 0xFF3A2F57.toInt()) else if (light) 0xFFFFFFFF.toInt() else 0xFF1E222B.toInt()
+    private val chipC: Int get() = if (priv) (if (light) 0xFFEAE4F7.toInt() else 0xFF3A2F57.toInt()) else if (light) 0xFFF7F5F0.toInt() else 0xFF1E222B.toInt()
     /** Cards and chips in the Shield windows: light beige in the light theme, like the cards in the app's pages. */
     private val cardC: Int get() = if (priv) chipC else if (light) 0xFFF7F5F0.toInt() else chipC
     /** The Shield windows themselves: the same beige as the dialogs in the app's pages. */
     private val sheetC: Int get() = if (priv) barC else if (light) 0xFFF2EFE8.toInt() else barC
-    private val chipOnC: Int get() = if (priv) (if (light) 0xFFDDD3F2.toInt() else 0xFF4A3D6E.toInt()) else if (light) 0xFFFFFFFF.toInt() else 0xFF2B303C.toInt()
+    private val chipOnC: Int get() = if (priv) (if (light) 0xFFDDD3F2.toInt() else 0xFF4A3D6E.toInt()) else if (light) 0xFFEDE8DC.toInt() else 0xFF2B303C.toInt()
     private val inkC: Int get() = if (priv) (if (light) 0xFF1E1633.toInt() else 0xFFEAE6F7.toInt()) else if (light) 0xFF14161C.toInt() else 0xFFEEF1F6.toInt()
     private val mutedC: Int get() = if (priv) (if (light) 0xFF6A5F8C.toInt() else 0xFFB9AEDB.toInt()) else if (light) 0xFF3A4050.toInt() else 0xFF98A1B3.toInt()
     private val lineC: Int get() = if (priv) (if (light) 0xFFD9D0EE.toInt() else 0xFF3F3460.toInt()) else if (light) 0xFFA89F8A.toInt() else 0xFF2A2F3A.toInt()
