@@ -68,11 +68,11 @@ function boot(){
   $("fab").innerHTML = IC.plus + '<span>Add link</span>';
   applyTheme(); pushEngine(); pushHues(); nat("setLock", db.settings.lockWhen || "away");
   bindList();
-  render();
   checkSafety();
+  if (!window.__DEMO) { if ((db.settings.introDone || db.links.length) && splashWanted()) showSplash(); maybeIntro(); }   // a first run goes straight to the welcome slides, with no flash of the empty library
+  render();
   getAppVersion().then(v => { appVersion = v; setTimeout(atStart, 1000); });
   setTimeout(() => { window.__shared(); checkClipboard(); }, 400);
-  if (!window.__DEMO) setTimeout(maybeIntro, 700);
   nat("pageReady");
 }
 boot();

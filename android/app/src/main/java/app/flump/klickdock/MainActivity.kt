@@ -88,10 +88,10 @@ class MainActivity : Activity() {
 
     // Serves the interface files (index.html, style.css and the js/ folder) from the app's assets.
     private fun appPage(path: String): WebResourceResponse? {
-        if (!Regex("^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\\.(html|css|js)$").matches(path)) return null
-        val mime = when (path.substringAfterLast('.')) { "html" -> "text/html"; "css" -> "text/css"; else -> "text/javascript" }
+        if (!Regex("^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\\.(html|css|js|mp3)$").matches(path)) return null
+        val mime = when (path.substringAfterLast('.')) { "html" -> "text/html"; "css" -> "text/css"; "mp3" -> "audio/mpeg"; else -> "text/javascript" }
         val stream = try { assets.open(path) } catch (e: java.io.IOException) { return null }
-        val r = WebResourceResponse(mime, "utf-8", stream)
+        val r = WebResourceResponse(mime, if (mime == "audio/mpeg") null else "utf-8", stream)
         r.responseHeaders = mapOf("Cache-Control" to "no-cache")
         return r
     }
@@ -109,6 +109,7 @@ class MainActivity : Activity() {
         val s = web.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
+        s.mediaPlaybackRequiresUserGesture = false   // the launch jingle plays without a tap
         s.allowFileAccess = false
         s.allowContentAccess = false
         // link previews and icons come from all over the web, some of them over plain http

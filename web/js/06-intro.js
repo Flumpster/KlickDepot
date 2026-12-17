@@ -48,7 +48,7 @@ function startIntro(){
   nat("hideBrowser");   // a browser restored with its old tabs would cover the tour
   if (introM) return;
   const el = document.createElement("div");
-  el.className = "intro"; el.id = "intro"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Welcome to KlickDock");
+  el.className = "intro" + (introAuto ? " now" : ""); el.id = "intro"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Welcome to KlickDock");
   const N = INTRO_SLIDES.length; let idx = 0, drag = null;
   el.innerHTML = '<div class="in-bg"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div>' +
     '<button class="in-skip" type="button">Skip</button>' +
@@ -79,9 +79,10 @@ function startIntro(){
     if (introAuto) { introAuto = false; addDemoLinks(); }
     persist();
     el.classList.add("out");
-    const k = modals.indexOf(introM); if (k >= 0) modals.splice(k, 1);
+    const im = introM, drop = () => { const k = modals.indexOf(im); if (k >= 0) modals.splice(k, 1); };
+    if (!tour) drop();   // with a tour coming, the intro keeps the box slot until the tour has it, so an update prompt can't pop up in between
     introM = null; removeEventListener("resize", fit); removeEventListener("keydown", keys, true);
-    setTimeout(() => { el.remove(); if (tour) setTimeout(startTour, 200); }, 380);
+    setTimeout(() => { el.remove(); if (tour) setTimeout(() => { startTour(); drop(); }, 200); }, 380);
   }
   function keys(e){
     if (e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); idx < N - 1 ? show(idx + 1) : done(true); }

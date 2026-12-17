@@ -26,6 +26,8 @@ function settingsDialog(){
     '<div class="sect">Opening links</div><div class="fld"><span class="lbl">Tap a link to open it in</span>' + segHtml("sOpen", [["internal", "KlickDock"], ["external", "External browser"], ["ask", "Ask"]], s.openMode) + '<span class="hint">A link can have its own choice, set when you edit it.</span></div>' +
     (SHOW_NAT ? toggleHtml("sChooser", "Pick the external browser each time", "Shows Android’s list of browsers instead of using your default", s.chooser) : "") +
     (SHOW_NAT ? toggleHtml("sDesktop", "Desktop sites by default", "The built-in browser asks every new tab for the desktop version of a site. A tab’s menu can still switch it back.", s.desktop) : "") +
+    '<div class="fld"><span class="lbl">Launch animation</span>' + segHtml("sSplash", [["on", "On"], ["day", "Off for a day"], ["week", "Off for a week"], ["off", "Off"]], splashChoice()) + '<span class="hint">A short logo animation when KlickDock opens. Tap it to skip.</span></div>' +
+    toggleHtml("sSplashSound", "Launch sound", "A short jingle with the launch animation", s.splashSound !== false) +
     toggleHtml("sPinCards", "Show pinned links as cards", "The Pinned row uses cards instead of small tiles", !!s.pinCards) +
     (SHOW_NAT ? toggleHtml("sAdblock", "Block ads and trackers", "Uses the uBlock Origin and EasyList filter lists in the built-in browser. The lists download in the background and refresh every few days. A tab’s menu can turn it off for one site.", (typeof nat("adblockOn") === "boolean" ? nat("adblockOn") : s.adblock !== false)) : "") +
     (SHOW_NAT ? toggleHtml("sClip", "Offer to save copied links", "Shows a suggestion when you copy a web address and open KlickDock", s.clip) : "") +
@@ -34,6 +36,8 @@ function settingsDialog(){
   const m = modal({ title: "Settings", body: html, wide: true, actions: [{ label: "Done", cls: "pri" }] });
   bindSeg(m.body, "sTheme", v => { s.theme = v; persist(); applyTheme(); });
   bindSeg(m.body, "sOpen", v => { s.openMode = v; persist(); });
+  bindSeg(m.body, "sSplash", v => setSplashChoice(v));
+  bindToggle(m.body, "sSplashSound", on => { s.splashSound = on; persist(); });
   if (SHOW_NAT) {
     bindToggle(m.body, "sChooser", on => { s.chooser = on; persist(); nat("setChooser", on); });
     bindToggle(m.body, "sDesktop", on => { s.desktop = on; persist(); pushEngine(); });
