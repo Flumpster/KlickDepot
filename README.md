@@ -23,6 +23,56 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 
 ## Screenshots
 
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/theme-btn-dark.png"><img src="docs/theme-btn-light.png" alt="See it in the other theme" height="64"></picture></summary>
+
+<br>
+
+<div align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library-light.png"><img src="docs/screenshots/library.png" alt="Your library in KlickDock" width="760"></picture>
+</div>
+
+<br>
+
+<table>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/edit-light.png"><img src="docs/screenshots/edit.png" alt="Adding a link" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/launcher-light.png"><img src="docs/screenshots/launcher.png" alt="Launcher view with pinned links" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/reading-light.png"><img src="docs/screenshots/reading.png" alt="Reading list" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/select-light.png"><img src="docs/screenshots/select.png" alt="Selecting several links" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dead-light.png"><img src="docs/screenshots/dead.png" alt="Dead and moved links" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dupes-light.png"><img src="docs/screenshots/dupes.png" alt="Merging duplicates" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/folders-light.png"><img src="docs/screenshots/folders.png" alt="Folders" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-light.png"><img src="docs/screenshots/settings.png" alt="Settings" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pictures-light.png"><img src="docs/screenshots/pictures.png" alt="Card picture and pin icon" width="420"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/image-edit-light.png"><img src="docs/screenshots/image-edit.png" alt="Editing a card picture" width="420"></picture></td>
+  </tr>
+</table>
+
+<br>
+
+<div align="center">
+
+<table>
+  <tr>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-1-light.png"><img src="docs/screenshots/phone-1.png" alt="Phone: your library" width="280"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-2-light.png"><img src="docs/screenshots/phone-2.png" alt="Phone: reading list" width="280"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-3-light.png"><img src="docs/screenshots/phone-3.png" alt="Phone: menu and folders" width="280"></picture></td>
+  </tr>
+</table>
+
+</div>
+
+</details>
+
 <div align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library.png"><img src="docs/screenshots/library-light.png" alt="Your library in KlickDock" width="760"></picture>
 </div>
@@ -77,29 +127,29 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 - **Add a link** by typing it, pasting it, or sharing it to KlickDock from any app. When you copy a link, a small bar offers to save it.
 - Titles, descriptions, previews and icons are fetched from the page itself. Tracking parts of the address are stripped.
 - **Write a note** on any link.
-- **Make it yours.** Give a link a colour, your own card picture (move and zoom it), or a pin icon for the launcher. "Page picture" fetches the page's picture again.
+- **Make it yours.** Give a link a colour, your own card picture or a pin icon for the launcher. A built-in picture editor lets you move, zoom, rotate and flip the picture, change its brightness, contrast and colour, and add text. "Page picture" fetches the page's picture again.
 - **Reading list.** Mark links to read later. They show as unread until you open them.
 - **Labels on every card.** Small labels show Note, Read, Unread, Moved and Dead. When there isn't room for them all beside the menu button they fold into a **+N** chip, and tapping it lists them.
 
 ### Sorting them
-- **Folders inside folders**, as many as you like.
+- **Folders inside folders**, as many as you like. Drag a folder onto another to nest it, or onto the bar at the bottom to bring it back to the top level.
 - **Tags.** Add as many as you want to a link and tap one to see everything with it.
 - **Pin your favourites.** Pinned links get a row at the top of each folder. A setting in Settings shows them as cards instead of small tiles.
-- **Reorder** links and folders by dragging, and drag links in or out of the Pinned row.
+- **Reorder** links and folders by dragging, and drag links in or out of the Pinned row. The card you carry follows your finger as a small copy of itself.
 - **Search** covers titles, addresses, tags, notes and folders as you type.
 - **Sort** by newest, oldest, A to Z, most opened or recently opened.
 - **Cards, list or launcher.** The buttons next to Sort switch the layout. It remembers your choice.
 - **Select several links** (long-press one) to move, tag, pin, add to the reading list, delete or open them together.
 
 ### Opening links
-- **Open in the built-in browser** with tabs, back and forward, a search or address bar, desktop site, downloads you choose where to save, and tabs that are remembered after a restart. A new tab shows a start page with your pinned links, and a shield at the bottom with how much has been blocked this week. Tap the shield to open the Shield panel.
+- **Open in the built-in browser** with tabs, back and forward, a search or address bar, desktop site, downloads you choose where to save, and tabs that are remembered after a restart. A new tab shows a start page with your pinned links, and a shield at the bottom with how much has been blocked this week. Tap the shield to open the Shield panel. The address bar fills in as you type from your saved links and the sites you have visited (private tabs suggest from your library only). When tabs are open, the button at the top right of the library turns amber with the tab count and takes you back to the browser.
 - **Private browsing.** A separate set of private tabs that leave nothing behind, are hidden from recent apps and can't be screenshotted.
 - **Open in another browser.** Choose Chrome, Firefox or anything else installed, or let Android ask each time. Set a default for everything or a different choice for a single link.
 - **Open all.** Select links and tap Open, or tap **Open all** on a folder page (subfolders included). Choose the built-in browser or your other browser.
-- **Ad and tracker blocking** in the built-in browser, using the same filter lists as uBlock Origin and EasyList. The lists download in the background and refresh every few days. Turn it off in Settings, or for one site from the tab's menu. Video ads and advanced uBlock rules are not covered.
+- **Ad and tracker blocking** in the built-in browser, using the same filter lists as uBlock Origin and EasyList. The lists download in the background and refresh every few days. Turn it off in Settings, or for one site from the tab's menu. Blocked requests fail the way they do in uBlock Origin. Open the filters window from the Shield panel to switch lists on or off, add your own lists and rules, and see statistics and a log of what was blocked. Video ads are not covered.
 - **Pop-up blocking.** Spam tabs that a page opens on its own are closed before you see them, and a tab you opened by tapping a link still works.
 - **Cookie banners** are hidden with the uBlock Origin cookie notices list.
-- On wide screens the browser menu can move the tabs from the top to the side.
+- On wide screens the tabs can sit along the top or down the side. **Desktop site** and **Full screen** are in the browser menu, and desktop sites can be the default in Settings.
 - If a page can't be reached you get a clear page with **Try again** and **Open in another browser**.
 - Pages on your own network (such as a router or a PS5 web page) work too. Android asks once for permission to reach local devices.
 
@@ -120,6 +170,8 @@ The **Shield** in the browser menu shows what has been blocked on the page, this
 ### Keeping it tidy
 - **Link checker** finds links that no longer work and links that moved, and lets you fix or delete them in one tap.
 - **Duplicates.** Spots the same page saved twice, even with tracking parts or a trailing slash, and merges the copies, keeping every tag and note.
+- **Trash.** Deleted links go to Trash first, where you can restore them or delete them for good.
+- **Moved links** are listed apart from dead links.
 - **Undo** after deleting, merging or moving.
 
 ### Backup and import
@@ -127,6 +179,7 @@ The **Shield** in the browser menu shows what has been blocked on the page, this
 - **Send a backup to the cloud** through Android's share list.
 - **Import bookmarks** from Chrome, Firefox or Edge, or paste a list of links. Folders and tags come across.
 - **Export** back out as browser bookmarks.
+- **Safety copies.** The app keeps its own copies of your library, so an empty or damaged library can never overwrite your saved links.
 
 ### Look and feel
 - Dark and light themes, following your device or set by hand. The browser menu has a **Theme** item (Device, Dark or Light) so you can switch without leaving the browser.
