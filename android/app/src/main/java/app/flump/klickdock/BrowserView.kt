@@ -103,6 +103,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // the error page is a built-in page, so reload must load the real address again
         var errorShown = false
         var retries = 0
+        var pendingTitle: String? = null
         // the address a page load started from, before any redirect. A retry starts again from here, like typing it in again does
         @Volatile var firstUrl = ""
     }
@@ -1663,7 +1664,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (resources.configuration.screenWidthDp < 600) items.add(MItem("Share", null, hasPage) { act.shareText(shareUrl, t.title) })
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         items.add(MItem("# Protection") { })
-        items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page", tog = { v -> setAdblock(v); postDelayed({ openMenu(t, state) }, 150) }, togOn = adsOn) { showShield(t) })
+        items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page) { showShield(t) })
         if (adsOn) {
             val ph = AdEngine.hostOf(url).ifEmpty { try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" } }
             val off = ph.isNotEmpty() && siteOff(ph, t.priv)
@@ -1740,7 +1741,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 return false
             }
             if (scheme == "kd") {
-                if (u.host == "retry") { t.web.loadUrl(cleanUrl(t, t.url)) }
+                if (u.host == "retry") { if (u.getQueryParameter("m") != null) t.retries = 0; t.errorShown = false; t.web.loadUrl(cleanUrl(t, t.firstUrl.ifEmpty { t.url }), privacyHeaders()) }
                 else if (u.host == "external") { act.openExternal(t.url, false) }
                 else if (u.host == "sslok") { hostOf(t.url).let { if (it.isNotEmpty()) sslOk.add(it) }; t.web.loadUrl(t.url) }
                 else if (u.host == "http") { Shield.allowHttp(hostOf(t.url)); t.httpOriginal = null; t.upgraded = null; t.web.loadUrl(t.url) }
@@ -1788,7 +1789,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             if (t === current) hideAf()
             t.lastGood = System.currentTimeMillis()
-            if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.title = ""; t.errorShown = false }
+            if (!url.startsWith("data:") && !url.startsWith("about:")) {
+                // the tab keeps its name while a page on the same site loads, so the chip doesn't flick to the address and back
+                if (hostOf(url) != hostOf(t.url)) t.title = ""
+                t.url = url; t.errorShown = false
+            }
             if (t === current) { showAddress(); updateNav() }
             redrawChips()
         }
@@ -1811,21 +1816,22 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             val orig = t.httpOriginal
             if (orig != null && request.url.toString() == t.upgraded) {
                 t.url = orig
-                view.loadDataWithBaseURL(null, errorPage(orig, "KlickDock opens sites over a secure connection first, and this one didn’t answer securely.", "This site doesn’t support HTTPS", "<a href=\"kd://http\">Continue over http</a>"), "text/html", "utf-8", null)
+                view.loadDataWithBaseURL(null, errorPage(orig, "KlickDock opens sites over a secure connection first, and this one didn’t answer securely.", "No secure connection", "<a href=\"kd://http\">Continue over http</a>"), "text/html", "utf-8", null)
                 return
             }
             t.url = request.url.toString()
-            // a dropped connection while opening a page is often a one-off. Start again from the address as it was first opened, a few times with a growing wait, before showing the error
+            // a dropped connection while opening a page is often a one-off, so the error page tries again by itself a few times, with a visible countdown
             val transient = error.errorCode == WebViewClient.ERROR_UNKNOWN || error.errorCode == WebViewClient.ERROR_IO || error.errorCode == WebViewClient.ERROR_CONNECT
+            val det = AdProxy.noteFor(hostOf(t.url)) + "\nError: " + (error.description?.toString() ?: "") + " (code " + error.errorCode + ")" + (if (t.blocked > 0) "\n" + t.blocked + " blocked on this page" else "")
             if (transient && request.method == "GET" && t.retries < 3) {
-                val wait = longArrayOf(400, 1200, 2500)[t.retries]
+                val secs = intArrayOf(2, 3, 4)[t.retries]
                 t.retries++
-                val u = t.firstUrl.ifEmpty { t.url }
-                view.postDelayed({ if (!t.closing && tabs.contains(t)) { t.errorShown = false; t.web.stopLoading(); t.web.loadUrl(u, privacyHeaders()) } }, wait)
+                t.errorShown = true
+                view.loadDataWithBaseURL(null, errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), auto = secs, details = det), "text/html", "utf-8", null)
                 return
             }
             t.errorShown = true
-            view.loadDataWithBaseURL(null, errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), extra = "<p style=\"opacity:.7;font-size:12px;margin:14px 0 0\">" + TextUtils.htmlEncode(AdProxy.noteFor(hostOf(t.url)) + ", code " + error.errorCode + (if (t.blocked > 0) ", " + t.blocked + " blocked on this page" else "")) + "</p>"), "text/html", "utf-8", null)
+            view.loadDataWithBaseURL(null, errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), details = det), "text/html", "utf-8", null)
         }
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
@@ -1836,7 +1842,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (bad.isNotEmpty() && sslOk.contains(bad)) { handler.proceed(); return }
             handler.cancel()
             t.url = error.url ?: t.url
-            view.loadDataWithBaseURL(null, errorPage(t.url, "The site’s security certificate can’t be trusted, so the page wasn’t opened.", "Can’t open this page", "<a href=\"kd://sslok\">Continue anyway (not safe)</a>"), "text/html", "utf-8", null)
+            view.loadDataWithBaseURL(null, errorPage(t.url, "The site’s security certificate can’t be trusted, so the page wasn’t opened.", "Connection not secure", "<a href=\"kd://sslok\">Continue anyway (not safe)</a>"), "text/html", "utf-8", null)
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
@@ -1884,25 +1890,46 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         else -> raw.ifEmpty { "The page couldn’t be loaded." }
     }
 
-    private fun errorPage(url: String, why: String, title: String = "Can’t open this page", extra: String = ""): String {
+    private fun errorPage(url: String, why: String, title: String = "Can\u2019t open this page", extra: String = "", auto: Int = 0, details: String = ""): String {
         val ink = if (light) "#181a20" else "#eef1f6"
         val muted = if (light) "#5f6676" else "#98a1b3"
         val bg = if (light) "#f5f3ef" else "#0f1115"
-        val card = if (light) "#ffffff" else "#171a21"
-        val line = if (light) "#e1ddd3" else "#2a2f3a"
-        val u = TextUtils.htmlEncode(url)
-        val w = TextUtils.htmlEncode(why)
+        val card = if (light) "rgba(255,255,255,.86)" else "rgba(23,26,33,.84)"
+        val line = if (light) "#d8d2c4" else "#2a2f3a"
+        val acc = if (light) "#c27800" else "#ffb224"
+        val orb = if (light) 0.55 else 1.0
+        val host = hostOf(url).removePrefix("www.").ifEmpty { url.take(40) }
+        val letter = TextUtils.htmlEncode((host.firstOrNull { it.isLetterOrDigit() } ?: 'K').uppercase())
+        val kicker = if (auto > 0) "Trying again" else if (title == "Can\u2019t open this page") "Couldn\u2019t open" else title
+        val primary = if (auto > 0) "Try now" else "Try again"
+        val retry = if (auto > 0) "kd://retry" else "kd://retry?m=1"
+        val moreInfo = TextUtils.htmlEncode(url + (if (details.isNotEmpty()) "\n" + details else ""))
+        val script = if (auto > 0) "<script>setTimeout(function(){location.href='kd://retry'}," + (auto * 1000) + ")</script>" else ""
+        val bar = if (auto > 0) "<div class=\"bar\"><i style=\"animation-duration:" + auto + "s\"></i></div>" else ""
         return """<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:sans-serif;color:$ink;background:$bg}
-.c{margin:20px;padding:28px 24px;max-width:460px;width:100%;border-radius:22px;border:1px solid $line;background:$card;text-align:center}
-h1{font-size:1.35rem;margin:0 0 10px}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:sans-serif;color:$ink;background:$bg;overflow:hidden}
+.o{position:fixed;inset:-20%;z-index:0;pointer-events:none;opacity:$orb;animation:d 22s ease-in-out infinite alternate;background:radial-gradient(40% 35% at 20% 25%,rgba(255,178,36,.38),transparent 70%),radial-gradient(35% 40% at 80% 70%,rgba(255,120,60,.26),transparent 70%)}
+.o.b{animation-duration:31s;animation-direction:alternate-reverse;background:radial-gradient(30% 30% at 60% 15%,rgba(160,90,255,.20),transparent 70%),radial-gradient(45% 30% at 30% 85%,rgba(255,200,80,.18),transparent 70%)}
+@keyframes d{from{transform:translate3d(-3%,-2%,0) scale(1)}to{transform:translate3d(4%,3%,0) scale(1.12)}}
+.c{position:relative;z-index:1;margin:20px;padding:26px 24px;max-width:430px;width:100%;border-radius:22px;border:1px solid $line;background:$card;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.t{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;font-weight:800;font-size:24px;color:#1b1204;background:linear-gradient(135deg,#ffb224,#ff7a45);box-shadow:0 6px 18px rgba(255,140,40,.35)}
+.k{margin-top:14px;color:$acc;font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+h1{font-size:1.6rem;margin:6px 0;overflow-wrap:anywhere}
 p{color:$muted;line-height:1.5;margin:6px 0}
-.u{margin:14px 0;padding:8px 12px;border-radius:12px;border:1px solid $line;color:$muted;font-size:.85rem;overflow-wrap:anywhere}
-a{display:block;margin-top:12px;padding:13px;border-radius:12px;font-weight:700;text-decoration:none;color:$ink;border:1px solid $line}
-a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
-</style></head><body><div class="c"><h1>${TextUtils.htmlEncode(title)}</h1><p>$w</p><div class="u">$u</div>
-<a class="p" href="kd://retry">Try again</a>$extra<a href="kd://external">Open in external browser</a></div></body></html>"""
+.bar{height:3px;border-radius:2px;background:$line;margin-top:16px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:$acc;animation:f linear forwards}
+@keyframes f{to{width:100%}}
+.r{display:flex;gap:10px;margin-top:18px}
+a{display:block;text-align:center;padding:12px;border-radius:13px;font-weight:700;text-decoration:none;color:$ink;border:1px solid $line}
+.r a{flex:1}
+.x a{color:#e5484d;border-color:rgba(229,72,77,.45);font-weight:600}
+a.p{background:rgba(255,178,36,.16);color:$acc;border-color:$acc}
+.x a{margin-top:10px}
+details{margin-top:14px;color:$muted;font-size:.85rem}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;border-radius:10px;border:1px solid $line;font:12px/1.5 monospace}
+</style></head><body><i class="o"></i><i class="o b"></i><div class="c"><div class="t">$letter</div><div class="k">${TextUtils.htmlEncode(kicker)}</div><h1>${TextUtils.htmlEncode(host)}</h1><p>${TextUtils.htmlEncode(why)}</p>$bar
+<div class="r"><a class="p" href="$retry">$primary</a><a href="kd://external">Browser</a></div><div class="x">$extra</div>
+<details><summary>Show details ›</summary><pre>$moreInfo</pre></details></div>$script</body></html>"""
     }
 
     private fun openOtherApp(url: String) {
@@ -1928,8 +1955,10 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
 
         override fun onReceivedTitle(view: WebView, title: String?) {
             if (title == null || title.startsWith("data:") || title.startsWith("about:") || t.errorShown) return
-            t.title = title
-            redrawChips()
+            if (t.title.isNotEmpty() && (title.startsWith("http") || title == hostOf(t.url))) return   // a page's own address used as a title is only a stop on the way
+            // a title that changes again within a moment is only a stop on the way, so the chip waits for it to settle
+            t.pendingTitle = title
+            view.postDelayed({ if (t.pendingTitle == title && !t.closing && t.title != title) { t.title = title; redrawChips() } }, if (t.title.isEmpty()) 0 else 450)
         }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
