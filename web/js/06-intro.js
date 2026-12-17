@@ -229,7 +229,8 @@ function demoGroups(){
     ["Tech", [
       ["https://techcrunch.com/", "TechCrunch", { img: demoScene("chip"),  tags: ["demo", "tech"] }],
       ["https://www.engadget.com/", "Engadget", { img: demoScene("device"),  tags: ["demo", "tech"] }],
-      ["https://www.technologyreview.com/", "MIT Technology Review", { img: demoScene("net"),  later: true, tags: ["demo", "tech"] }]]],
+      ["https://www.technologyreview.com/", "MIT Technology Review", { img: demoScene("net"),  later: true, tags: ["demo", "tech"] }],
+      ["https://superadblocktest.com/", "Super Adblock Test", { img: demoScene("chip"),  pin: true, tags: ["demo", "tech"] }]]],
     ["Space and nature", [
       ["https://www.nasa.gov/", "NASA", { img: demoScene("planet"),  pin: true, tags: ["demo", "space"] }],
       ["https://www.esa.int/", "European Space Agency", { img: demoScene("rocket"),  later: true, tags: ["demo", "space"] }],

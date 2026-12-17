@@ -95,33 +95,33 @@ object QueryLog {
             for ((k, v) in cur) o.put(k, JSONArray().put(v[0]).put(v[1]))
             e.putString("h_$curHour", o.toString())
         }
-        val keep = hourNow() - 30
+        val keep = hourNow() - 24 * 7 - 2   // a week of hourly counts, for the 7 days view
         for (k in prefs.all.keys) { val n = k.substring(2).toLongOrNull() ?: continue; if (n < keep) e.remove(k) }
         e.apply()
         pendTotal = 0L; pendBlocked = 0L; hostsDirty = false
     }
 
-    /** The last 24 hours, oldest hour first. The last one is the hour that is running now. */
-    @Synchronized fun stats(): Stats {
+    /** The last 24 hours (or [hours]), oldest hour first. The last one is the hour that is running now. */
+    @Synchronized fun stats(hours: Int = 24): Stats {
         flushNow()
-        val t = LongArray(24); val b = LongArray(24)
+        val t = LongArray(hours); val b = LongArray(hours)
         if (::prefs.isInitialized) {
             val now = hourNow()
-            for (k in 0..23) { val h = now - (23 - k); t[k] = prefs.getLong("t_$h", 0L); b[k] = prefs.getLong("b_$h", 0L) }
+            for (k in 0 until hours) { val h = now - (hours - 1 - k); t[k] = prefs.getLong("t_$h", 0L); b[k] = prefs.getLong("b_$h", 0L) }
         }
         return Stats(t.sum(), b.sum(), t, b)
     }
 
-    private fun merged(blockedOnly: Boolean, n: Int): List<Pair<String, Int>> {
+    private fun merged(blockedOnly: Boolean, n: Int, hours: Int): List<Pair<String, Int>> {
         flushNow()
         val sum = HashMap<String, Int>()
         val now = hourNow()
-        for (k in 0..23) {
+        for (k in 0 until hours) {
             for ((host, v) in loadHour(now - k)) { val c = if (blockedOnly) v[1] else v[0]; if (c > 0) sum[host] = (sum[host] ?: 0) + c }
         }
         return sum.entries.sortedByDescending { it.value }.take(n).map { Pair(it.key, it.value) }
     }
 
-    @Synchronized fun topBlocked(n: Int): List<Pair<String, Int>> = merged(true, n)
-    @Synchronized fun topAll(n: Int): List<Pair<String, Int>> = merged(false, n)
+    @Synchronized fun topBlocked(n: Int, hours: Int = 24): List<Pair<String, Int>> = merged(true, n, hours)
+    @Synchronized fun topAll(n: Int, hours: Int = 24): List<Pair<String, Int>> = merged(false, n, hours)
 }

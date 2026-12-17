@@ -32,10 +32,11 @@ object AdBlock {
         Def("hagezi-oppo", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.oppo-realme.txt", "HaGeZi Oppo and Realme trackers", true),
         Def("hagezi-amazon", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.amazon.txt", "HaGeZi Amazon trackers", true),
         Def("hagezi-tiktok", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/native.tiktok.txt", "HaGeZi TikTok trackers", true),
-        Def("peterlowe", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext", "Peter Lowe's ad servers", true)
+        Def("peterlowe", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext", "Peter Lowe's ad servers", true),
+        Def("klickdock-lists", "app:klickdock-lists", "KlickDock", true)
     )
     private const val OWN_ID = "klickdock-lists"
-    /** Hand-picked ad, analytics, tracking and telemetry hosts that are safe to block (none of them serve content that sites need). It is added once as a list the person can switch off or remove, and kept up to date with the app. */
+    /** Hand-picked ad, analytics, tracking and telemetry hosts that are safe to block (none of them serve content that sites need). It is a built-in list the person can switch off, and its file is rewritten whenever the app's copy changes. */
     private val OWN_HOSTS = listOf(
         "vid.connatix.com",
         "prd.jwpltx.com",
@@ -67,22 +68,16 @@ object AdBlock {
         "ironsource.mobi",
         "metrika.yandex.ru"
     )
-    private fun ownText() = "! KlickDock lists: hosts that are safe to block\n" + OWN_HOSTS.joinToString("\n") { "||" + it + "^\$important" } + "\n"
+    /** Tracking pixels on sites that must keep working, so only the path is blocked. */
+    private val OWN_PATHS = listOf("vk.com/rtrg")
+    private fun ownText() = "! KlickDock lists: hosts that are safe to block\n" + OWN_HOSTS.joinToString("\n") { "||" + it + "^\$important" } + "\n" + OWN_PATHS.joinToString("\n") { "||" + it + "^" } + "\n"
 
-    /** Adds the KlickDock list the first time (so removing it sticks) and rewrites its file when the app's copy changes. */
+    /** Writes the KlickDock list's file when it is missing or the app's copy changed. */
     private fun seedOwn(app: Context) {
         try {
-            val c = cfg(app)
-            if (!c.getBoolean("ownSeeded", false)) {
-                val cur = customDefs(app)
-                if (cur.none { it.id == OWN_ID }) saveCustom(app, cur + Def(OWN_ID, "app:" + OWN_ID, "KlickDock lists", false))
-                c.edit().putBoolean("ownSeeded", true).apply()
-            }
-            if (customDefs(app).any { it.id == OWN_ID }) {
-                val f = File(dirOf(app), OWN_ID + ".txt")
-                val t = ownText()
-                if (!f.exists() || f.readText() != t) f.writeText(t)
-            }
+            val f = File(dirOf(app), OWN_ID + ".txt")
+            val t = ownText()
+            if (!f.exists() || f.readText() != t) f.writeText(t)
         } catch (e: Throwable) { }
     }
 
@@ -139,7 +134,7 @@ object AdBlock {
         val out = ArrayList<Def>()
         try {
             val a = JSONArray(cfg(ctx).getString("custom", "[]"))
-            for (i in 0 until a.length()) { val o = a.getJSONObject(i); out.add(Def(o.getString("id"), o.getString("url"), o.getString("name"), false)) }
+            for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (o.getString("id") == OWN_ID) continue; out.add(Def(o.getString("id"), o.getString("url"), o.getString("name"), false)) }
         } catch (e: Exception) { }
         return out
     }
@@ -239,7 +234,7 @@ object AdBlock {
             if (f.exists()) try { val t = f.readText(); e.addList(t, !d.builtin); newCounts[d.id] = countLines(t) } catch (x: Throwable) { }
         }
         try { val uf = userFile(app); if (uf.exists()) { val ut = uf.readText(); e.addList(ut, true); newCounts["user"] = countLines(ut) } } catch (x: Throwable) { }
-        counts.clear(); counts.putAll(newCounts)
+        counts.clear(); counts.putAll(newCounts); srcCache.clear()
         if (!e.isEmpty()) { engine = e; note = "" } else { engine = null; note = "no lists are switched on" }
         building = false
     }
@@ -408,6 +403,54 @@ object AdBlock {
                 if (excepters.isNotEmpty()) sb.append("\nAllowed by:\n").append(excepters.joinToString("\n") { "\u2022 $it" })
             }
             done(sb.toString())
+        }
+    }
+
+    private val srcCache = ConcurrentHashMap<String, String>()
+    private val srcWorker = Executors.newSingleThreadExecutor()
+
+    /** For blocked hosts, names the lists (and the person's own rules) that have a rule for the host or a parent domain. [done] gets host to names. */
+    fun sourcesFor(ctx: Context, hosts: Collection<String>, done: (Map<String, String>) -> Unit) {
+        val app = ctx.applicationContext
+        val asked = hosts.toList()
+        val need = asked.filter { it !in srcCache }.toSet()
+        if (need.isEmpty()) { done(asked.mapNotNull { h -> srcCache[h]?.let { h to it } }.toMap()); return }
+        srcWorker.execute {
+            val out = HashMap<String, String>()
+            try {
+                val wanted = HashMap<String, MutableList<String>>()
+                for (h in need) { var x = h; while (x.contains('.')) { wanted.getOrPut(x) { ArrayList() }.add(h); x = x.substringAfter('.') } }
+                val found = HashMap<String, LinkedHashSet<String>>()
+                fun scan(name: String, text: String, bare: Boolean) {
+                    var start = 0
+                    while (start < text.length) {
+                        var end = text.indexOf('\n', start); if (end < 0) end = text.length
+                        var d: String? = null
+                        if (text.startsWith("||", start)) {
+                            var i = start + 2
+                            while (i < end) { val ch = text[i]; if (ch == '^' || ch == '$' || ch == '/' || ch == '*' || ch == '|' || ch == ':' || ch == '\r' || ch == ' ') break; i++ }
+                            if (i > start + 2) d = text.substring(start + 2, i).lowercase()
+                        } else if (bare && end > start) {
+                            val c0 = text[start]
+                            if (c0 != '!' && c0 != '#' && c0 != '[' && c0 != '@') {
+                                val tok = text.substring(start, end).trim().substringAfterLast(' ').substringAfterLast('\t').lowercase()
+                                if (tok.contains('.') && !tok.contains('/')) d = tok
+                            }
+                        }
+                        if (d != null) { val hs = wanted[d]; if (hs != null) for (h in hs) found.getOrPut(h) { LinkedHashSet() }.add(name) }
+                        start = end + 1
+                    }
+                }
+                val uf = userFile(app)
+                if (uf.exists()) scan("Your custom rules", uf.readText(), true)
+                for (d in enabledDefs(app)) { val f = fileOf(app, d); if (f.exists()) scan(d.title, f.readText(), !d.builtin) }
+                for (h in need) {
+                    val n = found[h]?.toList() ?: emptyList()
+                    srcCache[h] = if (n.isEmpty()) "a general filter rule" else if (n.size <= 2) n.joinToString(", ") else n.take(2).joinToString(", ") + " +" + (n.size - 2)
+                }
+            } catch (e: Throwable) { }
+            for (h in asked) srcCache[h]?.let { out[h] = it }
+            done(out)
         }
     }
 
