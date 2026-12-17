@@ -1518,13 +1518,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 val seg = LinearLayout(context)
                 seg.orientation = LinearLayout.HORIZONTAL
                 seg.setPadding(dp(3), dp(3), dp(3), dp(3))
-                seg.background = GradientDrawable().also { g -> g.cornerRadius = dp(12).toFloat(); g.setColor(chipC); g.setStroke(dp(1), lineC) }
+                seg.background = GradientDrawable().also { g -> g.cornerRadius = dp(20).toFloat(); g.setColor(cardC); g.setStroke(dp(1), lineC) }
                 val cells = ArrayList<ImageView>()
                 var cur = it0.pickCur
                 fun paintSeg() = cells.forEachIndexed { n, v ->
                     val on = n == cur
                     v.setColorFilter(if (on) accent else mutedC)
-                    v.background = if (on) GradientDrawable().also { g -> g.cornerRadius = dp(9).toFloat(); g.setColor((accent and 0x00FFFFFF) or 0x24000000); g.setStroke(dp(1), accent) } else null
+                    v.background = if (on) GradientDrawable().also { g -> g.cornerRadius = dp(17).toFloat(); g.setColor((accent and 0x00FFFFFF) or 0x24000000); g.setStroke(dp(1), (accent and 0x00FFFFFF) or 0x8C000000.toInt()) } else null
                 }
                 it0.picks.forEachIndexed { n, res ->
                     val v = ImageView(context)
@@ -1546,7 +1546,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val frame = FrameLayout(context)
         val bg = GradientDrawable()
         bg.cornerRadius = dp(14).toFloat()
-        bg.setColor(barC)
+        bg.setColor(sheetC)
         bg.setStroke(dp(1), lineC)
         frame.background = bg
         frame.clipToOutline = true
