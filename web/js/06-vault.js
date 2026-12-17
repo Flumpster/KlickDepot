@@ -461,7 +461,7 @@ function pwMeter(inp, out, o){
 }
 const vBig = ic => ic.replace("<svg", '<svg class="big"');
 // room under the last row for the round "+" button, only when the page really scrolls
-function vPad(){ const vm = document.querySelector("#content .vmain"); if (!vm) return; vm.classList.remove("vpad"); if (vm.scrollHeight > vm.clientHeight + 1) vm.classList.add("vpad"); }
+function vPad(){ const vm = document.querySelector("#content .vmain"); if (!vm) return; vm.classList.remove("vpad"); if (vm.parentElement.querySelector(".vfab") && vm.scrollHeight > vm.clientHeight + 1) vm.classList.add("vpad"); }
 window.addEventListener("resize", () => { if (view.t === "vault") vPad(); });
 function renderVaultMain(){
   const c = $("content"), vm0 = c.querySelector(".vmain"), top = vm0 ? vm0.scrollTop : c.scrollTop, st = VAULT.open ? "open" : vaultExists() ? "locked" : "none", pk = st + VAULT.page + VAULT.sub + VAULT.tab;
@@ -844,7 +844,7 @@ function vsHtml(sub){
     sel("vsLock", "Session timeout", cur, [["same", "Same as the private folder"], ["leave", "Immediately"], ["1", "1 minute"], ["5", "5 minutes"], ["15", "15 minutes"], ["30", "30 minutes"], ["60", "1 hour"], ["240", "4 hours"], ["restart", "On app restart"], ["custom", "Custom"]]) +
     (cur === "custom" ? sel("vsCust", "Custom timeout", s.vaultCustom || 600, [[2, "2 minutes"], [10, "10 minutes"], [45, "45 minutes"], [120, "2 hours"], [360, "6 hours"], [480, "8 hours"], [600, "10 hours"], [720, "12 hours"], [1440, "24 hours"]]) : "") +
     sel("vsAct", "Session timeout action", s.vaultAct || "lock", [["lock", "Lock"], ["close", "Lock and turn off quick unlock"]]) + '</div>' +
-    vSecH("Other") + '<div class="vgrp">' + btn("vsPw", IC.edit, "Change master password") + btn("vsLockNow", IC.lock, "Lock now") + btn("vsDel", IC.trash, "Delete vault", "danger") + '</div>'; }
+    vSecH("Other") + '<div class="vgrp">' + btn("vsPw", IC.edit, "Change master password") + btn("vsLockNow", IC.lock, "Lock now") + btn("vsOut", IC.x, "Log out") + btn("vsDel", IC.trash, "Delete vault", "danger") + '</div>'; }
   if (false) return '<div class="vgrp">' + (NATIVE ? '<div class="vsr">' + toggleHtml("vsQ", "Unlock with fingerprint, face or PIN", "Opens the vault with your phone’s lock instead of typing the master password. The master password still works.", !!env.quick) + '</div>' : "") +
     sel("vsLock", "Lock the vault", s.vaultLock || "same", [["same", "Same as the private folder"], ["leave", "As soon as I leave the app"], ["5", "After 5 minutes away"], ["restart", "Only when the app restarts"]], "Follows the “Ask for your fingerprint or PIN” setting when it is the same as the private folder.") + '</div>' +
     '<div class="vgrp">' + btn("vsPw", IC.edit, "Change master password") + btn("vsLockNow", IC.lock, "Lock now") + '</div>';
@@ -884,6 +884,7 @@ function vsBind(c){
   if (q("#vsBlock")) q("#vsBlock").onchange = e => { s.vaultBlock = [...new Set(e.target.value.split(/[\s,]+/).map(vHost).filter(Boolean))]; persist(); e.target.value = s.vaultBlock.join("\n"); vaultOpts(); };
   if (q("#vsClip")) q("#vsClip").onchange = e => { s.vaultClip = +e.target.value; persist(); };
   on("#vsLockNow", () => { vaultLock(); toast("Vault locked"); });
+  on("#vsOut", () => { const q = VAULT.env && VAULT.env.quick; vaultLock(); if (q) vaultQuickOff(); toast("Logged out. Only your master password opens it now."); });
   on("#vsPw", async () => {
     const v = await vPwDialog("Change master password", "You will use the new one from now on.", ["Current password", "New password", "New password again"], "Change", async v => !(await vaultCheckPw(v[0])) ? "The current password is wrong." : v[1].length < 10 ? "Use at least 10 characters." : v[1] !== v[2] ? "The new ones don’t match." : "");
     if (v) { await vaultChangePw(v[1]); toast("Master password changed"); }
