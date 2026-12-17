@@ -563,8 +563,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         "var n=Math.floor(Math.random()*3)+1;var tdu=HTMLCanvasElement.prototype.toDataURL;HTMLCanvasElement.prototype.toDataURL=function(){try{var c=this.getContext('2d');if(c&&this.width>16&&this.height>16){var p=c.getImageData(0,0,1,1);p.data[0]=(p.data[0]+n)&255;c.putImageData(p,0,0);}}catch(e){}return tdu.apply(this,arguments)};" +
         "var gid=CanvasRenderingContext2D.prototype.getImageData;CanvasRenderingContext2D.prototype.getImageData=function(){var r=gid.apply(this,arguments);try{if(r.data.length>64)r.data[0]=(r.data[0]+n)&255}catch(e){}return r};}" +
         "}catch(e){}})();"
-    /** Chrome in desktop mode on an ARM tablet reports its platform as "Linux armv81". The engine here says "Linux aarch64", so the page is told what Chrome would say. */
-    private val PLATFORM_JS = "try{if(/X11; Linux/.test(navigator.userAgent)&&/^Linux aarch64/.test(navigator.platform)){var g=Object.getOwnPropertyDescriptor({get platform(){return 'Linux armv81'}},'platform').get;Object.defineProperty(Navigator.prototype,'platform',{get:g,enumerable:true,configurable:true})}}catch(e){}"
+    /** Desktop mode: the page is laid out 1280 wide, the way a desktop browser would. Only the top page of a tab in desktop mode, never the frames inside it. */
+    private val DESK_JS = "(function(){try{if(window.top!==window||!window.kdab||!kdab.desk())return;var fix=function(){var h=document.head||document.documentElement;if(!h)return;var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';h.appendChild(m)}if(m.content!=='width=1280')m.content='width=1280'};fix();var o=new MutationObserver(fix);o.observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['content']});setTimeout(function(){o.disconnect()},8000)}catch(e){}})();"
     private val CHROME_JS = "try{if(!window.chrome)window.chrome={app:{isInstalled:false},runtime:{}}}catch(e){}"
     private val AD_JS = "(function(){try{if(!location.hostname)return;function go(){if(document.getElementById('kd-ab'))return;var c=window.kdab?kdab.css(location.hostname):'';if(!c)return;var s=document.createElement('style');s.id='kd-ab';s.textContent=c;document.documentElement.appendChild(s)}if(document.documentElement)go();else{var o=new MutationObserver(function(){if(document.documentElement){o.disconnect();go()}});o.observe(document,{childList:true})}}catch(e){}})();"
 
@@ -582,8 +582,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     private fun chromeMajor(): String = Regex("Chrome/(\\d+)").find(defaultUa)?.groupValues?.get(1) ?: "124"
 
+    /** Desktop mode keeps the same real identity as always (Android, this device) in Chrome's tablet form, so Cloudflare's checks see nothing made up. The desktop layout comes from a wide viewport instead. */
     private fun desktopUa(): String =
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeMajor()}.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeMajor()}.0.0.0 Safari/537.36"
 
     /** Makes the tab look like Chrome to sites. Google's sign-in refuses a web view, and tells by the X-Requested-With header (our package name), the client hint brands (Android WebView) and a missing window.chrome. */
     private fun chromeLike(w: WebView, desktop: Boolean) {
@@ -607,12 +608,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 val md = UserAgentMetadata.Builder()
                     .setBrandVersionList(brands.filterNotNull())
                     .setFullVersion(full)
-                    .setPlatform(if (desktop) "Linux" else "Android")
+                    .setPlatform("Android")
                     .setPlatformVersion(Build.VERSION.RELEASE + ".0.0")
                     .setMobile(!desktop && !isTablet())
                     .setArchitecture("")
                     .setBitness(UserAgentMetadata.BITNESS_DEFAULT)
-                    .setModel(if (desktop) "" else Build.MODEL)
+                    .setModel(Build.MODEL)
                     .build()
                 WebSettingsCompat.setUserAgentMetadata(st, md)
             }
@@ -671,6 +672,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             @JavascriptInterface
             fun js(host: String): String = if (adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)) AdBlock.js(host) else "[]"
             @JavascriptInterface
+            fun desk(): Boolean = t.desktop
+            @JavascriptInterface
             fun dnt(host: String): Boolean = Shield.dntOn && !humanCheckHost(host)
             @JavascriptInterface
             fun fp(host: String): Boolean = Shield.fpOn && !humanCheckHost(host)
@@ -689,7 +692,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // a real Chrome has window.chrome, Google's sign-in page looks for it
         if (!stockId) try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com", "https://challenges.cloudflare.com", "https://*.hcaptcha.com")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, PRIVACY_JS, setOf("*")) } catch (e: Exception) { }
-        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, PLATFORM_JS, setOf("*")) } catch (e: Exception) { }
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, DESK_JS, setOf("*")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, ProcJs.JS, setOf("*")) } catch (e: Exception) { }
         w.webViewClient = client(t)
         w.webChromeClient = chrome(t)
