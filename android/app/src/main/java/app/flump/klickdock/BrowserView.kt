@@ -2370,11 +2370,12 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         chips.orientation = LinearLayout.HORIZONTAL
         chips.gravity = Gravity.CENTER_VERTICAL
         outer.addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(8) })
+        var refill: () -> Unit = {}
         val acts = LinearLayout(ctx)
         acts.orientation = LinearLayout.HORIZONTAL
         acts.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        acts.addView(pill(ctx, "Refresh", false, true) { fill() })
-        acts.addView(pill(ctx, "Clear", false, true) { QueryLog.clear(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8); it.rightMargin = dp(16) })
+        acts.addView(pill(ctx, "Refresh", false, true) { refill() })
+        acts.addView(pill(ctx, "Clear", false, true) { QueryLog.clear(); refill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8); it.rightMargin = dp(16) })
         outer.addView(acts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(10) })
         val listBox = LinearLayout(ctx)
         listBox.orientation = LinearLayout.VERTICAL
@@ -2419,6 +2420,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             }
             listBox.addView(c, cardLp())
         }
+        refill = { fill() }
         fun drawChips() {
             chips.removeAllViews()
             arrayOf("All", "Blocked", "Processed").forEachIndexed { i, name ->
