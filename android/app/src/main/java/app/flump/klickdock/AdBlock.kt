@@ -46,6 +46,17 @@ object AdBlock {
 
     fun ready() = engine != null
 
+    /** True from start-up until the saved lists have been read in. */
+    @Volatile private var building = false
+
+    /** Holds a page's requests for a moment (never more than 20 seconds) while the saved lists are still being read in after start-up, so nothing slips through unblocked. Only waits when lists are already saved, a first run has nothing to wait for. */
+    fun isLoading() = engine == null && building
+
+    fun awaitReady() {
+        var n = 0
+        while (engine == null && building && n < 500) { try { Thread.sleep(40) } catch (e: InterruptedException) { return }; n++ }
+    }
+
     fun rules(): Int = engine?.ruleCount ?: 0
 
     fun shouldBlock(url: String, pageHost: String, type: Int): Boolean {
@@ -124,13 +135,14 @@ object AdBlock {
         if (starting) return
         starting = true
         val app = ctx.applicationContext
+        if (engine == null && (dirOf(app).listFiles()?.any { it.name.endsWith(".txt") } == true)) building = true
         worker.execute {
             try {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                 refresh(app, false)
             } catch (e: Throwable) {
                 note = e.javaClass.simpleName + (e.message?.let { " " + it.take(60) } ?: "")
-            } finally { starting = false }
+            } finally { starting = false; building = false }
         }
     }
 
@@ -176,6 +188,7 @@ object AdBlock {
         try { val uf = userFile(app); if (uf.exists()) { val ut = uf.readText(); e.addList(ut, true); newCounts["user"] = countLines(ut) } } catch (x: Throwable) { }
         counts.clear(); counts.putAll(newCounts)
         if (!e.isEmpty()) { engine = e; note = "" } else { engine = null; note = "no lists are switched on" }
+        building = false
     }
 
     // ---- the list manager's actions, each done in the background and then calling [done] ----

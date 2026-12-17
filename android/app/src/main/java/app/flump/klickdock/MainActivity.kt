@@ -97,6 +97,7 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Reset.finishIfPending(this)   // after "Reset everything" the fresh start wipes the old data before anything is read
         super.onCreate(savedInstanceState)
         window.statusBarColor = bgDark
         window.navigationBarColor = bgDark
@@ -731,7 +732,7 @@ class MainActivity : Activity() {
         fun factoryReset(): Boolean {
             return try {
                 runOnUiThread { try { browser.wipeTabs() } catch (e: Exception) { } }
-                (getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).clearApplicationUserData()
+                Reset.begin(this@MainActivity)
             } catch (e: Exception) { false }
         }
 

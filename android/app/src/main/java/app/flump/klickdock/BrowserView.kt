@@ -1651,6 +1651,17 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     /** Sites the person chose to open despite a certificate warning. Kept only until the app closes. */
     private val sslOk = HashSet<String>()
 
+    private var loadingNote = false
+    /** While the saved filter lists are read in after start-up, pages wait for them. This says so, again every few seconds until they are ready. */
+    private fun noteLoadingLists() {
+        if (loadingNote) return
+        loadingNote = true
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        lateinit var again: Runnable
+        again = Runnable { if (AdBlock.isLoading()) { act.toast("Loading filter lists\u2026"); h.postDelayed(again, 2500) } else loadingNote = false }
+        again.run()
+    }
+
     private fun client(t: Tab) = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val u = request.url
@@ -1685,6 +1696,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 return null
             }
             if (!adsOn) return null
+            if (AdBlock.isLoading()) view.post { noteLoadingLists() }
+            AdBlock.awaitReady()   // right after start-up the saved lists are still being read in, so the page waits for them and nothing slips through
             val u = request.url.toString()
             if (!u.startsWith("http")) return null
             if (humanCheckUrl(request.url)) return null
@@ -3097,8 +3110,8 @@ if(p){if(all){pws.forEach(function(e){setv(e,p)})}else if(pw){setv(pw,p)}}
             if (normalTabs.isNotEmpty()) {
                 val cur = prefs.getInt("cur", 0).coerceIn(0, normalTabs.size - 1)
                 select(normalTabs[cur])
-                // Android may have closed the app while it was in the background: go back to the browser if that is where we were
-                if (prefs.getBoolean("open", false)) show()
+                // the app always starts on the library. The tabs are kept but not loaded until the browser is opened, so nothing loads before the filter lists are ready
+                prefs.edit().putBoolean("open", false).apply()
             }
         } catch (e: Exception) {
             // a damaged list just means no saved tabs
