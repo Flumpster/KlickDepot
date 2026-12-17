@@ -239,7 +239,11 @@ function demoGroups(){
       ["https://www.pcgamer.com/", "PC Gamer", { img: demoScene("chip"),  tags: ["demo", "gaming", "pc"] }],
       ["https://store.steampowered.com/", "Steam", { img: demoScene("net"),  tags: ["demo", "gaming", "pc"] }],
       ["https://www.gamespot.com/", "GameSpot", { img: demoScene("city"),  tags: ["demo", "gaming"] }],
-      ["https://www.gog.com/", "GOG", { img: demoScene("mountain"),  tags: ["demo", "gaming", "pc"] }]]]
+      ["https://www.gog.com/", "GOG", { img: demoScene("mountain"),  tags: ["demo", "gaming", "pc"] }]]],
+    ["Flumps Apps", [
+      ["https://github.com/Flumpster/KlickDock", "KlickDock", { img: demoScene("device"),  pin: true, tags: ["demo", "apps"] }],
+      ["https://github.com/Flumpster/PS5-WebUI-Finder", "PS5 Web UI Finder", { img: demoScene("net"),  tags: ["demo", "apps"] }],
+      ["https://github.com/Flumpster/GitFlumped", "GitFlumped", { img: demoScene("chip"),  tags: ["demo", "apps"] }]]]
   ];
 }
 // While the first slides play, ask each example site for its real picture. Where one comes back it replaces the drawn one, where it doesn't the drawn one stays.
