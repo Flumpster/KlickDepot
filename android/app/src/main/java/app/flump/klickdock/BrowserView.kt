@@ -2238,9 +2238,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         return """<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{overflow-x:hidden}body{margin:0;min-height:100vh;box-sizing:border-box;padding:20px;display:flex;font-family:sans-serif;color:$ink;background:$bg;overflow-x:hidden;overflow-y:auto}
-.o{position:fixed;inset:-20%;z-index:0;pointer-events:none;opacity:$orb;animation:d 22s ease-in-out infinite alternate;background:radial-gradient(40% 35% at 20% 25%,rgba(255,178,36,.38),transparent 70%),radial-gradient(35% 40% at 80% 70%,rgba(255,120,60,.26),transparent 70%)}
-.o.b{animation-duration:31s;animation-direction:alternate-reverse;background:radial-gradient(30% 30% at 60% 15%,rgba(160,90,255,.20),transparent 70%),radial-gradient(45% 30% at 30% 85%,rgba(255,200,80,.18),transparent 70%)}
-@keyframes d{from{transform:translate3d(-3%,-2%,0) scale(1)}to{transform:translate3d(4%,3%,0) scale(1.12)}}
+.o{position:fixed;inset:-20%;z-index:0;pointer-events:none;opacity:$orb;animation:d 9s ease-in-out infinite alternate;background:radial-gradient(40% 35% at 20% 25%,rgba(255,178,36,.38),transparent 70%),radial-gradient(35% 40% at 80% 70%,rgba(255,120,60,.26),transparent 70%)}
+.o.b{animation-duration:13s;animation-direction:alternate-reverse;background:radial-gradient(30% 30% at 60% 15%,rgba(160,90,255,.20),transparent 70%),radial-gradient(45% 30% at 30% 85%,rgba(255,200,80,.18),transparent 70%)}
+@keyframes d{from{transform:translate3d(-9%,-6%,0) scale(1)}to{transform:translate3d(10%,8%,0) scale(1.25)}}
 .c{position:relative;z-index:1;margin:auto;padding:26px 24px;max-width:430px;width:100%;border-radius:22px;border:1px solid $line;background:$card;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .t{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;font-weight:800;font-size:24px;color:#1b1204;background:linear-gradient(135deg,#ffb224,#ff7a45);box-shadow:0 6px 18px rgba(255,140,40,.35)}
 .k{margin-top:14px;color:$acc;font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
