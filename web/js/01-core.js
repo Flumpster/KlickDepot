@@ -339,6 +339,7 @@ function modal(o){
   wrap.querySelector("[data-x]").onclick = () => m.close(o.cancelValue);
   wrap.addEventListener("pointerdown", e => { if (e.target === wrap && !o.sticky) { m._down = true; } else m._down = false; });
   wrap.addEventListener("click", e => { if (e.target === wrap && m._down && !o.sticky) m.close(o.cancelValue); });
+  try { const ae = document.activeElement; if (ae && ae !== document.body && ae.blur) ae.blur(); } catch (e) {}
   $("layer").appendChild(wrap);
   modals.push(m);
   return m;

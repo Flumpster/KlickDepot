@@ -55,6 +55,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
+import org.json.JSONObject
 
 private const val PRIVATE_PROFILE = "private"
 
@@ -412,6 +413,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     fun hide() {
+        hideAf()
         hideSuggest()
         address.clearFocus()
         hideKeyboard()
@@ -682,8 +684,16 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             @JavascriptInterface
             fun wall(host: String): Boolean = adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)
         }, "kdab")
+        // the page can only say that a login field was tapped or a login form was sent. It never gets a password back.
+        w.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun focus(kind: String) { act.runOnUiThread { onFormFocus(t, kind) } }
+            @JavascriptInterface
+            fun submit(user: String, pass: String) { act.runOnUiThread { onFormSubmit(t, user.take(300), pass.take(300)) } }
+        }, "kdpw")
         // the check frames of Cloudflare and hCaptcha get no app bridge, so nothing in them looks different from Chrome
-        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, "try{delete window.kdab}catch(e){}", setOf("https://challenges.cloudflare.com", "https://*.hcaptcha.com")) } catch (e: Exception) { }
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, "try{delete window.kdab;delete window.kdpw}catch(e){}", setOf("https://challenges.cloudflare.com", "https://*.hcaptcha.com")) } catch (e: Exception) { }
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, AF_JS, setOf("*")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, AD_JS, setOf("*")) } catch (e: Exception) { }
         // uBlock Origin style scriptlets run before the page's own scripts
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, ScriptletJs.JS, setOf("*")) } catch (e: Exception) { }
@@ -735,6 +745,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     private fun select(t: Tab) {
+        hideAf()
         current = t
         tabs.forEach { it.web.visibility = if (it === t) View.VISIBLE else View.GONE }
         if (isOpen) loadIfNeeded(t)
@@ -1694,6 +1705,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            if (t === current) hideAf()
             t.blocked = 0
             t.lastGood = System.currentTimeMillis()
             if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.title = "" }
@@ -2791,6 +2803,189 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
     }
 
     /** The app's theme setting, sent by the library: "system", "light" or "dark". */
+    // ---------- password autofill (the vault is in the library page, see web/js/06-vault.js) ----------
+    // The page may only say "a login field was tapped" and "a login form was sent". Passwords never travel to the page through a bridge:
+    // the app puts them in with evaluateJavascript after the person taps the chip, and only on the site the logins were saved for.
+    private var afOn = prefs.getBoolean("autofill", true)
+    private var afChip: View? = null
+    private var afHideRun: Runnable? = null
+    private var lastSubmit = 0L
+
+    fun setAutofill(on: Boolean) { afOn = on; prefs.edit().putBoolean("autofill", on).apply(); if (!on) hideAf() }
+    fun autofillOn(): Boolean = afOn
+
+    // The vault's autofill choices, sent by the library page: copy the one-time code, ask to save, how sites match, and sites to leave alone.
+    private var afTotp = true
+    private var afAsk = true
+    private var afMatch = "base"
+    fun setAfOpts(json: String) {
+        try {
+            val o = JSONObject(json)
+            afTotp = o.optBoolean("totp", true); afAsk = o.optBoolean("ask", true); afMatch = o.optString("match", "base")
+            val b = o.optJSONArray("block"); val set = HashSet<String>()
+            if (b != null) for (i in 0 until b.length()) set.add(b.getString(i))
+            prefs.edit().putStringSet("pwnever", set).apply()
+        } catch (e: Exception) { }
+    }
+    private fun afBlocked(host: String) = (prefs.getStringSet("pwnever", emptySet()) ?: emptySet()).any { x -> host.removePrefix("www.").let { it == x || it.endsWith(".$x") } }
+    fun vaultLocked() { hideAf() }
+
+    private val AF_JS = """(function(){try{
+if(window.top!==window||!window.kdpw)return;
+function vis(e){try{var r=e.getBoundingClientRect();if(r.width<2||r.height<2)return false;var s=getComputedStyle(e);return s.visibility!=='hidden'&&s.display!=='none'}catch(x){return false}}
+function ty(e){return (e.type||'text').toLowerCase()}
+function isPw(e){return !!e&&e.tagName==='INPUT'&&ty(e)==='password'}
+function isUser(e){if(!e||e.tagName!=='INPUT')return false;var t=ty(e);if(t!=='text'&&t!=='email'&&t!=='tel')return false;var ac=(e.autocomplete||'').toLowerCase();if(ac.indexOf('username')>=0||ac.indexOf('email')>=0)return true;var s=((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||'')+' '+(e.getAttribute('aria-label')||'')).toLowerCase();return /user|login|e-?mail|account|phone/.test(s)}
+function pwFields(){return [].filter.call(document.querySelectorAll('input[type=password]'),vis)}
+function userFor(p){var all=[].slice.call((p&&p.form?p.form:document).querySelectorAll('input')),i=all.indexOf(p),k,t;for(k=i-1;k>=0;k--){t=ty(all[k]);if((t==='text'||t==='email'||t==='tel')&&vis(all[k]))return all[k]}return null}
+document.addEventListener('focusin',function(ev){var e=ev.target;if(isPw(e)){kdpw.focus((e.autocomplete||'').toLowerCase()==='new-password'||(e.form?e.form.querySelectorAll('input[type=password]').length:pwFields().length)>1?'newpw':'pw')}else if(isUser(e)){kdpw.focus('user')}},true);
+function grab(form){var fs=form&&form.querySelectorAll?[].slice.call(form.querySelectorAll('input[type=password]')):pwFields(),p=null,i;for(i=0;i<fs.length;i++){if(fs[i].value){p=fs[i];break}}if(!p)return;var u=userFor(p);kdpw.submit(u?u.value:'',p.value)}
+document.addEventListener('submit',function(ev){try{grab(ev.target)}catch(x){}},true);
+document.addEventListener('click',function(ev){try{var b=ev.target.closest&&ev.target.closest('button,input[type=submit],input[type=button],[role=button]');if(!b)return;var tx=(b.innerText||b.value||'');if(b.type==='submit'||/log|sign|continue|submit|register|create|join|enter|next/i.test(tx))grab(b.form||null)}catch(x){}},true);
+document.addEventListener('keydown',function(ev){try{if(ev.key==='Enter'&&isPw(ev.target)&&ev.target.value)grab(ev.target.form||null)}catch(x){}},true);
+}catch(e){}})();"""
+
+    /** Puts a login (or, with strong = true, a new password in every password box) into the page. */
+    private fun fillJs(user: String, pass: String, strong: Boolean): String = """(function(u,p,all){try{
+function vis(e){try{var r=e.getBoundingClientRect();if(r.width<2||r.height<2)return false;var s=getComputedStyle(e);return s.visibility!=='hidden'&&s.display!=='none'}catch(x){return false}}
+function setv(e,v){var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}
+var pws=[].filter.call(document.querySelectorAll('input[type=password]'),vis),ae=document.activeElement;
+var pw=(ae&&ae.tagName==='INPUT'&&ae.type==='password')?ae:pws[0];
+if(u){var us=null,t=ae&&ae.tagName==='INPUT'?(ae.type||'text').toLowerCase():'';
+if(t==='text'||t==='email'||t==='tel')us=ae;
+else{var ins=[].slice.call(((pw&&pw.form)||document).querySelectorAll('input')),i=pw?ins.indexOf(pw)-1:ins.length-1,k;
+for(k=i;k>=0;k--){var tt=(ins[k].type||'text').toLowerCase();if((tt==='text'||tt==='email'||tt==='tel')&&vis(ins[k])){us=ins[k];break}}
+if(!us&&!pw){for(k=0;k<ins.length;k++){var t2=(ins[k].type||'text').toLowerCase();if((t2==='text'||t2==='email'||t2==='tel')&&vis(ins[k])){us=ins[k];break}}}}
+if(us)setv(us,u)}
+if(p){if(all){pws.forEach(function(e){setv(e,p)})}else if(pw){setv(pw,p)}}
+}catch(e){}})(${JSONObject.quote(user)},${JSONObject.quote(pass)},$strong);"""
+
+    private fun hideAf() {
+        afHideRun?.let { removeCallbacks(it) }; afHideRun = null
+        afChip?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        afChip = null
+    }
+
+    private fun showAfChip(label: String, ms: Long = 25000L, onTap: (View) -> Unit) {
+        hideAf()
+        val v = pill(context, label, true, true) { }
+        v.setOnClickListener { onTap(v) }
+        v.elevation = dp(6).toFloat()
+        content.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).also { it.bottomMargin = dp(14) })
+        afChip = v
+        val r = Runnable { hideAf() }
+        afHideRun = r
+        postDelayed(r, ms)
+    }
+
+    private fun afHost(t: Tab): String? {
+        val u = Uri.parse(t.web.url ?: return null)
+        return if (u.scheme == "https") u.host else null   // never offered on plain http
+    }
+
+    private fun onFormFocus(t: Tab, kind: String) {
+        if (!afOn || t !== current || !isOpen) return
+        val host = afHost(t) ?: return
+        if (!Vault.exists(act) || afBlocked(host)) return
+        if (!Vault.open) { showAfChip("Unlock passwords") { askUnlock { onFormFocus(t, kind) } }; return }
+        val m = Vault.match(host, afMatch)
+        val strong = kind == "newpw"
+        if (m.isEmpty() && !strong) return
+        val label = if (m.size == 1 && !strong) "Fill " + m[0].user.ifEmpty { m[0].name } else if (m.isEmpty()) "Suggest a strong password" else "Passwords (" + m.size + ")"
+        showAfChip(label) { v ->
+            if (m.size == 1 && !strong) { fillLogin(t, m[0]); return@showAfChip }
+            val items = ArrayList<MItem>()
+            m.forEach { l -> items.add(MItem(l.user.ifEmpty { l.name }, sub = if (l.user.isNotEmpty()) l.name else null) { fillLogin(t, l) }) }
+            if (strong) items.add(MItem("Use a strong password") { fillStrong(t) })
+            showThemedMenu(v, false, items, keepFocus = true)
+        }
+    }
+
+    private fun fillLogin(t: Tab, l: Vault.Login) {
+        val host = afHost(t) ?: return
+        if (Vault.match(host, afMatch).none { it.id == l.id }) return   // the page changed under the chip
+        t.web.evaluateJavascript(fillJs(l.user, l.pass, false), null)
+        if (afTotp) act.evalJs("(function(){try{KD.vaultTotp(" + JSONObject.quote(l.id) + ")}catch(e){}})()") { }
+        hideAf()
+    }
+
+    private fun fillStrong(t: Tab) {
+        if (afHost(t) == null) return
+        t.web.evaluateJavascript(fillJs("", Vault.generate(20), true), null)
+        hideAf()
+        act.toast("Strong password filled in")
+    }
+
+    private fun onFormSubmit(t: Tab, user: String, pass: String) {
+        val nowMs = System.currentTimeMillis()
+        if (!afOn || !afAsk || t.priv || pass.isEmpty() || nowMs - lastSubmit < 3000L || t !== current) return
+        val host = afHost(t) ?: return
+        if (!Vault.exists(act)) return
+        if (afBlocked(host)) return
+        if (Vault.open && Vault.match(host, afMatch).any { it.user.equals(user, true) && it.pass == pass }) return
+        lastSubmit = nowMs
+        val url = t.web.url ?: return
+        postDelayed({
+            if (t === current && isOpen && normalTabs.contains(t)) {
+                showAfChip("Save password?", 40000L) { v ->
+                    showThemedMenu(v, false, listOf(
+                        MItem("Save to Passwords", sub = if (user.isNotEmpty()) user else host) { saveLogin(url, user, pass) },
+                        MItem("Not now") { hideAf() },
+                        MItem("Never for this site") { neverSave(host); hideAf() }
+                    ), keepFocus = true)
+                }
+            }
+        }, 1200L)
+    }
+
+    private fun neverSave(host: String) {
+        val set = HashSet(prefs.getStringSet("pwnever", emptySet()) ?: emptySet())
+        set.add(host.removePrefix("www."))
+        prefs.edit().putStringSet("pwnever", set).apply()
+        act.evalJs("(function(){try{KD.vaultBlockAdd(" + JSONObject.quote(host) + ")}catch(e){}})()") { }
+        act.toast("Won’t ask again for this site")
+    }
+
+    private fun saveLogin(url: String, user: String, pass: String) {
+        hideAf()
+        val go = {
+            act.evalJs("(function(){try{return KD.vaultSaveLogin(" + JSONObject.quote(url) + "," + JSONObject.quote(user) + "," + JSONObject.quote(pass) + ")}catch(e){return 'bad'}})()") { r ->
+                act.toast(when (r) { "added" -> "Password saved"; "updated" -> "Password updated"; "same" -> "Already saved"; else -> "Couldn’t save it" })
+            }
+        }
+        if (Vault.open) go() else askUnlock { go() }
+    }
+
+    /** Opens the vault from the browser: with the phone's lock if that is on, otherwise with a box for the master password. */
+    private fun askUnlock(done: () -> Unit) {
+        hideAf()
+        if (Vault.quickOn(act)) {
+            val id = "q" + System.nanoTime()
+            Vault.wait(id) { ok -> if (ok) done() else unlockSheet(done) }
+            act.js("try{KD.vaultUnlockQuick(" + JSONObject.quote(id) + ")}catch(e){}")
+            return
+        }
+        unlockSheet(done)
+    }
+
+    private fun unlockSheet(done: () -> Unit) {
+        val ctx: Context = act
+        val box = LinearLayout(ctx); box.orientation = LinearLayout.VERTICAL
+        val f = field(ctx, "Master password")
+        f.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val err = txt(ctx, "That isn’t the master password.", 13f, badC)
+        err.visibility = View.GONE
+        err.setPadding(dp(4), dp(8), 0, 0)
+        box.addView(f); box.addView(err)
+        sheet(ctx, "Unlock passwords", "Type your master password.", box, "Unlock") { d ->
+            val pw = f.text.toString()
+            if (pw.isEmpty()) return@sheet
+            val id = "p" + System.nanoTime()
+            Vault.wait(id) { ok -> if (ok) { d.dismiss(); done() } else { err.visibility = View.VISIBLE } }
+            act.js("try{KD.vaultUnlockPw(" + JSONObject.quote(pw) + "," + JSONObject.quote(id) + ")}catch(e){}")
+        }
+    }
+
     var themeMode = "system"
 
     private fun showClearData() {

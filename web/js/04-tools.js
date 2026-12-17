@@ -7,6 +7,8 @@ function toolsMenu(){
     "-",
     { icon: IC.refresh, label: "Check links", small: dead ? dead + " dead" : "", fn: () => checkDialog(visibleLinks()) },
     { icon: IC.merge, label: "Find duplicates", fn: dupesDialog },
+    { icon: VIC.key, label: "Passwords", small: VAULT.open ? "" : vaultExists() ? "Locked" : "", fn: openVault },
+    { icon: VIC.wand, label: "Password generator", fn: () => genDialog() },
     { icon: IC.download, label: "Backup and restore", fn: backupDialog },
     "-",
     SHOW_NAT ? { icon: IC.full, label: db.settings.fullscreen ? "Exit full screen" : "Full screen", fn: () => { db.settings.fullscreen = !db.settings.fullscreen; persist(); nat("setLibFull", !!db.settings.fullscreen); } } : null,
@@ -98,7 +100,7 @@ function parseAnyImport(text, name){
   if (t[0] === "{" || t[0] === "[") {
     const j = JSON.parse(t);
     if (Array.isArray(j)) return { folders: [], links: j.map(x => typeof x === "string" ? { url: x } : { url: x.url || x.href || x.link, title: x.title || x.name, tags: x.tags, note: x.note, added: x.added || x.created || x.date }) };
-    if (Array.isArray(j.links)) return { folders: Array.isArray(j.folders) ? j.folders : [], links: j.links, settings: j.settings, priv: Array.isArray(j.priv) ? j.priv : [], own: j.app === "KlickDock" || j.app === "KlickDepot" };
+    if (Array.isArray(j.links)) return { folders: Array.isArray(j.folders) ? j.folders : [], links: j.links, settings: j.settings, priv: Array.isArray(j.priv) ? j.priv : [], own: j.app === "KlickDock" || j.app === "KlickDepot", vault: j.vault || null };
     if (Array.isArray(j.bookmarks)) return { folders: [], links: j.bookmarks.map(x => ({ url: x.url || x.href, title: x.title || x.name })) };
     throw new Error("unknown json");
   }
@@ -141,7 +143,7 @@ function mergeImport(data, replace){
 function importDialog(){
   const m = modal({ title: "Import bookmarks", body:
     '<p class="muted" style="margin:6px 0 4px">Choose a KlickDock backup, a bookmarks file exported from Chrome, Firefox or Edge (.html), a JSON list, or a text file with one link per line.</p>' +
-    '<div class="fld"><button class="btn pri" id="impFile" type="button">' + IC.upload + 'Choose a file</button><input type="file" id="impIn" accept=".json,.html,.htm,.txt,application/json,text/html,text/plain" hidden></div>' +
+    '<div class="fld"><button class="btn pri" id="impFile" type="button">' + IC.upload + 'Choose a file</button><input type="file" id="impIn" accept=".kdz,.json,.html,.htm,.txt,application/octet-stream,application/json,text/html,text/plain" hidden></div>' +
     '<div class="fld"><label for="impPaste">Or paste links</label><textarea class="field" id="impPaste" placeholder="One link per line" spellcheck="false"></textarea><button class="btn" id="impGo" type="button">Add pasted links</button></div>',
     actions: [{ label: "Close" }] });
   const inp = m.body.querySelector("#impIn");
@@ -206,7 +208,14 @@ async function runImport(text, name, m){
     }
     data = parseAnyImport(text, name);
   } catch (e) { toast("No links found in that file"); return; }
-  if (!data.links.length) { toast("No links found in that file"); return; }
+  if (!data.links.length && !data.vault && !(data.priv || []).length) { toast("No links found in that file"); return; }
+  if (!data.links.length) {
+    if (m && !m.closed) m.close();
+    const pn = data.own && (data.priv || []).length ? await restorePrivate(data.priv, false) : 0;
+    const v = data.own && data.vault ? await vaultRestore(data.vault) : "";
+    toast((pn ? plural(pn, "private link") + " restored" : "") + (pn && v === "restored" ? ", " : "") + (v === "restored" ? "passwords restored, unlock them with their master password" : v === "kept" && !pn ? "Kept your passwords" : v === "bad" ? "The passwords in that file couldn’t be read" : !pn ? "Nothing new to restore" : ""));
+    return;
+  }
   let replace = false;
   if (data.own && db.links.length) {
     const r = await new Promise(res => modal({ title: "Restore this backup", body: '<p class="muted" style="margin:6px 0">The backup has ' + plural(data.links.length, "link") + ' and ' + plural(data.folders.length, "folder") + '. Add them to what you have, or replace everything with the backup?</p>', cancelValue: "no", onClose: res,
@@ -223,46 +232,57 @@ async function runImport(text, name, m){
   const res = mergeImport(data, replace);
   if (m && !m.closed) m.close();
   const privN = data.own && (data.priv || []).length ? await restorePrivate(data.priv, replace) : 0;
-  toast(plural(res.added, "link") + " added" + (privN ? ", " + plural(privN, "private link") : "") + (res.skipped ? ", " + res.skipped + " already saved" : ""), { action: "Undo", fn: () => { const j = JSON.parse(res.before); db.links = j.links; db.folders = j.folders; persist(); render(); } });
+  let vN = "";
+  if (data.own && data.vault) { const v = await vaultRestore(data.vault); vN = v === "restored" ? ", passwords restored" : ""; }
+  toast(plural(res.added, "link") + " added" + (privN ? ", " + plural(privN, "private link") : "") + vN + (res.skipped ? ", " + res.skipped + " already saved" : ""), { action: "Undo", fn: () => { const j = JSON.parse(res.before); db.links = j.links; db.folders = j.folders; persist(); render(); } });
   // fetch titles and icons for the new ones, a few at a time
   if (NATIVE) { const todo = db.links.filter(l => !l.title || !l.icon).slice(0, 60); (async () => { let i = 0; await Promise.all([0, 1, 2].map(async () => { while (i < todo.length) await enrich(todo[i++]); })); })(); }
 }
 function backupChoice(send){
   let enc = true;
+  const inc = { links: true, settings: true, priv: true, vault: true };
+  const hasPriv = () => KD.privateCount() > 0, hasVault = () => vaultExists();
   const m = modal({ title: send ? "Send a backup to the cloud" : "Save a backup", body:
     '<p class="muted" style="margin:6px 0 10px">' + (send ? "Android’s share list opens next, so you can pick Google Drive, Dropbox, OneDrive or any other app you have." : "Choose where to keep the file on this device.") + '</p>' +
     '<div class="seg full txt" id="cbSeg"><button class="on" data-e="1">Encrypted</button><button data-e="0">Normal</button></div>' +
     '<p class="muted" id="cbNote" style="margin:10px 0"></p>' +
+    '<div class="imp-list" id="cbWhat" style="max-height:none;margin-bottom:12px"></div>' +
     '<div id="cbPass"><div class="fld"><label for="pwA">Passphrase</label><input class="field" id="pwA" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></div>' +
     '<div class="fld"><label for="pwB">Type it again</label><input class="field" id="pwB" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>' +
     '<span class="err" id="pwErr" hidden></span>',
     actions: [{ label: "Cancel" }, { label: send ? "Send" : "Save backup", cls: "pri", fn: async mm => {
       const er = mm.body.querySelector("#pwErr"); er.hidden = true;
-      let out, fname = "KlickDock-backup-" + stamp() + ".json";
+      let out, fname = "KlickDock-backup-" + stamp() + ".kdz";
+      const want = { links: inc.links, settings: inc.settings, priv: enc && inc.priv && hasPriv(), vault: enc && inc.vault && hasVault() };
+      if (!want.links && !want.settings && !want.priv && !want.vault) { er.textContent = "Tick at least one thing to include."; er.hidden = false; return false; }
       if (enc) {
         if (!(window.crypto && crypto.subtle)) { er.textContent = "This device can’t encrypt a backup here."; er.hidden = false; return false; }
         const a = mm.body.querySelector("#pwA").value, b = mm.body.querySelector("#pwB").value;
         const bad = !a ? "Type a passphrase." : a.length < 8 ? "Use at least 8 characters." : a !== b ? "The two don’t match." : "";
         if (bad) { er.textContent = bad; er.hidden = false; return false; }
-        if (KD.privateCount() > 0 && !privOpen) {
+        if (want.priv && !privOpen) {
           const r = await ask("unlock", [], () => ({ ok: true }), 300000);
           if (!r || !r.ok) return false;
         }
-        const text = JSON.stringify({ app: "KlickDock", v: 2, saved: now(), folders: db.folders.filter(f => f.id !== PRIV), links: db.links.filter(l => !isPrivLink(l)), priv: privateLinksNow(), settings: db.settings });
+        const text = JSON.stringify({ app: "KlickDock", v: 2, saved: now(), folders: want.links ? db.folders.filter(f => f.id !== PRIV) : [], links: want.links ? db.links.filter(l => !isPrivLink(l)) : [], priv: want.priv ? privateLinksNow() : [], vault: want.vault ? (await vaultBackupEnv() || undefined) : undefined, settings: want.settings ? db.settings : undefined });
         try { out = await encryptText(text, a); } catch (e) { er.textContent = "Couldn’t encrypt the backup."; er.hidden = false; return false; }
-      } else out = exportJson();
-      const name = send ? await shareTextFile(fname, "application/json", out) : await saveTextFile(fname, "application/json", out);
+      } else out = JSON.stringify({ app: "KlickDock", v: 1, saved: now(), folders: want.links ? db.folders.filter(f => f.id !== PRIV) : [], links: want.links ? db.links.filter(l => !isPrivLink(l)) : [], settings: want.settings ? db.settings : undefined }, null, 1);
+      const name = send ? await shareTextFile(fname, "application/octet-stream", out) : await saveTextFile(fname, "application/octet-stream", out);
       if (!name) return false;
       db.settings.lastBackup = now(); persist(); if (!send) toast(enc ? "Encrypted backup saved" : "Backup saved");
     } }] });
   const note = () => {
     m.body.querySelector("#cbNote").textContent = enc
-      ? "Everything, including your private folder, locked with a passphrase you choose. Safe to keep in the cloud."
-      : "Your links, folders, tags, notes, pins, colours, pictures and settings, without the private folder. Not locked, so anyone with the file can read it.";
+      ? "Locked with a passphrase you choose, so it is safe to keep in the cloud. Tick what goes in."
+      : "Not locked, so anyone with the file can read it. The private folder and passwords can only go in an encrypted backup.";
     m.body.querySelector("#cbPass").hidden = !enc;
+    const row = (k, t, sub) => '<label class="imp-row"><input type="checkbox" data-k="' + k + '"' + (inc[k] ? " checked" : "") + '><span class="imp-t"><b>' + t + '</b><i>' + sub + '</i></span></label>';
+    m.body.querySelector("#cbWhat").innerHTML = row("links", "Links and folders", plural(db.links.filter(l => !isPrivLink(l)).length, "link") + ", tags, notes, pins, pictures") + row("settings", "Settings", "Colours, layout and your other choices") +
+      (enc && hasPriv() ? row("priv", "Private folder", plural(KD.privateCount(), "private link")) : "") + (enc && hasVault() ? row("vault", "Passwords", "Your vault, still locked by its master password") : "");
     m.body.querySelectorAll("#cbSeg button").forEach(x => x.classList.toggle("on", (x.dataset.e === "1") === enc));
   };
   m.body.querySelector("#cbSeg").addEventListener("click", e => { const x = e.target.closest("[data-e]"); if (!x) return; enc = x.dataset.e === "1"; m.body.querySelector("#pwErr").hidden = true; note(); });
+  m.body.querySelector("#cbWhat").addEventListener("change", e => { const c = e.target.closest("[data-k]"); if (c) inc[c.dataset.k] = c.checked; });
   note();
 }
 function backupDialog(){

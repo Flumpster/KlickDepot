@@ -78,9 +78,10 @@ function renderSide(){
   if (dead) h += sideItem("dead", "", IC.alert, "Dead links", dead, " bad");
   if (moved) h += sideItem("moved", "", IC.link, "Moved links", moved);
   h += sideItem("trash", "", IC.trash, "Trash", (db.trash || []).length);
+  h += sideItem("vault", "", VIC.key, "Passwords", VAULT.open ? VAULT.data.items.length : vaultExists() ? "Locked" : "New");
   h += '<div class="side-h"><span>Folders</span><span class="side-btns">' + (folderReordering ? "" : '<button class="addbtn" data-act="newFolder" aria-label="New folder">' + IC.folderPlus + '<span>New folder</span></button>') + '<button class="fre' + (folderReordering ? ' on' : '') + '" data-act="reorderFolders" aria-label="' + (folderReordering ? 'Done' : 'Reorder folders') + '">' + GRIP + (folderReordering ? '<span>Done</span>' : '') + '</button></span></div>';
   const tree = folderTree().filter(x => x.f.id !== PRIV);
-  // The private folder is always first in the list and can't be moved.
+  // The private folder is always last in the list and can't be moved.
   const showP = db.settings.showPriv !== false;
   const privHtml = () => {
     // while folders are being moved the Private folder does nothing when tapped, it just sits there greyed with a pin to show it is fixed
@@ -88,13 +89,13 @@ function renderSide(){
     if (privOpen) return sideItem("folder", PRIV, IC.lock, "Private folder", db.links.filter(isPrivLink).length).replace('<span class="ct">', '<span class="plock" data-act="lockPrivate" role="button" aria-label="Lock the private folder">' + IC.lock + '</span><span class="ct">');
     return '<button class="side-item" data-act="openPrivate">' + IC.lock + '<span class="nm">Private folder</span><span class="ct">Locked</span></button>';
   };
-  if (showP) h += privHtml();
   if (!tree.length && !showP) h += '<div class="muted" style="padding:2px 12px 6px;font-size:13.5px">No folders yet</div>';
   tree.forEach(({ f, depth }) => {
     const ids = folderIds(f.id);
     const n = L.filter(l => ids.has(l.folder)).length;
     h += sideItem("folder", f.id, IC.folder, f.name, n).replace('class="side-item', 'data-depth="' + depth + '" data-par="' + esc(f.parent || "") + '" style="padding-left:' + (10 + depth * 18) + 'px" class="side-item').replace(/<\/button>$/, (folderReordering ? '<span class="grip fgrip" aria-label="Drag to move">' + GRIP + '</span>' : "") + '</button>');
   });
+  if (showP) h += privHtml();
   const tags = allTags();
   if (tags.length) {
     h += '<div class="side-h"><span>Tags</span></div><div class="tagcloud">';
@@ -193,6 +194,7 @@ async function trashAct(a, id){
 
 let lastPinSig = "";
 function renderMain(){
+  if (view.t === "vault") { renderVaultMain(); return; }
   if (view.t === "trash" && !query) { renderTrash(); return; }
   const list = visibleLinks();
   const total = db.links.filter(l => !isPrivLink(l)).length;
@@ -249,6 +251,8 @@ function renderSel(){
 function render(){
   const q = $("q"); if (q.value !== query) q.value = query;
   $("qClear").hidden = !query;
+  $("q").placeholder = view.t === "vault" ? "Search passwords" : "Search links, tags and notes";
+  document.body.classList.toggle("vaultview", view.t === "vault");
   renderSide(); renderMain(); renderSel();
 }
 
@@ -785,7 +789,7 @@ let fitQueued = false;
 const fitObs = new MutationObserver(queueFit);
 // when the header can't hold everything on one line, the sort box goes on a line of its own and the rest stays together. If the title is then squeezed, Select and Open all show as icons.
 function fitHead(){
-  const hd = document.querySelector("#content .head"); if (!hd) return;
+  const hd = document.querySelector("#content .head:not(.vhd)"); if (!hd) return;
   const seg = hd.querySelector(".seg"), t = hd.firstElementChild; if (!seg || !t) return;
   hd.classList.remove("two", "compact", "selabel", "rlabel", "solo", "nosort");
   if (seg.offsetTop >= t.offsetTop + t.offsetHeight) {
@@ -803,7 +807,7 @@ function fitHead(){
     }
   }
 }
-function queueFit(){ if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; try { fitHead(); fitFlags(); fitTags(); } catch (e) {} fitObs.takeRecords(); }); }
+function queueFit(){ if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; try { fitHead(); fitFlags(); fitTags(); if (window.vFitChips) vFitChips(); } catch (e) {} fitObs.takeRecords(); }); }
 fitObs.observe($("content") || document.body, { childList: true, subtree: true });
 window.addEventListener("resize", queueFit);
 document.addEventListener("click", e => {

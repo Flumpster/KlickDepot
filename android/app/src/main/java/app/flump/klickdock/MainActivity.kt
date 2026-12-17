@@ -174,6 +174,9 @@ class MainActivity : Activity() {
 
     fun js(code: String) { runOnUiThread { web.evaluateJavascript(code, null) } }
 
+    /** Runs a script in the library page and gives back what it returned, without the quotes. */
+    fun evalJs(code: String, cb: (String) -> Unit) { runOnUiThread { web.evaluateJavascript(code) { r -> cb(r?.trim('"') ?: "") } } }
+
     fun toast(msg: String) { runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() } }
 
     fun tabsChanged(n: Int) { js("window.__tabs&&window.__tabs($n)") }
@@ -410,8 +413,25 @@ class MainActivity : Activity() {
         try { startActivityForResult(i, reqLock) } catch (e: Exception) { unlocking = false; lockOk = null; lockNo = null; no() }
     }
 
+    /** Always asks for the phone's lock, even when it was confirmed a minute ago. The vault's Keystore key needs a fresh confirmation. */
+    fun forceAuth(ok: () -> Unit, no: () -> Unit = {}) {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        if (km == null || !km.isDeviceSecure) { toast("Set a screen lock on your device first"); no(); return }
+        @Suppress("DEPRECATION")
+        val i = km.createConfirmDeviceCredentialIntent("KlickDock", "Unlock your passwords")
+        if (i == null) { no(); return }
+        lockOk = ok; lockNo = no; unlocking = true
+        try { startActivityForResult(i, reqLock) } catch (e: Exception) { unlocking = false; lockOk = null; lockNo = null; no() }
+    }
+
     /** Hides the app's content from screenshots and the recent apps list while a private area is open. */
-    fun setSecure(on: Boolean) {
+    private var secureOn = false
+    private var capOff = false
+    fun setSecure(on: Boolean) { secureOn = on; applySecure() }
+    /** The vault setting "Allow screen capture". */
+    fun setCapture(allow: Boolean) { capOff = !allow; applySecure() }
+    private fun applySecure() {
+        val on = secureOn || capOff
         runOnUiThread {
             if (on) window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
             else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
@@ -773,6 +793,67 @@ class MainActivity : Activity() {
                 requireUnlock({ reply(id, "{\"ok\":true}") }, { reply(id, "{\"cancelled\":true}") })
             }
         }
+
+        // ---- password vault (the vault itself lives in the page, see web/js/06-vault.js) ----
+        @JavascriptInterface
+        fun vaultMirror(json: String) { Vault.mirror(this@MainActivity, json) }
+
+        @JavascriptInterface
+        fun vaultLoad(): String = Vault.load(this@MainActivity)
+
+        /** The open vault's logins, kept in memory only so the browser can fill them. */
+        @JavascriptInterface
+        fun vaultPush(json: String) { Vault.set(json) }
+
+        @JavascriptInterface
+        fun vaultClear() { Vault.clear(); runOnUiThread { browser.vaultLocked() } }
+
+        @JavascriptInterface
+        fun vaultResult(id: String, ok: Boolean) { runOnUiThread { Vault.result(id, ok) } }
+
+        @JavascriptInterface
+        fun vaultOpts(json: String) { browser.setAfOpts(json); runOnUiThread { setCapture(try { org.json.JSONObject(json).optBoolean("cap", true) } catch (e: Exception) { true }) } }
+
+        @JavascriptInterface
+        fun setAutofill(on: Boolean) { browser.setAutofill(on) }
+
+        @JavascriptInterface
+        fun autofillOn(): Boolean = browser.autofillOn()
+
+        /** Turns on unlocking with the phone's lock. Asks for it, then answers {"blob":...}. */
+        @JavascriptInterface
+        fun vaultQuickSet(id: String, rawB64: String) {
+            runOnUiThread {
+                forceAuth({
+                    pool.execute {
+                        val r = try {
+                            val blob = Vault.wrap(android.util.Base64.decode(rawB64, android.util.Base64.NO_WRAP))
+                            if (blob != null) JSONObject().put("blob", blob) else JSONObject().put("err", "nokey")
+                        } catch (e: Exception) { JSONObject().put("err", e.javaClass.simpleName) }
+                        reply(id, r.toString())
+                    }
+                }, { reply(id, "{\"cancelled\":true}") })
+            }
+        }
+
+        /** Unlocks the vault key with the phone's lock. Answers {"raw":...} or {"cancelled":true}. */
+        @JavascriptInterface
+        fun vaultQuickGet(id: String, blob: String) {
+            runOnUiThread {
+                forceAuth({
+                    pool.execute {
+                        val r = try {
+                            val raw = Vault.unwrap(blob)
+                            if (raw != null) JSONObject().put("raw", android.util.Base64.encodeToString(raw, android.util.Base64.NO_WRAP)) else JSONObject().put("err", "nokey")
+                        } catch (e: Exception) { JSONObject().put("err", e.javaClass.simpleName) }
+                        reply(id, r.toString())
+                    }
+                }, { reply(id, "{\"cancelled\":true}") })
+            }
+        }
+
+        @JavascriptInterface
+        fun vaultQuickClear() { Vault.dropKey() }
 
         @JavascriptInterface
         fun checkLink(id: String, url: String) {

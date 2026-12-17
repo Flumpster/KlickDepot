@@ -25,6 +25,8 @@ function seedDemo(){
 }
 function onBack(){
   if (modals.length) { closeTopModal(); return true; }
+  const ved = document.querySelector(".vedit"); if (ved) { ved.querySelector("#edX").click(); return true; }
+  const vb = view.t === "vault" && document.querySelector("#content [data-v=back]"); if (vb) { vb.click(); return true; }
   if (document.body.classList.contains("drawer")) { closeDrawer(); return true; }
   if (selecting) { clearSel(); render(); return true; }
   if (query) { query = ""; render(); return true; }
