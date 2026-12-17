@@ -103,6 +103,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // the error page is a built-in page, so reload must load the real address again
         var errorShown = false
         var retries = 0
+        @Volatile var errLog = ""
         var pendingTitle: String? = null
         // the address a page load started from, before any redirect. A retry starts again from here, like typing it in again does
         @Volatile var firstUrl = ""
@@ -1378,7 +1379,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     private fun reloadOrStop() {
         val t = current ?: return
-        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.errorShown && t.url.startsWith("http")) { t.errorShown = false; t.retries = 0; t.web.loadUrl(cleanUrl(t, t.firstUrl.ifEmpty { t.url }), privacyHeaders()) } else if (t.loaded && t.web.url != null) t.web.reload() else { t.loaded = false; loadIfNeeded(t) }
+        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.errorShown && t.url.startsWith("http")) { t.errorShown = false; t.retries = 0; t.web.loadUrl(cleanUrl(t, t.firstUrl.ifEmpty { t.url }), privacyHeaders()) } else if (t.loaded && t.web.url != null) {
+            // a real refresh: fetch the page and its pictures again, and show it happening
+            reloadBtn.animate().rotationBy(360f).setDuration(450).start()
+            progress.progress = 8; progress.visibility = View.VISIBLE
+            t.web.settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+            // load the address the same way the address bar does, since that is the path known to work on every site
+            t.retries = 0
+            t.web.loadUrl(cleanUrl(t, t.web.url ?: t.url), privacyHeaders())
+        } else { t.loaded = false; loadIfNeeded(t) }
     }
 
     private fun curEngine(): Eng = engines.firstOrNull { it.url == act.searchUrl } ?: engines[0]
@@ -1665,7 +1674,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (resources.configuration.screenWidthDp < 600) items.add(MItem("Share", null, hasPage) { act.shareText(shareUrl, t.title) })
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         items.add(MItem("# Protection") { })
-        items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
+        items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) "Shield is on" else t.blocked.toString() + " blocked on this page") { showShield(t) })
         if (adsOn) {
             val ph = AdEngine.hostOf(url).ifEmpty { try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" } }
             val off = ph.isNotEmpty() && siteOff(ph, t.priv)
@@ -1744,6 +1753,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (scheme == "kd") {
                 if (u.host == "retry") { if (u.getQueryParameter("m") != null) t.retries = 0; t.errorShown = false; t.web.loadUrl(cleanUrl(t, t.firstUrl.ifEmpty { t.url }), privacyHeaders()) }
                 else if (u.host == "external") { act.openExternal(t.url, false) }
+                else if (u.host == "log") { act.saveTextFile("KlickDock-error-log.txt", "KlickDock error log, " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.UK).format(java.util.Date()) + "\n\n" + t.errLog + (if (lastProbe.isNotEmpty()) "\n\n" + lastProbe else "")) }
                 else if (u.host == "sslok") { hostOf(t.url).let { if (it.isNotEmpty()) sslOk.add(it) }; t.web.loadUrl(t.url) }
                 else if (u.host == "http") { Shield.allowHttp(hostOf(t.url)); t.httpOriginal = null; t.upgraded = null; t.web.loadUrl(t.url) }
                 return true
@@ -1799,7 +1809,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             redrawChips()
         }
 
+        // A page that came from a form post can't be reloaded the usual way. The default answer drops the reload without a sound, so load the address again instead.
+        override fun onFormResubmission(view: WebView, dontResend: android.os.Message, resend: android.os.Message) {
+            dontResend.sendToTarget()
+            val u = view.url
+            if (u != null && u.startsWith("http")) view.post { view.loadUrl(u) }
+        }
+
         override fun onPageFinished(view: WebView, url: String) {
+            if (view.settings.cacheMode == android.webkit.WebSettings.LOAD_NO_CACHE) view.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
             if (t.popupShown) t.popupFrom = null
             if (adsOn) view.evaluateJavascript(AD_JS, null)
             if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.retries = 0 }
@@ -1824,15 +1842,18 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             // a dropped connection while opening a page is often a one-off, so the error page tries again by itself a few times, with a visible countdown
             val transient = error.errorCode == WebViewClient.ERROR_UNKNOWN || error.errorCode == WebViewClient.ERROR_IO || error.errorCode == WebViewClient.ERROR_CONNECT
             val det = AdProxy.noteFor(hostOf(t.url)) + "\nError: " + (error.description?.toString() ?: "") + " (code " + error.errorCode + ")" + (if (t.blocked > 0) "\n" + t.blocked + " blocked on this page" else "")
+            t.errLog = errReport(t, request, error, det)
             if (transient && request.method == "GET" && t.retries < 3) {
-                val secs = intArrayOf(2, 3, 4)[t.retries]
+                val secs = intArrayOf(5, 6, 8)[t.retries]
                 t.retries++
                 t.errorShown = true
                 view.loadDataWithBaseURL(null, errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), auto = secs, details = det), "text/html", "utf-8", null)
+                probeSite(view, t.url)
                 return
             }
             t.errorShown = true
             view.loadDataWithBaseURL(null, errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), details = det), "text/html", "utf-8", null)
+            probeSite(view, t.url)
         }
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
@@ -1891,6 +1912,114 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         else -> raw.ifEmpty { "The page couldn’t be loaded." }
     }
 
+    private var lastProbe = ""
+
+    /** Everything about the failed page that helps to find the cause. Goes at the top of the error log. */
+    private fun errReport(t: Tab, request: WebResourceRequest, error: WebResourceError, det: String): String {
+        val sb = StringBuilder()
+        sb.append("PAGE\n")
+        sb.append("Failed address: ").append(request.url).append('\n')
+        sb.append("Method: ").append(request.method).append("  redirect: ").append(request.isRedirect).append("  tapped by you: ").append(request.hasGesture()).append('\n')
+        sb.append("Opened from: ").append(t.firstUrl).append('\n')
+        sb.append("Tab address: ").append(t.url).append("  private tab: ").append(t.priv).append("  desktop site: ").append(t.desktop).append('\n')
+        sb.append("Moved to https by HTTPS-only: ").append(t.upgraded ?: "no").append("  retries so far: ").append(t.retries).append('\n')
+        sb.append("Error: ").append(error.description).append(" (code ").append(error.errorCode).append(")\n")
+        sb.append("Extra headers KlickDock adds: ").append(privacyHeaders().entries.joinToString(", ") { it.key + ": " + it.value }.ifEmpty { "none" }).append('\n')
+        sb.append("Blocked on this page so far: ").append(t.blocked).append('\n')
+        sb.append("\nSETTINGS\n")
+        sb.append("Shield: ").append(if (adsOn) "on" else "off").append("  proxy: ").append(if (AdProxy.active()) "on" else "off").append('\n')
+        sb.append("HTTPS-only: ").append(Shield.httpsOn).append("  strip tracking: ").append(Shield.stripOn).append("  Do Not Track/GPC: ").append(Shield.dntOn)
+            .append("  block 3rd-party cookies: ").append(Shield.thirdOff).append("  reduce fingerprinting: ").append(Shield.fpOn).append("  safe browsing: ").append(Shield.safeOn).append('\n')
+        sb.append(det.lines().filter { it.startsWith("Shield proxy") }.joinToString("\n")).append('\n')
+        sb.append("\nDEVICE\n")
+        val ver = try { act.packageManager.getPackageInfo(act.packageName, 0).versionName } catch (e: Throwable) { "?" }
+        sb.append("KlickDock ").append(ver).append("  Android ").append(android.os.Build.VERSION.RELEASE).append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")  ")
+            .append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append('\n')
+        sb.append("WebView: ").append(try { WebViewCompat.getCurrentWebViewPackage(act)?.let { it.packageName + " " + it.versionName } } catch (e: Throwable) { null } ?: "?").append('\n')
+        sb.append("Identity sent: ").append(t.web.settings.userAgentString).append('\n')
+        val host = hostOf(t.url)
+        val recent = QueryLog.list().filter { it.host == host || it.page == host }.takeLast(12)
+        if (recent.isNotEmpty()) {
+            sb.append("\nRECENT REQUESTS FOR THIS SITE (newest last)\n")
+            for (e in recent) sb.append(if (e.blocked) "blocked  " else "allowed  ").append(e.host).append("  x").append(e.count).append('\n')
+        }
+        return sb.toString().trim()
+    }
+
+    /** When a page fails, the app tries the same site itself, outside the page, and puts what it finds in the error box's details and log. */
+    private fun probeSite(view: WebView, url: String) {
+        val host = hostOf(url)
+        if (host.isEmpty() || !url.startsWith("http")) return
+        val wvUa = view.settings.userAgentString ?: ""
+        val ffUa = "Mozilla/5.0 (Android 16; Mobile; rv:134.0) Gecko/134.0 Firefox/134.0"
+        val path = try { java.net.URI(url).rawPath.orEmpty().ifEmpty { "/" } } catch (e: Throwable) { "/" }
+        val net = try {
+            val cm = act.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val c = cm.getNetworkCapabilities(cm.activeNetwork)
+            if (c == null) "no network" else listOfNotNull(
+                if (c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) "VPN" else null,
+                if (c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) "Wi-Fi" else null,
+                if (c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) "mobile data" else null,
+                if (c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) "internet confirmed" else "internet not confirmed"
+            ).joinToString(", ")
+        } catch (e: Throwable) { "unknown" }
+        Thread {
+            val sb = StringBuilder("CHECK MADE BY THE APP (outside the page)\nNetwork: " + net + "\n")
+            try {
+                val t0 = System.currentTimeMillis()
+                val all = java.net.InetAddress.getAllByName(host)
+                sb.append("DNS for ").append(host).append(": ").append(all.joinToString(", ") { it.hostAddress ?: "?" }.take(200)).append(" (").append(System.currentTimeMillis() - t0).append(" ms)\n")
+                for (a in all.sortedBy { if (it is java.net.Inet4Address) 0 else 1 }.take(3)) {
+                    val t1 = System.currentTimeMillis()
+                    try {
+                        val raw = java.net.Socket()
+                        raw.connect(java.net.InetSocketAddress(a, 443), 4000)
+                        val c1 = System.currentTimeMillis() - t1
+                        try {
+                            val ss = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory).createSocket(raw, host, 443, true) as javax.net.ssl.SSLSocket
+                            ss.soTimeout = 6000
+                            ss.startHandshake()
+                            sb.append("Connect ").append(a.hostAddress).append(": ok (").append(c1).append(" ms), secure handshake ok (").append(ss.session.protocol).append(", ").append(System.currentTimeMillis() - t1).append(" ms)\n")
+                            ss.close()
+                        } catch (e: Throwable) { sb.append("Connect ").append(a.hostAddress).append(": ok (").append(c1).append(" ms), secure handshake FAILED ").append(e.javaClass.simpleName).append(" ").append((e.message ?: "").take(80)).append('\n'); try { raw.close() } catch (x: Throwable) { } }
+                    } catch (e: Throwable) { sb.append("Connect ").append(a.hostAddress).append(": ").append(e.javaClass.simpleName).append(" ").append((e.message ?: "").take(60)).append('\n') }
+                }
+            } catch (e: Throwable) { sb.append("DNS failed: ").append(e.javaClass.simpleName).append(" ").append((e.message ?: "").take(60)).append('\n') }
+            val out = java.util.concurrent.ConcurrentHashMap<Int, String>()
+            fun get(n: Int, label: String, addr: String, agent: String) = Thread {
+                val t2 = System.currentTimeMillis()
+                val r = try {
+                    val c = java.net.URL(addr).openConnection() as javax.net.ssl.HttpsURLConnection
+                    c.connectTimeout = 6000; c.readTimeout = 8000; c.instanceFollowRedirects = false
+                    c.setRequestProperty("User-Agent", agent)
+                    val code = c.responseCode
+                    val hd = listOf("Server", "CF-RAY", "Location", "Content-Type", "Retry-After").mapNotNull { k -> c.getHeaderField(k)?.let { k + ": " + it.take(80) } }.joinToString(" | ")
+                    var body = ""
+                    if (addr.contains("cdn-cgi/trace")) body = "\n    " + (try { c.inputStream.bufferedReader().readText().lines().filter { it.startsWith("ip=") || it.startsWith("colo=") || it.startsWith("loc=") || it.startsWith("http=") || it.startsWith("tls=") || it.startsWith("warp=") }.joinToString("  ") } catch (e: Throwable) { "" })
+                    c.disconnect()
+                    "HTTP " + code + " (" + (System.currentTimeMillis() - t2) + " ms)" + (if (hd.isNotEmpty()) "  " + hd else "") + body
+                } catch (e: Throwable) { "FAILED " + e.javaClass.simpleName + " " + (e.message ?: "").take(80) + " (" + (System.currentTimeMillis() - t2) + " ms)" }
+                out[n] = label + ": " + r
+            }
+            val jobs = listOf(
+                get(1, "Front page as KlickDock", "https://" + host + "/", wvUa),
+                get(2, "Front page as Firefox", "https://" + host + "/", ffUa),
+                get(3, "Failed page as KlickDock", "https://" + host + path, wvUa),
+                get(4, "Failed page as Firefox", "https://" + host + path, ffUa),
+                get(5, "Site's own connection info", "https://" + host + "/cdn-cgi/trace", ffUa),
+                get(6, "Control, Cloudflare", "https://www.cloudflare.com/cdn-cgi/trace", ffUa),
+                get(7, "Control, BBC", "https://www.bbc.co.uk/", ffUa)
+            )
+            jobs.forEach { it.start() }
+            jobs.forEach { try { it.join(16000) } catch (e: Throwable) { } }
+            for (n in 1..7) sb.append(out[n] ?: "(no answer in time)").append('\n')
+            val text = sb.toString().trim()
+            lastProbe = text
+            try { Thread.sleep(300) } catch (e: Throwable) { }
+            view.post { try { view.evaluateJavascript("var e=document.getElementById('kdx');if(e)e.textContent=" + org.json.JSONObject.quote(text), null) } catch (e: Throwable) { } }
+        }.start()
+    }
+
     private fun errorPage(url: String, why: String, title: String = "Can\u2019t open this page", extra: String = "", auto: Int = 0, details: String = ""): String {
         val ink = if (light) "#181a20" else "#eef1f6"
         val muted = if (light) "#5f6676" else "#98a1b3"
@@ -1905,7 +2034,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val primary = if (auto > 0) "Try now" else "Try again"
         val retry = if (auto > 0) "kd://retry" else "kd://retry?m=1"
         val moreInfo = TextUtils.htmlEncode(url + (if (details.isNotEmpty()) "\n" + details else ""))
-        val script = if (auto > 0) "<script>setTimeout(function(){location.href='kd://retry'}," + (auto * 1000) + ")</script>" else ""
+        val probeInfo = TextUtils.htmlEncode(if (lastProbe.isEmpty()) "Checking the site from the app…" else "Previous check:\n" + lastProbe)
+        val script = if (auto > 0) "<script>var tm=setTimeout(function(){location.href='kd://retry'}," + (auto * 1000) + ");document.querySelector('details').addEventListener('toggle',function(){if(this.open){clearTimeout(tm);var b=document.querySelector('.bar');if(b)b.style.display='none';var k=document.querySelector('.k');if(k)k.textContent='Paused'}})</script>" else ""
         val bar = if (auto > 0) "<div class=\"bar\"><i style=\"animation-duration:" + auto + "s\"></i></div>" else ""
         return """<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1926,11 +2056,11 @@ a{display:block;text-align:center;padding:12px;border-radius:13px;font-weight:70
 .x a{color:#e5484d;border-color:rgba(229,72,77,.45);font-weight:600}
 a.p{background:rgba(255,178,36,.16);color:$acc;border-color:$acc}
 .x a{margin-top:10px}
-details{margin-top:14px;color:$muted;font-size:.85rem}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+a.lg{display:inline-block;margin-top:12px;padding:9px 16px;border:1px solid $acc;border-radius:999px;color:$acc;font-size:.85rem;text-decoration:none}details{margin-top:14px;color:$muted;font-size:.85rem}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;border-radius:10px;border:1px solid $line;font:12px/1.5 monospace}
 </style></head><body><i class="o"></i><i class="o b"></i><div class="c"><div class="t">$letter</div><div class="k">${TextUtils.htmlEncode(kicker)}</div><h1>${TextUtils.htmlEncode(host)}</h1><p>${TextUtils.htmlEncode(why)}</p>$bar
 <div class="r"><a class="p" href="$retry">$primary</a><a href="kd://external">Browser</a></div><div class="x">$extra</div>
-<details><summary>Show details ›</summary><pre>$moreInfo</pre></details></div>$script</body></html>"""
+<details><summary>Show details ›</summary><pre>$moreInfo</pre><pre id="kdx">$probeInfo</pre><a class="lg" href="kd://log">Download log</a></details></div>$script</body></html>"""
     }
 
     private fun openOtherApp(url: String) {

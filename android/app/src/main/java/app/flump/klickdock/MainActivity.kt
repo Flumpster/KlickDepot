@@ -509,6 +509,16 @@ class MainActivity : Activity() {
     private var saving: SaveJob? = null
 
     /** Asks where to save (Android's own picker, with an editable name), then writes the file there. Nothing is saved anywhere unasked. */
+    /** Saves a plain text file through the same Save box as backups. Used for the error log. */
+    fun saveTextFile(name: String, text: String) {
+        runOnUiThread {
+            askSave(SaveJob(name, "text/plain",
+                write = { out -> out.write(text.toByteArray(Charsets.UTF_8)) },
+                start = { },
+                done = { saved, cancelled -> if (saved != null) toast("Saved " + saved) else if (!cancelled) toast("Couldn\u2019t save the log") }))
+        }
+    }
+
     private fun askSave(job: SaveJob) {
         saveQueue.add(job)
         nextSave()
