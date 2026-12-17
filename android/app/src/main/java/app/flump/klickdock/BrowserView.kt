@@ -156,7 +156,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private lateinit var moreBtn: ImageButton
     private lateinit var shareBtn: ImageButton
     /** Test switch: true leaves the page engine's own identity alone (its real user agent, no client hint changes, no chrome shim) to see if Cloudflare passes. */
-    private val stockId = false
+    private val stockId: Boolean get() = Shield.idMode == "plain"
     private val defaultUa: String by lazy { if (stockId) WebSettings.getDefaultUserAgent(act) else cleanUa(WebSettings.getDefaultUserAgent(act)) }
 
     // colours follow the library's light and dark switch
@@ -606,7 +606,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val st = w.settings
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) WebSettingsCompat.setRequestedWithHeaderOriginAllowList(st, emptySet()) } catch (e: Exception) { }
         try {
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            if (Shield.idMode == "chrome" && WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
                 val m = chromeMajor()
                 val full = engineFullVersion()
                 fun b(n: String, v: String, f: String) = UserAgentMetadata.BrandVersion.Builder().setBrand(n).setMajorVersion(v).setFullVersion(f).build()
@@ -1939,6 +1939,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         sb.append("KlickDock ").append(ver).append("  Android ").append(android.os.Build.VERSION.RELEASE).append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")  ")
             .append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append('\n')
         sb.append("WebView: ").append(try { WebViewCompat.getCurrentWebViewPackage(act)?.let { it.packageName + " " + it.versionName } } catch (e: Throwable) { null } ?: "?").append('\n')
+        sb.append("Identity mode: ").append(Shield.idMode).append(" (set in the Shield panel)\n")
         sb.append("Identity sent: ").append(t.web.settings.userAgentString).append('\n')
         val host = hostOf(t.url)
         val recent = QueryLog.list().filter { it.host == host || it.page == host }.takeLast(12)
@@ -3041,14 +3042,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         toggle("Block third-party cookies", "May break some sign-ins", Shield.thirdOff) { Shield.thirdOff = it; applyShield() }
         toggle("Reduce fingerprinting", "Gives sites a generic device", Shield.fpOn) { Shield.fpOn = it }
         toggle("Warn about dangerous sites", "Android safe browsing", Shield.safeOn) { Shield.safeOn = it; applyShield() }
-        fun choice(label: String, caption: String, cur: String, change: (String) -> Unit) {
+        fun choice(label: String, caption: String, cur: String, opts: List<Pair<String, String>> = listOf("ask" to "Ask", "always" to "Always", "off" to "Off"), change: (String) -> Unit) {
             val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
             col.setPadding(0, dp(7), 0, dp(7))
             col.addView(text(label, 15f, inkC))
             col.addView(text(caption, 12f, mutedC))
             val seg = LinearLayout(ctx); seg.orientation = LinearLayout.HORIZONTAL
             seg.setPadding(0, dp(8), 0, 0)
-            val opts = listOf("ask" to "Ask", "always" to "Always", "off" to "Off")
             val views = ArrayList<TextView>()
             fun paint(sel: String) {
                 views.forEachIndexed { i, v ->
@@ -3071,6 +3071,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         }
         choice("Camera and microphone", "What to do when a site asks", Shield.camMode) { Shield.camMode = it }
         choice("Location", "What to do when a site asks", Shield.locMode) { Shield.locMode = it }
+        choice("Browser identity (test)", "Close KlickDock fully and reopen it to apply", Shield.idMode, listOf("chrome" to "Chrome look", "nometa" to "No hints", "plain" to "Plain")) { Shield.idMode = it }
         if (wide) {
             var k = 0
             while (k < items.size) {
