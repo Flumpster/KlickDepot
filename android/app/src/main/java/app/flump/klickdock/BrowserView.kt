@@ -1537,7 +1537,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         frame.addView(scroll)
         val sw = resources.displayMetrics.widthPixels
         val sh = resources.displayMetrics.heightPixels
-        val w = minOf(maxOf(dp(230), sw / 4), sw - dp(24))
+        // the cut and copy menu is only as wide as its words, the other menus keep their usual width
+        val w = if (mid) { col.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); col.measuredWidth.coerceIn(dp(120), sw - dp(24)) } else minOf(maxOf(dp(230), sw / 4), sw - dp(24))
         frame.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(sh - dp(48), View.MeasureSpec.AT_MOST))
         val h = frame.measuredHeight
         val p = android.widget.PopupWindow(frame, w, h, !keepFocus)
