@@ -790,7 +790,6 @@ function itemEdit(it, isNew){
     if (isNew) D.items.push(it);
     await vaultSave(); close(); vaultDraw(); toast("Saved");
   };
-  setTimeout(() => { const n = q("#ieName"); if (n && isNew) n.focus(); }, 50);
 }
 
 // ---- the generator ----

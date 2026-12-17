@@ -1183,6 +1183,11 @@ button.vsyncb { background: transparent; box-shadow: none; min-height: 46px; hei
 .vvb .vsec { margin-right: 6px; }
 .vvs { position: absolute; right: 0; top: 0; font-size: 12.5px; font-weight: 700; } .vvs.bad { color: var(--bad); } .vvs.warn { color: var(--warn); } .vvs.ok { color: var(--ok); }
 .vvfoot { margin: 18px 6px 90px; font-size: 13.5px; line-height: 1.7; color: var(--muted); }
-.vedit .vvedit { position: fixed; right: 20px; bottom: 24px; }
+.vedit .vvedit { position: absolute; right: 20px; bottom: 24px; }
+/* on wide screens the item page is a centred panel over the app, full screen only on a phone */
+@media (min-width: 720px) {
+  .vedit { inset: 4vh 0; margin: 0 auto; width: min(680px, calc(100vw - 40px)); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.55), var(--shadow); overflow: hidden; }
+  .vedit .vedb { padding-bottom: 90px; }
+}
 .vvn .vstar { color: var(--muted); } .vvn .vstar.on { color: var(--accent); } .vvn .vstar.on svg { fill: currentColor; }
 [data-theme="dark"] .sect { color: var(--accent); }

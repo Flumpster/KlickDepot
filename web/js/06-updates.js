@@ -119,9 +119,11 @@ async function runUpdate(rel){
 let latestRel = null;
 function aboutSection(box){
   box.innerHTML = '<div class="aboutCard"><div class="aboutHead">' + LOGO + '<div class="aboutName"><b>KlickDock</b><span>' + esc(appVersion ? "Version " + appVersion : "Version unknown") + '</span></div></div><div class="aboutUpd"><span id="verMsg">' + esc(updateNote()) + '</span><div class="aboutBtns"><button class="btn sm" id="verCheck">Check for updates</button><button class="btn sm pri" id="verGet"' + (latestRel ? "" : " hidden") + '>Update</button></div></div></div>' +
+    '<button class="btn" id="aboutTour" style="width:100%;margin-top:12px;justify-content:center;gap:8px">' + IC.star + 'Welcome tour</button>' +
     '<p class="muted" style="font-size:13px;margin:14px 2px 0">Made by Flump. Your links stay on this device. No accounts, no ads, no tracking.</p>';
   const msg = box.querySelector("#verMsg"), chk = box.querySelector("#verCheck"), get = box.querySelector("#verGet");
   get.onclick = () => { if (latestRel) runUpdate(latestRel); };
+  box.querySelector("#aboutTour").onclick = () => { closeTopModal(); startIntro(); };
   chk.onclick = async () => {
     msg.textContent = "Checking…"; chk.disabled = true;
     try {
