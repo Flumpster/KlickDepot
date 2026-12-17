@@ -1632,7 +1632,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val url = listOf(t.web.url, t.url).firstOrNull { it != null && it.startsWith("http") } ?: (t.web.url ?: t.url)
         val hasPage = url.startsWith("http")
         val items = ArrayList<MItem>()
-        items.add(MItem("# Page"))
+        items.add(MItem("# Page") { })
         val shareUrl = if (Shield.stripOn) Shield.stripTracking(url) ?: url else url
         if (priv) {
             items.add(MItem("Save to KlickDock…", null, hasPage) { act.savePrivateLink(url, t.title) })
@@ -1644,14 +1644,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         items.add(MItem("Copy link", null, hasPage) { act.copyText(shareUrl) })
         if (resources.configuration.screenWidthDp < 600) items.add(MItem("Share", null, hasPage) { act.shareText(shareUrl, t.title) })
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
-        items.add(MItem("# Protection"))
+        items.add(MItem("# Protection") { })
         items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
         if (adsOn) {
             val ph = AdEngine.hostOf(url).ifEmpty { try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" } }
             val off = ph.isNotEmpty() && siteOff(ph, t.priv)
             items.add(MItem("Block ads on this site", !off, ph.isNotEmpty(), if (off || t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { toggleSite(ph, t.priv); act.toast(if (siteOff(ph, t.priv)) "Ads allowed on " + ph.removePrefix("www.") else "Blocking ads on " + ph.removePrefix("www.")); t.web.reload() })
         }
-        items.add(MItem("# View"))
+        items.add(MItem("# View") { })
         items.add(MItem("Desktop site", t.desktop) {
             t.desktop = !t.desktop
             t.web.settings.userAgentString = if (t.desktop) desktopUa() else defaultUa
@@ -1666,7 +1666,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             act.js("try{db.settings.theme='" + k + "';persist();applyTheme();}catch(e){}")
         }) { })
         if (resources.configuration.screenWidthDp < 600 && !priv) items.add(MItem("Private mode") { togglePrivate() })
-        items.add(MItem("# Tabs"))
+        items.add(MItem("# Tabs") { })
         items.add(MItem("Close this tab") { closeTab(t) })
         items.add(MItem("Close all tabs") { closeAll() })
         if (priv) items.add(MItem("Exit private mode") { leavePrivate(false); act.toast("Private tabs closed and cleared") })
