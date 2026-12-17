@@ -2064,17 +2064,16 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         tabScroll.addView(tabs)
         root.addView(tabScroll)
         root.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
-        val scroll = android.widget.ScrollView(ctx)
+        // the bottom of the list fades into the window itself, so nothing is painted over the cards and no corner is left showing
+        val scroll = object : android.widget.ScrollView(ctx) { override fun getTopFadingEdgeStrength(): Float = 0f }
         scroll.isVerticalScrollBarEnabled = false
+        scroll.isVerticalFadingEdgeEnabled = true
+        scroll.setFadingEdgeLength(dp(40))
         val holder = FrameLayout(ctx)
         scroll.addView(holder)
         // the content fades out above the Done button instead of ending on a hard line
         val scrollBox = FrameLayout(ctx)
         scrollBox.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val fade = View(ctx)
-        // the fade is as wide as the cards and has their rounded corners, so it follows the shape of the box
-        fade.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(tint(sheetC, 0), sheetC)).also { g -> val r = dp(16).toFloat(); g.cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
-        scrollBox.addView(fade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40), Gravity.BOTTOM).also { it.leftMargin = dp(20); it.rightMargin = dp(20) })
         root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.bottomMargin = dp(4) })
         // a Done bar so the window can always be closed
         val doneRow = LinearLayout(ctx)
@@ -2581,13 +2580,13 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val since = Shield.since()
         if (since.isNotEmpty()) { val sn = text("Counting since $since", 12f, mutedC); sn.setPadding(0, dp(4), 0, 0); box.addView(sn) }
         val st = text(AdBlock.status(), 12f, mutedC); st.setPadding(0, dp(2), 0, 0)
-        st.visibility = if (on) View.VISIBLE else View.GONE
+        st.visibility = if (on) View.VISIBLE else View.INVISIBLE
         box.addView(st)
         var syncing = false
         fun applyOn(v: Boolean) {
             ht.text = if (v) "Shield is on" else "Shield is off"
             st.text = AdBlock.status()
-            st.visibility = if (v) View.VISIBLE else View.GONE
+            st.visibility = if (v) View.VISIBLE else View.INVISIBLE
         }
         mainSw.setOnCheckedChangeListener { _, v -> if (!syncing) { setAdblock(v); applyOn(v) } }
         val ml = text("Filters, rules and logs  \u203A", 13.5f, accent, true)
