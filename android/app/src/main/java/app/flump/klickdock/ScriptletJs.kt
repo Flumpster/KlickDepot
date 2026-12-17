@@ -149,6 +149,23 @@ function clean(){
  }
 }
 function pass(){scan(document.body);clean()}
+// first seconds of a page: look at new and changed elements the moment they appear, before the browser paints them, so the wall never flashes
+function quick(el){
+ if(!el||el.nodeType!==1||!document.body)return;
+ var t=el.textContent;if(!t||t.length<20||t.length>1500||!A.test(t))return;
+ scan(el);clean();
+}
+try{
+ var fo=new MutationObserver(function(ms){
+  for(var i=0;i<ms.length;i++){
+   var m=ms[i];
+   if(m.type==="attributes")quick(m.target);
+   else for(var j=0;j<m.addedNodes.length;j++)quick(m.addedNodes[j]);
+  }
+ });
+ fo.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["style","class","hidden"]});
+ setTimeout(function(){fo.disconnect()},20000);
+}catch(e){}
 var ticks=0,iv=setInterval(function(){pass();if(++ticks>80)clearInterval(iv)},500);
 function arm(){
  if(!document.body){setTimeout(arm,100);return}

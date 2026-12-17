@@ -555,7 +555,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
     /** Do Not Track and Global Privacy Control for pages that look at them, and a lighter fingerprint when that switch is on. */
     private val PRIVACY_JS = "(function(){try{if(!window.kdab)return;var d=function(o,k,v){try{Object.defineProperty(o,k,{get:function(){return v},configurable:true})}catch(e){}};" +
-        "if(kdab.dnt()){d(navigator,'doNotTrack','1');d(navigator,'globalPrivacyControl',true);}" +
+        "if(kdab.dnt(location.hostname)){var dp=function(k,v){try{Object.defineProperty(Navigator.prototype,k,{get:function(){return v},configurable:true})}catch(e){}};dp('doNotTrack','1');dp('globalPrivacyControl',true);}" +
         "if(kdab.fp(location.hostname)){d(navigator,'hardwareConcurrency',4);d(navigator,'deviceMemory',8);" +
         "var n=Math.floor(Math.random()*3)+1;var tdu=HTMLCanvasElement.prototype.toDataURL;HTMLCanvasElement.prototype.toDataURL=function(){try{var c=this.getContext('2d');if(c&&this.width>16&&this.height>16){var p=c.getImageData(0,0,1,1);p.data[0]=(p.data[0]+n)&255;c.putImageData(p,0,0);}}catch(e){}return tdu.apply(this,arguments)};" +
         "var gid=CanvasRenderingContext2D.prototype.getImageData;CanvasRenderingContext2D.prototype.getImageData=function(){var r=gid.apply(this,arguments);try{if(r.data.length>64)r.data[0]=(r.data[0]+n)&255}catch(e){}return r};}" +
@@ -650,7 +650,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             @JavascriptInterface
             fun js(host: String): String = if (adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)) AdBlock.js(host) else "[]"
             @JavascriptInterface
-            fun dnt(): Boolean = Shield.dntOn
+            fun dnt(host: String): Boolean = Shield.dntOn && !humanCheckHost(host)
             @JavascriptInterface
             fun fp(host: String): Boolean = Shield.fpOn && !humanCheckHost(host)
             @JavascriptInterface
@@ -658,13 +658,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             @JavascriptInterface
             fun wall(host: String): Boolean = adsOn && !humanCheckHost(host) && !siteOff(host, t.priv)
         }, "kdab")
+        // the check frames of Cloudflare and hCaptcha get no app bridge, so nothing in them looks different from Chrome
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, "try{delete window.kdab}catch(e){}", setOf("https://challenges.cloudflare.com", "https://*.hcaptcha.com")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, AD_JS, setOf("*")) } catch (e: Exception) { }
         // uBlock Origin style scriptlets run before the page's own scripts
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, ScriptletJs.JS, setOf("*")) } catch (e: Exception) { }
         // walls that say "ads blocker detected" are taken off the page by what they say, whatever their class names are
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, WallJs.JS, setOf("*")) } catch (e: Exception) { }
         // a real Chrome has window.chrome, Google's sign-in page looks for it
-        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com")) } catch (e: Exception) { }
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com", "https://challenges.cloudflare.com", "https://*.hcaptcha.com")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, PRIVACY_JS, setOf("*")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, ProcJs.JS, setOf("*")) } catch (e: Exception) { }
         w.webViewClient = client(t)
@@ -1329,6 +1331,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     // Paste, copy and so on in the app's own menu instead of Android's floating bar
     private fun showEditMenu() {
+        hideSuggest()   // the suggestions would sit behind the menu
         val cm = act.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         val clip = try { cm.primaryClip?.getItemAt(0)?.coerceToText(act)?.toString() ?: "" } catch (e: Exception) { "" }
         val a = minOf(address.selectionStart, address.selectionEnd).coerceAtLeast(0)
@@ -1340,7 +1343,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             items.add(MItem("Copy") { cm.setPrimaryClip(android.content.ClipData.newPlainText("", sel)) })
         }
         items.add(MItem("Paste", null, clip.isNotEmpty()) { address.text.replace(a, b, clip) })
-        if (address.text.isNotEmpty()) items.add(MItem("Select all") { address.selectAll() })
+        if (address.text.isNotEmpty() && !(a == 0 && b == address.text.length)) items.add(MItem("Select all") { address.selectAll() })   // not offered when everything is already selected
         // the menu sits under the middle of the selected text, or the cursor when nothing is selected
         val lay = address.layout
         var box: android.graphics.Rect? = null
@@ -2544,26 +2547,27 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val ht = text(if (on) "Shield is on" else "Shield is off", 18f, inkC, true)
         ht.setPadding(dp(10), 0, 0, 0)
         head.addView(ht, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        // the switch that turns ad blocking on and off. The panel is drawn again so the rest of it matches.
+        // the switch that turns ad blocking on and off. Only the title and the status line change, so the panel is not drawn again.
         val mainSw = Switch(ctx)
         styleSwitch(mainSw)
         mainSw.isChecked = on
-        mainSw.setOnCheckedChangeListener { _, v ->
-            setAdblock(v)
-            val d0 = shieldDlg
-            d0?.dismiss()
-            showShield(t)
-        }
         head.addView(mainSw)
         box.addView(head)
         val since = Shield.since()
         if (since.isNotEmpty()) { val sn = text("Counting since $since", 12f, mutedC); sn.setPadding(0, dp(4), 0, 0); box.addView(sn) }
-        if (on) {
-            val st = text(AdBlock.status(), 12f, mutedC); st.setPadding(0, dp(2), 0, 0); box.addView(st)
+        val st = text(AdBlock.status(), 12f, mutedC); st.setPadding(0, dp(2), 0, 0)
+        st.visibility = if (on) View.VISIBLE else View.GONE
+        box.addView(st)
+        var syncing = false
+        fun applyOn(v: Boolean) {
+            ht.text = if (v) "Shield is on" else "Shield is off"
+            st.text = AdBlock.status()
+            st.visibility = if (v) View.VISIBLE else View.GONE
         }
+        mainSw.setOnCheckedChangeListener { _, v -> if (!syncing) { setAdblock(v); applyOn(v) } }
         val ml = text("Filters, rules and logs  \u203A", 13.5f, accent, true)
         ml.setPadding(0, dp(8), 0, dp(4))
-        ml.setOnClickListener { showShieldPage(0) { if (adsOn != on) { shieldDlg?.dismiss(); showShield(t) } } }
+        ml.setOnClickListener { showShieldPage(0) { if (adsOn != mainSw.isChecked) { syncing = true; mainSw.isChecked = adsOn; syncing = false; applyOn(adsOn) } } }
         box.addView(ml)
         // big number and the week as seven bars
         val hero = LinearLayout(ctx)
