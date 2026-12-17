@@ -1379,7 +1379,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     private fun reloadOrStop() {
         val t = current ?: return
-        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.errorShown && t.url.startsWith("http")) { t.errorShown = false; t.retries = 0; t.web.loadUrl(cleanUrl(t, t.firstUrl.ifEmpty { t.url }), privacyHeaders()) } else if (t.loaded && t.web.url != null) {
+        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.errorShown && t.url.startsWith("http")) { t.errorShown = false; go(t.firstUrl.ifEmpty { t.url }) } else if (t.loaded && t.web.url != null) {
             // a real refresh: fetch the page and its pictures again, and show it happening
             reloadBtn.animate().rotationBy(360f).setDuration(450).start()
             progress.progress = 8; progress.visibility = View.VISIBLE
@@ -1751,11 +1751,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 return false
             }
             if (scheme == "kd") {
-                if (u.host == "retry") { if (u.getQueryParameter("m") != null) t.retries = 0; t.errorShown = false; t.web.loadUrl(cleanUrl(t, t.firstUrl.ifEmpty { t.url }), privacyHeaders()) }
+                if (u.host == "retry") { if (u.getQueryParameter("m") != null) t.retries = 0; t.errorShown = false; view.post { t.web.loadUrl(cleanUrl(t, t.firstUrl.ifEmpty { t.url }), privacyHeaders()) } }
                 else if (u.host == "external") { act.openExternal(t.url, false) }
                 else if (u.host == "log") { act.saveTextFile("KlickDock-error-log.txt", "KlickDock error log, " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.UK).format(java.util.Date()) + "\n\n" + t.errLog + (if (lastProbe.isNotEmpty()) "\n\n" + lastProbe else "")) }
-                else if (u.host == "sslok") { hostOf(t.url).let { if (it.isNotEmpty()) sslOk.add(it) }; t.web.loadUrl(t.url) }
-                else if (u.host == "http") { Shield.allowHttp(hostOf(t.url)); t.httpOriginal = null; t.upgraded = null; t.web.loadUrl(t.url) }
+                else if (u.host == "sslok") { hostOf(t.url).let { if (it.isNotEmpty()) sslOk.add(it) }; view.post { t.web.loadUrl(t.url) } }
+                else if (u.host == "http") { Shield.allowHttp(hostOf(t.url)); t.httpOriginal = null; t.upgraded = null; view.post { t.web.loadUrl(t.url) } }
                 return true
             }
             if (scheme == "about" || scheme == "data" || scheme == "blob" || scheme == "javascript") return false
@@ -2039,11 +2039,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val bar = if (auto > 0) "<div class=\"bar\"><i style=\"animation-duration:" + auto + "s\"></i></div>" else ""
         return """<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:sans-serif;color:$ink;background:$bg;overflow:hidden}
+html{overflow-x:hidden}body{margin:0;min-height:100vh;box-sizing:border-box;padding:20px;display:flex;font-family:sans-serif;color:$ink;background:$bg;overflow-x:hidden;overflow-y:auto}
 .o{position:fixed;inset:-20%;z-index:0;pointer-events:none;opacity:$orb;animation:d 22s ease-in-out infinite alternate;background:radial-gradient(40% 35% at 20% 25%,rgba(255,178,36,.38),transparent 70%),radial-gradient(35% 40% at 80% 70%,rgba(255,120,60,.26),transparent 70%)}
 .o.b{animation-duration:31s;animation-direction:alternate-reverse;background:radial-gradient(30% 30% at 60% 15%,rgba(160,90,255,.20),transparent 70%),radial-gradient(45% 30% at 30% 85%,rgba(255,200,80,.18),transparent 70%)}
 @keyframes d{from{transform:translate3d(-3%,-2%,0) scale(1)}to{transform:translate3d(4%,3%,0) scale(1.12)}}
-.c{position:relative;z-index:1;margin:20px;padding:26px 24px;max-width:430px;width:100%;border-radius:22px;border:1px solid $line;background:$card;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.c{position:relative;z-index:1;margin:auto;padding:26px 24px;max-width:430px;width:100%;border-radius:22px;border:1px solid $line;background:$card;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .t{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;font-weight:800;font-size:24px;color:#1b1204;background:linear-gradient(135deg,#ffb224,#ff7a45);box-shadow:0 6px 18px rgba(255,140,40,.35)}
 .k{margin-top:14px;color:$acc;font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
 h1{font-size:1.6rem;margin:6px 0;overflow-wrap:anywhere}
