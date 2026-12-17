@@ -60,6 +60,12 @@
         </activity>
 
         <!-- Android closes the app while it updates itself. This runs when the new version is in place. -->
+        <activity
+            android:name=".RelaunchActivity"
+            android:exported="false"
+            android:process=":relaunch"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <receiver
             android:name=".UpdatedReceiver"
             android:exported="false">

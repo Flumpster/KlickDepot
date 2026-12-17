@@ -1192,14 +1192,16 @@ button.vsyncb { background: transparent; box-shadow: none; min-height: 46px; hei
 .vvn .vstar { color: var(--muted); } .vvn .vstar.on { color: var(--accent); } .vvn .vstar.on svg { fill: currentColor; }
 [data-theme="dark"] .sect { color: var(--accent); }
 
-/* themed scroll bars: slim, no arrows, soft amber (shows on Windows and desktop browsers) */
-:root { --sbar: rgba(255,178,36,.55); --sbarh: #ffb224; }
-[data-theme="light"] { --sbar: rgba(224,142,0,.55); --sbarh: #e08e00; }
-* { scrollbar-width: thin; scrollbar-color: var(--sbar) transparent; }
-*::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
-*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
-*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-*::-webkit-scrollbar-thumb { background: var(--sbar); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
-*::-webkit-scrollbar-thumb:hover { background: var(--sbarh); background-clip: content-box; }
-.strip { scrollbar-width: none; }
-.strip::-webkit-scrollbar { display: none; }
+/* themed scroll bars: slim, no arrows, soft amber. Only for a mouse (Windows and desktop browsers), a touch screen keeps its own scrolling */
+@media (hover: hover) and (pointer: fine) {
+  :root { --sbar: rgba(255,178,36,.55); --sbarh: #ffb224; }
+  [data-theme="light"] { --sbar: rgba(224,142,0,.55); --sbarh: #e08e00; }
+  * { scrollbar-width: thin; scrollbar-color: var(--sbar) transparent; }
+  *::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+  *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+  *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  *::-webkit-scrollbar-thumb { background: var(--sbar); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+  *::-webkit-scrollbar-thumb:hover { background: var(--sbarh); background-clip: content-box; }
+  .strip { scrollbar-width: none; }
+  .strip::-webkit-scrollbar { display: none; }
+}

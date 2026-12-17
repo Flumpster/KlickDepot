@@ -1,7 +1,5 @@
 package app.flump.klickdock
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import java.io.File
@@ -19,10 +17,9 @@ object Reset {
             flag(act).writeText("1")
             val launch = act.packageManager.getLaunchIntentForPackage(act.packageName) ?: return false
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            val pi = PendingIntent.getActivity(act, 7001, launch, PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            (act.getSystemService(Context.ALARM_SERVICE) as AlarmManager).setAndAllowWhileIdle(AlarmManager.RTC, System.currentTimeMillis() + 600, pi)
+            act.startActivity(Intent(act, RelaunchActivity::class.java).putExtra("next", launch))
             act.finishAffinity()
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 350)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
             true
         } catch (e: Exception) { false }
     }
