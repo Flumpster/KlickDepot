@@ -1665,7 +1665,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (resources.configuration.screenWidthDp < 600) items.add(MItem("Share", null, hasPage) { act.shareText(shareUrl, t.title) })
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         items.add(MItem("# Protection") { })
-        items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page) { showShield(t) })
+        items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
         if (adsOn) {
             val ph = AdEngine.hostOf(url).ifEmpty { try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" } }
             val off = ph.isNotEmpty() && siteOff(ph, t.priv)
