@@ -563,6 +563,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         "var n=Math.floor(Math.random()*3)+1;var tdu=HTMLCanvasElement.prototype.toDataURL;HTMLCanvasElement.prototype.toDataURL=function(){try{var c=this.getContext('2d');if(c&&this.width>16&&this.height>16){var p=c.getImageData(0,0,1,1);p.data[0]=(p.data[0]+n)&255;c.putImageData(p,0,0);}}catch(e){}return tdu.apply(this,arguments)};" +
         "var gid=CanvasRenderingContext2D.prototype.getImageData;CanvasRenderingContext2D.prototype.getImageData=function(){var r=gid.apply(this,arguments);try{if(r.data.length>64)r.data[0]=(r.data[0]+n)&255}catch(e){}return r};}" +
         "}catch(e){}})();"
+    /** Chrome reports its platform as "Linux x86_64" whenever the desktop user agent is in use, whatever the real chip is. The engine here says "Linux aarch64", which doesn't fit. */
+    private val PLATFORM_JS = "try{if(/X11; Linux x86_64/.test(navigator.userAgent)&&navigator.platform!=='Linux x86_64'){var g=Object.getOwnPropertyDescriptor({get platform(){return 'Linux x86_64'}},'platform').get;Object.defineProperty(Navigator.prototype,'platform',{get:g,enumerable:true,configurable:true})}}catch(e){}"
     private val CHROME_JS = "try{if(!window.chrome)window.chrome={app:{isInstalled:false},runtime:{}}}catch(e){}"
     private val AD_JS = "(function(){try{if(!location.hostname)return;function go(){if(document.getElementById('kd-ab'))return;var c=window.kdab?kdab.css(location.hostname):'';if(!c)return;var s=document.createElement('style');s.id='kd-ab';s.textContent=c;document.documentElement.appendChild(s)}if(document.documentElement)go();else{var o=new MutationObserver(function(){if(document.documentElement){o.disconnect();go()}});o.observe(document,{childList:true})}}catch(e){}})();"
 
@@ -687,6 +689,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // a real Chrome has window.chrome, Google's sign-in page looks for it
         if (!stockId) try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com", "https://challenges.cloudflare.com", "https://*.hcaptcha.com")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, PRIVACY_JS, setOf("*")) } catch (e: Exception) { }
+        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, PLATFORM_JS, setOf("*")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, ProcJs.JS, setOf("*")) } catch (e: Exception) { }
         w.webViewClient = client(t)
         w.webChromeClient = chrome(t)
