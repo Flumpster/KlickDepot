@@ -48,9 +48,9 @@ object Shield {
         get() = ::prefs.isInitialized && prefs.getBoolean("strip", true)
         set(v) { if (::prefs.isInitialized) prefs.edit().putBoolean("strip", v).apply() }
 
-    /** Test setting for the browser identity: "chrome" (default, looks like Chrome), "nometa" (without the client hint changes), "uaonly" (only the custom user agent text), "rwonly" (only the X-Requested-With header removed), "plain" (the engine's own identity). Read when the app starts. */
+    /** Browser identity. Default "rwonly" (the engine's own identity without the X-Requested-With header). Test values: "chrome" (looks like Chrome), "linux" (copies Chrome on a tablet, Linux desktop form), "nometa" (without the client hint changes), "uaonly" (only the custom user agent text), "rwonly" (only the X-Requested-With header removed), "plain" (the engine's own identity). Read when the app starts. */
     var idMode: String
-        get() = if (::prefs.isInitialized) (prefs.getString("idmode", "chrome") ?: "chrome") else "chrome"
+        get() = if (::prefs.isInitialized) (prefs.getString("idmode", "rwonly") ?: "rwonly") else "rwonly"
         set(v) { if (::prefs.isInitialized) prefs.edit().putString("idmode", v).apply() }
 
     var dntOn: Boolean
