@@ -74,7 +74,9 @@ function startIntro(){
   }
   function done(tour){
     if (el.dataset.gone) return; el.dataset.gone = "1";
-    db.settings.introDone = true; persist();
+    db.settings.introDone = true;
+    if (introAuto) { introAuto = false; addDemoLinks(); }
+    persist();
     el.classList.add("out");
     const k = modals.indexOf(introM); if (k >= 0) modals.splice(k, 1);
     introM = null; removeEventListener("resize", fit); removeEventListener("keydown", keys, true);
@@ -190,11 +192,60 @@ function startTour(){
 }
 
 // shown once to someone who opens the app with an empty library. People who already have links never see it unasked.
+
+// Small drawn pictures for the demo cards, so they look good even before (or without) a page's own preview picture loads.
+function demoScene(kind){
+  const G = (a, b) => '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + a + '"/><stop offset="1" stop-color="' + b + '"/></linearGradient></defs><rect width="320" height="180" fill="url(#g)"/>';
+  const stars = n => { let o = ""; for (let i = 0; i < n; i++) o += '<circle cx="' + ((i * 97 + 31) % 320) + '" cy="' + ((i * 53 + 11) % 100) + '" r="' + (0.6 + (i % 3) * 0.5) + '" fill="#fff" opacity="' + (0.4 + (i % 4) * 0.15) + '"/>'; return o; };
+  const S = {
+    city: G("#243b6b", "#f2a65a") + '<circle cx="230" cy="110" r="26" fill="#ffd9a0" opacity=".9"/><g fill="#141c33"><rect x="10" y="95" width="30" height="85"/><rect x="44" y="70" width="26" height="110"/><rect x="74" y="105" width="34" height="75"/><rect x="112" y="60" width="24" height="120"/><rect x="140" y="90" width="36" height="90"/><rect x="180" y="75" width="28" height="105"/><rect x="212" y="110" width="40" height="70"/><rect x="256" y="85" width="30" height="95"/><rect x="288" y="100" width="32" height="80"/></g><g fill="#ffd27a" opacity=".85"><rect x="50" y="82" width="4" height="5"/><rect x="58" y="96" width="4" height="5"/><rect x="118" y="74" width="4" height="5"/><rect x="124" y="92" width="4" height="5"/><rect x="186" y="90" width="4" height="5"/><rect x="262" y="100" width="4" height="5"/></g>',
+    globe: G("#0d2538", "#17496b") + '<circle cx="160" cy="90" r="62" fill="#1f6fa8"/><g fill="none" stroke="#9fd4f5" stroke-width="1.4" opacity=".8"><ellipse cx="160" cy="90" rx="62" ry="22"/><ellipse cx="160" cy="90" rx="26" ry="62"/><ellipse cx="160" cy="90" rx="62" ry="62"/><path d="M98 90h124"/></g><path d="M126 68c12-8 24-2 30 6s-4 14-14 12-22-4-16-18zM170 96c10-4 22 4 20 14s-14 12-20 4-6-14 0-18z" fill="#4fb286"/>' + stars(28),
+    bridge: G("#6aa6d8", "#fbd9a6") + '<circle cx="70" cy="70" r="22" fill="#fff3c9"/><rect y="132" width="320" height="48" fill="#2a5a85"/><path d="M0 132h320" stroke="#173a5a" stroke-width="4"/><g stroke="#173a5a" stroke-width="3" fill="none"><path d="M60 132V60M260 132V60M60 60Q160 120 260 60"/><path d="M90 132v-34M120 132v-22M150 132v-16M170 132v-16M200 132v-22M230 132v-34" stroke-width="1.6"/></g>',
+    chip: G("#0f1a2e", "#1c2f55") + '<rect x="110" y="50" width="100" height="80" rx="10" fill="#223c6e" stroke="#5aa2ff" stroke-width="2"/><rect x="138" y="72" width="44" height="36" rx="4" fill="#5aa2ff" opacity=".85"/><g stroke="#5aa2ff" stroke-width="3" stroke-linecap="round"><path d="M126 50v-20M146 50v-26M166 50v-26M186 50v-20M126 130v20M146 130v26M166 130v26M186 130v20M110 70H80M110 90H70M110 110H80M210 70h30M210 90h40M210 110h30"/></g>',
+    device: G("#3b2a6b", "#c25ea8") + '<rect x="122" y="22" width="76" height="136" rx="14" fill="#0e0b1c" stroke="#e8d6ff" stroke-width="2.5"/><rect x="130" y="36" width="60" height="108" rx="6" fill="#4b3a92"/><circle cx="160" cy="55" r="9" fill="#ffb224"/><rect x="138" y="74" width="44" height="6" rx="3" fill="#e8d6ff" opacity=".8"/><rect x="138" y="88" width="34" height="6" rx="3" fill="#e8d6ff" opacity=".5"/><rect x="138" y="102" width="40" height="6" rx="3" fill="#e8d6ff" opacity=".5"/>',
+    net: G("#10242b", "#1d4a4a") + '<g stroke="#6ce0c0" stroke-width="1.4" opacity=".7"><path d="M60 50L140 90M60 130L140 90M60 50L140 40M60 130L140 140M140 90L230 60M140 90L230 120M140 40L230 60M140 140L230 120M230 60L280 90M230 120L280 90"/></g><g fill="#6ce0c0"><circle cx="60" cy="50" r="7"/><circle cx="60" cy="130" r="7"/><circle cx="140" cy="90" r="9"/><circle cx="140" cy="40" r="6"/><circle cx="140" cy="140" r="6"/><circle cx="230" cy="60" r="8"/><circle cx="230" cy="120" r="8"/><circle cx="280" cy="90" r="7"/></g>',
+    planet: G("#05060f", "#1a1440") + stars(50) + '<circle cx="190" cy="92" r="46" fill="#d9774a"/><path d="M150 80c20 8 50 6 80-4M146 100c24 10 54 8 88-2" stroke="#f0a070" stroke-width="5" fill="none" opacity=".7"/><ellipse cx="190" cy="92" rx="82" ry="14" fill="none" stroke="#f6dcb0" stroke-width="3" opacity=".8" transform="rotate(-18 190 92)"/><circle cx="62" cy="136" r="14" fill="#7aa7e0"/>',
+    rocket: G("#0c1330", "#2b4ea0") + stars(36) + '<path d="M0 160Q160 120 320 160V180H0z" fill="#0a1020"/><g transform="rotate(32 160 90)"><path d="M160 24c14 16 18 40 14 64h-28c-4-24 0-48 14-64z" fill="#f2f5fa"/><circle cx="160" cy="62" r="7" fill="#3b6cf4"/><path d="M146 88l-12 18 14-4zM174 88l12 18-14-4z" fill="#ef5b5b"/><path d="M152 92h16l-8 28z" fill="#ffb224"/></g>',
+    aurora: G("#050b1c", "#0c2a3a") + stars(40) + '<path d="M0 60Q60 10 120 50T240 30T320 60V110Q260 70 200 96T80 90T0 110z" fill="#3ef0a8" opacity=".35"/><path d="M0 80Q70 40 140 70T320 50V96Q250 80 180 106T40 100T0 120z" fill="#8a6bff" opacity=".28"/><path d="M0 150L50 112L90 140L140 100L200 148L250 118L320 150V180H0z" fill="#06101a"/>',
+    mountain: G("#7cc3ee", "#e8f4fb") + '<circle cx="250" cy="48" r="18" fill="#fff6cf"/><path d="M0 130L70 54L120 108L170 40L250 130z" fill="#6c86a8"/><path d="M170 40l-22 28l14-6l8 12l10-14z" fill="#fff"/><path d="M70 54l-14 18l12-4l6 8l8-10z" fill="#fff"/><rect y="124" width="320" height="56" fill="#2f7a9a"/><path d="M0 134h320M0 148h320M0 164h320" stroke="#a8dcf0" stroke-width="1" opacity=".35"/><path d="M0 124L40 112L90 124L140 108L210 124L260 110L320 124V132H0z" fill="#2b5a46"/>',
+    sunset: G("#f58a5c", "#ffd98a") + '<circle cx="160" cy="112" r="34" fill="#fff1c4"/><rect y="112" width="320" height="68" fill="#2c6a8e"/><path d="M110 120h100M124 132h72M136 144h48" stroke="#fff1c4" stroke-width="3" stroke-linecap="round" opacity=".6"/><path d="M0 112Q60 96 120 112T240 108T320 112V120H0z" fill="#1d3e56"/>'
+  };
+  return "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice">' + (S[kind] || S.mountain) + '</svg>');
+}
+let introAuto = false;
+// A few example links for a brand new library, so the tour has real cards to point at. The app fills in their pictures and titles.
+function addDemoLinks(){
+  if (db.links.length) return;
+  const groups = [
+    ["News", [
+      ["https://www.bbc.com/news", "BBC News", { img: demoScene("city"),  pin: true, tags: ["demo", "news"] }],
+      ["https://www.aljazeera.com/", "Al Jazeera", { img: demoScene("globe"),  tags: ["demo", "news"] }],
+      ["https://www.euronews.com/", "Euronews", { img: demoScene("bridge"),  tags: ["demo", "news"] }]]],
+    ["Tech", [
+      ["https://techcrunch.com/", "TechCrunch", { img: demoScene("chip"),  tags: ["demo", "tech"] }],
+      ["https://www.engadget.com/", "Engadget", { img: demoScene("device"),  tags: ["demo", "tech"] }],
+      ["https://www.technologyreview.com/", "MIT Technology Review", { img: demoScene("net"),  later: true, tags: ["demo", "tech"] }]]],
+    ["Space and nature", [
+      ["https://www.nasa.gov/", "NASA", { img: demoScene("planet"),  pin: true, tags: ["demo", "space"] }],
+      ["https://www.esa.int/", "European Space Agency", { img: demoScene("rocket"),  later: true, tags: ["demo", "space"] }],
+      ["https://en.wikipedia.org/wiki/Aurora", "Aurora", { img: demoScene("aurora"),  tags: ["demo", "nature"] }]]],
+    ["Photos", [
+      ["https://unsplash.com/", "Unsplash", { img: demoScene("mountain"),  pin: true, tags: ["demo", "photos"] }],
+      ["https://www.pexels.com/", "Pexels", { img: demoScene("sunset"),  tags: ["demo", "photos"] }]]]
+  ];
+  groups.forEach(g => {
+    const f = { id: uid(), name: g[0], parent: null }; db.folders.push(f);
+    g[1].slice().reverse().forEach(d => db.links.push(newLink(d[0], Object.assign({ title: d[1], folder: f.id }, d[2]))));
+  });
+  persist(); render();
+  db.links.forEach(l => enrich(l));   // the app fills in each page's real title and icon, the drawn pictures stay
+}
 async function maybeIntro(){
   if (db.settings.introDone) return;
   if (db.links.length) { db.settings.introDone = true; persist(); return; }
   for (let k = 0; modals.length && k < 60; k++) await sleep(500);   // a restore offer or other box goes first
   if (modals.length || db.settings.introDone || db.links.length) return;
+  introAuto = true;
   startIntro();
 }
 window.__intro = startIntro;
