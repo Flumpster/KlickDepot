@@ -1377,9 +1377,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         updateNav()
     }
 
+    /** The web address to try again: where the load started, never the error page's own data: address. */
+    private fun retryAddr(t: Tab): String = t.firstUrl.takeIf { it.startsWith("http") } ?: t.url
+
     private fun reloadOrStop() {
         val t = current ?: return
-        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.errorShown && t.url.startsWith("http")) { t.errorShown = false; go(t.firstUrl.ifEmpty { t.url }) } else if (t.loaded && t.web.url != null) {
+        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.errorShown && t.url.startsWith("http")) { t.errorShown = false; go(retryAddr(t)) } else if (t.loaded && t.web.url != null) {
             // a real refresh: fetch the page and its pictures again, and show it happening
             reloadBtn.animate().rotationBy(360f).setDuration(450).start()
             progress.progress = 8; progress.visibility = View.VISIBLE
@@ -1751,7 +1754,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 return false
             }
             if (scheme == "kd") {
-                if (u.host == "retry") { if (u.getQueryParameter("m") != null) t.retries = 0; t.errorShown = false; view.post { t.web.loadUrl(cleanUrl(t, t.firstUrl.ifEmpty { t.url }), privacyHeaders()) } }
+                if (u.host == "retry") { if (u.getQueryParameter("m") != null) t.retries = 0; t.errorShown = false; view.post { t.web.loadUrl(cleanUrl(t, retryAddr(t)), privacyHeaders()) } }
                 else if (u.host == "external") { act.openExternal(t.url, false) }
                 else if (u.host == "log") { act.saveTextFile("KlickDock-error-log.txt", "KlickDock error log, " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.UK).format(java.util.Date()) + "\n\n" + t.errLog + (if (lastProbe.isNotEmpty()) "\n\n" + lastProbe else "")) }
                 else if (u.host == "sslok") { hostOf(t.url).let { if (it.isNotEmpty()) sslOk.add(it) }; view.post { t.web.loadUrl(t.url) } }
@@ -1766,7 +1769,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.isForMainFrame) {
-                if (!request.isRedirect) t.firstUrl = request.url.toString()
+                if (!request.isRedirect && request.url.scheme.let { it == "http" || it == "https" }) t.firstUrl = request.url.toString()
                 t.blocked = 0   // a new page starts here, ahead of every request it makes, so the page count can't be wiped late by the page-started callback
                 request.url.host?.let { AdProxy.page(it); if (adsOn && !t.priv) QueryLog.add(it.lowercase(), "", false) }   // opening a site as a page always works
                 if (t.popupFrom != null && popupCheck(t, request.url.toString())) return blockedResponse(request, true)
