@@ -24,7 +24,7 @@ Tap the **+** button (or share a link to KlickDock from any app), and the link i
 ## Screenshots
 
 <details>
-<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/theme-btn-dark.png"><img src="docs/theme-btn-light.png" alt="Screenshots: switch to see the other theme" width="520"></picture></summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/theme-btn-dark.png"><img src="docs/theme-btn-light.png" alt="Tap to see the screenshots in the other theme" width="520"></picture></summary>
 
 <br>
 

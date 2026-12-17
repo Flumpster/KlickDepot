@@ -48,6 +48,7 @@ function startIntro(){
   nat("hideBrowser");   // a browser restored with its old tabs would cover the tour
   if (introM) return;
   const el = document.createElement("div");
+  if (introAuto && !db.links.length) prefetchDemo();
   el.className = "intro" + (introAuto ? " now" : ""); el.id = "intro"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Welcome to KlickDock");
   const N = INTRO_SLIDES.length; let idx = 0, drag = null;
   el.innerHTML = '<div class="in-bg"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div>' +
@@ -209,16 +210,16 @@ function demoScene(kind){
     planet: G("#05060f", "#1a1440") + stars(50) + '<circle cx="190" cy="92" r="46" fill="#d9774a"/><path d="M150 80c20 8 50 6 80-4M146 100c24 10 54 8 88-2" stroke="#f0a070" stroke-width="5" fill="none" opacity=".7"/><ellipse cx="190" cy="92" rx="82" ry="14" fill="none" stroke="#f6dcb0" stroke-width="3" opacity=".8" transform="rotate(-18 190 92)"/><circle cx="62" cy="136" r="14" fill="#7aa7e0"/>',
     rocket: G("#0c1330", "#2b4ea0") + stars(36) + '<path d="M0 160Q160 120 320 160V180H0z" fill="#0a1020"/><g transform="rotate(32 160 90)"><path d="M160 24c14 16 18 40 14 64h-28c-4-24 0-48 14-64z" fill="#f2f5fa"/><circle cx="160" cy="62" r="7" fill="#3b6cf4"/><path d="M146 88l-12 18 14-4zM174 88l12 18-14-4z" fill="#ef5b5b"/><path d="M152 92h16l-8 28z" fill="#ffb224"/></g>',
     aurora: G("#050b1c", "#0c2a3a") + stars(40) + '<path d="M0 60Q60 10 120 50T240 30T320 60V110Q260 70 200 96T80 90T0 110z" fill="#3ef0a8" opacity=".35"/><path d="M0 80Q70 40 140 70T320 50V96Q250 80 180 106T40 100T0 120z" fill="#8a6bff" opacity=".28"/><path d="M0 150L50 112L90 140L140 100L200 148L250 118L320 150V180H0z" fill="#06101a"/>',
+    pad: G("#1a1240", "#5a2d82") + '<g fill="#0d0a1f" stroke="#c9b6ff" stroke-width="2.5"><path d="M92 62h136c22 0 32 16 40 46l8 30c4 14-6 24-18 18l-26-14h-144l-26 14c-12 6-22-4-18-18l8-30c8-30 18-46 40-46z"/></g><rect x="112" y="84" width="8" height="26" rx="3" fill="#c9b6ff"/><rect x="103" y="93" width="26" height="8" rx="3" fill="#c9b6ff"/><circle cx="214" cy="86" r="6" fill="#ff6b8a"/><circle cx="232" cy="100" r="6" fill="#ffd24a"/><circle cx="196" cy="100" r="6" fill="#4cd6a0"/><circle cx="214" cy="114" r="6" fill="#5aa2ff"/>',
     mountain: G("#7cc3ee", "#e8f4fb") + '<circle cx="250" cy="48" r="18" fill="#fff6cf"/><path d="M0 130L70 54L120 108L170 40L250 130z" fill="#6c86a8"/><path d="M170 40l-22 28l14-6l8 12l10-14z" fill="#fff"/><path d="M70 54l-14 18l12-4l6 8l8-10z" fill="#fff"/><rect y="124" width="320" height="56" fill="#2f7a9a"/><path d="M0 134h320M0 148h320M0 164h320" stroke="#a8dcf0" stroke-width="1" opacity=".35"/><path d="M0 124L40 112L90 124L140 108L210 124L260 110L320 124V132H0z" fill="#2b5a46"/>',
     sunset: G("#f58a5c", "#ffd98a") + '<circle cx="160" cy="112" r="34" fill="#fff1c4"/><rect y="112" width="320" height="68" fill="#2c6a8e"/><path d="M110 120h100M124 132h72M136 144h48" stroke="#fff1c4" stroke-width="3" stroke-linecap="round" opacity=".6"/><path d="M0 112Q60 96 120 112T240 108T320 112V120H0z" fill="#1d3e56"/>'
   };
   return "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice">' + (S[kind] || S.mountain) + '</svg>');
 }
 let introAuto = false;
-// A few example links for a brand new library, so the tour has real cards to point at. The app fills in their pictures and titles.
-function addDemoLinks(){
-  if (db.links.length) return;
-  const groups = [
+// The example sites and their drawn stand-in pictures.
+function demoGroups(){
+  return [
     ["News", [
       ["https://www.bbc.com/news", "BBC News", { img: demoScene("city"),  pin: true, tags: ["demo", "news"] }],
       ["https://www.aljazeera.com/", "Al Jazeera", { img: demoScene("globe"),  tags: ["demo", "news"] }],
@@ -231,13 +232,36 @@ function addDemoLinks(){
       ["https://www.nasa.gov/", "NASA", { img: demoScene("planet"),  pin: true, tags: ["demo", "space"] }],
       ["https://www.esa.int/", "European Space Agency", { img: demoScene("rocket"),  later: true, tags: ["demo", "space"] }],
       ["https://en.wikipedia.org/wiki/Aurora", "Aurora", { img: demoScene("aurora"),  tags: ["demo", "nature"] }]]],
-    ["Photos", [
-      ["https://unsplash.com/", "Unsplash", { img: demoScene("mountain"),  pin: true, tags: ["demo", "photos"] }],
-      ["https://www.pexels.com/", "Pexels", { img: demoScene("sunset"),  tags: ["demo", "photos"] }]]]
+    ["Gaming", [
+      ["https://www.ign.com/", "IGN", { img: demoScene("pad"),  pin: true, tags: ["demo", "gaming"] }],
+      ["https://www.eurogamer.net/", "Eurogamer", { img: demoScene("sunset"),  tags: ["demo", "gaming"] }],
+      ["https://www.polygon.com/", "Polygon", { img: demoScene("device"),  tags: ["demo", "gaming"] }],
+      ["https://www.pcgamer.com/", "PC Gamer", { img: demoScene("chip"),  tags: ["demo", "gaming", "pc"] }],
+      ["https://store.steampowered.com/", "Steam", { img: demoScene("net"),  tags: ["demo", "gaming", "pc"] }],
+      ["https://www.gamespot.com/", "GameSpot", { img: demoScene("city"),  tags: ["demo", "gaming"] }],
+      ["https://www.gog.com/", "GOG", { img: demoScene("mountain"),  tags: ["demo", "gaming", "pc"] }]]]
   ];
+}
+// While the first slides play, ask each example site for its real picture. Where one comes back it replaces the drawn one, where it doesn't the drawn one stays.
+const demoImgs = {};
+function prefetchDemo(){
+  if (!NATIVE) return;
+  demoGroups().forEach(g => g[1].forEach(d => {
+    ask("fetchMeta", [d[0]], null, 30000).then(r => {
+      if (!r || r.err || !r.img) return;
+      demoImgs[d[0]] = String(r.img);
+      const l = findByUrl(cleanUrl(d[0]));   // the links may not exist yet, they get it when they are added
+      if (l && /^data:image\/svg/.test(l.img || "") && !l.pic) { l.img = demoImgs[d[0]]; persist(); render(); }
+    }).catch(() => {});
+  }));
+}
+// A few example links for a brand new library, so the tour has real cards to point at. The app fills in their pictures and titles.
+function addDemoLinks(){
+  if (db.links.length) return;
+  const groups = demoGroups();
   groups.forEach(g => {
     const f = { id: uid(), name: g[0], parent: null }; db.folders.push(f);
-    g[1].slice().reverse().forEach(d => db.links.push(newLink(d[0], Object.assign({ title: d[1], folder: f.id }, d[2]))));
+    g[1].slice().reverse().forEach(d => db.links.push(newLink(d[0], Object.assign({ title: d[1], folder: f.id }, d[2], demoImgs[d[0]] ? { img: demoImgs[d[0]] } : {}))));
   });
   persist(); render();
   db.links.forEach(l => enrich(l));   // the app fills in each page's real title and icon, the drawn pictures stay
