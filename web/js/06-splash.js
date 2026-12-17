@@ -55,7 +55,7 @@ function showSplash(){
   const word = "KlickDock".split("").map((c, i) => '<i style="--i:' + i + '" class="' + (i >= 5 ? "ac" : "") + '">' + c + '</i>').join("");
   el.innerHTML = '<div class="sp-glow"></div><div class="sp-glow g2"></div>' +
     '<div class="sp-mid"><div class="sp-tile"><span class="sp-ring"></span><span class="sp-ring r2"></span>' + K_ANIM.replace("<svg ", '<svg class="sp-k" ') + '</div>' +
-    '<div class="sp-word">' + word + '</div><div class="sp-line"></div></div>';
+    '<div class="sp-word">' + word + '</div><div class="sp-line"></div></div><div class="sp-skip">Tap to skip</div>';
   el.classList.add("wait");
   document.body.appendChild(el);
   const box = { close: () => leave(true) };

@@ -972,3 +972,6 @@ body.reordering #items:empty::before { content: "Drop a link here to unpin it"; 
 @keyframes spLetter { from { opacity: 0; transform: translateY(16px) scale(.9); } to { opacity: 1; transform: none; } }
 .sp-line { height: 3px; width: 0; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: spLine 1s 3.3s ease-out both; }
 @keyframes spLine { to { width: 170px; } }
+.sp-skip { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 34px); transform: translateX(-50%); padding: 10px 22px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-size: 14px; font-weight: 600; letter-spacing: .2px; white-space: nowrap; opacity: 0; animation: spSkip .8s 1s ease-out both; pointer-events: none; }
+[data-theme="light"] .sp-skip { color: #c27800; }
+@keyframes spSkip { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: .9; transform: translate(-50%, 0); } }
