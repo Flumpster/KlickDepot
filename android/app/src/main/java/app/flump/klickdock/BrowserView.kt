@@ -589,8 +589,17 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 val m = chromeMajor()
                 val full = engineFullVersion()
                 fun b(n: String, v: String, f: String) = UserAgentMetadata.BrandVersion.Builder().setBrand(n).setMajorVersion(v).setFullVersion(f).build()
+                // Chrome makes up the odd brand and the order of the three from the version number, so the list is built the same way
+                val seed = m.toIntOrNull() ?: 124
+                val gc = listOf(" ", "(", ":", "-", ".", "/", ")", ";", "=", "?", "_")
+                val gv = listOf("8", "99", "24")[seed % 3]
+                val ord = listOf(intArrayOf(0, 1, 2), intArrayOf(0, 2, 1), intArrayOf(1, 0, 2), intArrayOf(1, 2, 0), intArrayOf(2, 0, 1), intArrayOf(2, 1, 0))[seed % 6]
+                val brands = arrayOfNulls<UserAgentMetadata.BrandVersion>(3)
+                brands[ord[0]] = b("Not" + gc[seed % 11] + "A" + gc[(seed + 1) % 11] + "Brand", gv, "$gv.0.0.0")
+                brands[ord[1]] = b("Chromium", m, full)
+                brands[ord[2]] = b("Google Chrome", m, full)
                 val md = UserAgentMetadata.Builder()
-                    .setBrandVersionList(listOf(b("Chromium", m, full), b("Google Chrome", m, full), b("Not_A Brand", "24", "24.0.0.0")))
+                    .setBrandVersionList(brands.filterNotNull())
                     .setFullVersion(full)
                     .setPlatform(if (desktop) "Linux" else "Android")
                     .setPlatformVersion(if (desktop) "6.5.0" else Build.VERSION.RELEASE + ".0.0")
@@ -628,8 +637,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         s.setSupportMultipleWindows(true)
         s.javaScriptCanOpenWindowsAutomatically = false
         s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        s.allowFileAccess = false
-        s.allowContentAccess = false
+        // Cloudflare's WebView notes list both as on for its checks to run
+        s.allowFileAccess = true
+        s.allowContentAccess = true
         // new tabs start as desktop sites when the setting says so, and the tab menu can still flip one tab
         t.desktop = prefs.getBoolean("deskdef", false)
         s.userAgentString = if (t.desktop) desktopUa() else defaultUa
