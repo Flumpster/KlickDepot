@@ -26,6 +26,7 @@ object AdProxy {
     private const val HOLD = 5L * 60 * 1000
 
     fun active() = installed
+    fun port(): Int = server?.localPort ?: 0
 
     /** What the proxy last did to a host, kept for a minute so an error page can say if the proxy was involved. */
     private val notes = ConcurrentHashMap<String, Pair<Long, String>>()

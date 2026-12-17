@@ -1988,6 +1988,37 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                     } catch (e: Throwable) { sb.append("Connect ").append(a.hostAddress).append(": ").append(e.javaClass.simpleName).append(" ").append((e.message ?: "").take(60)).append('\n') }
                 }
             } catch (e: Throwable) { sb.append("DNS failed: ").append(e.javaClass.simpleName).append(" ").append((e.message ?: "").take(60)).append('\n') }
+            // the same route the page takes: through the Shield proxy inside the app
+            val pp = AdProxy.port()
+            if (AdProxy.active() && pp > 0) {
+                val t3 = System.currentTimeMillis()
+                var step = "connecting to the proxy"
+                try {
+                    val raw = java.net.Socket()
+                    raw.connect(java.net.InetSocketAddress("127.0.0.1", pp), 3000)
+                    raw.soTimeout = 9000
+                    step = "asking the proxy for a tunnel"
+                    raw.getOutputStream().write(("CONNECT " + host + ":443 HTTP/1.1\r\nHost: " + host + ":443\r\n\r\n").toByteArray())
+                    raw.getOutputStream().flush()
+                    val ins = raw.getInputStream()
+                    val head = StringBuilder()
+                    while (head.length < 2000) { val b = ins.read(); if (b < 0) break; head.append(b.toChar()); if (head.endsWith("\r\n\r\n")) break }
+                    val status = head.lines().firstOrNull().orEmpty().ifEmpty { "(closed with no answer)" }
+                    sb.append("Through Shield proxy: tunnel answer '").append(status).append("' (").append(System.currentTimeMillis() - t3).append(" ms)\n")
+                    if (status.contains(" 200")) {
+                        step = "secure handshake through the tunnel"
+                        val ss = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory).createSocket(raw, host, 443, true) as javax.net.ssl.SSLSocket
+                        ss.soTimeout = 9000
+                        ss.startHandshake()
+                        step = "page request through the tunnel"
+                        ss.outputStream.write(("GET / HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: " + wvUa + "\r\nConnection: close\r\n\r\n").toByteArray())
+                        ss.outputStream.flush()
+                        val first = ss.inputStream.bufferedReader().readLine() ?: "(closed with no answer)"
+                        sb.append("Through Shield proxy: handshake ok, page answer '").append(first.take(60)).append("' (").append(System.currentTimeMillis() - t3).append(" ms)\n")
+                        ss.close()
+                    } else raw.close()
+                } catch (e: Throwable) { sb.append("Through Shield proxy: FAILED while ").append(step).append(": ").append(e.javaClass.simpleName).append(" ").append((e.message ?: "").take(80)).append(" (").append(System.currentTimeMillis() - t3).append(" ms)\n") }
+            } else sb.append("Through Shield proxy: not used (proxy off)\n")
             val out = java.util.concurrent.ConcurrentHashMap<Int, String>()
             fun get(n: Int, label: String, addr: String, agent: String) = Thread {
                 val t2 = System.currentTimeMillis()
