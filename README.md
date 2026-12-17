@@ -182,6 +182,7 @@ The **Shield** in the browser menu shows what has been blocked on the page, this
 - **Safety copies.** The app keeps its own copies of your library, so an empty or damaged library can never overwrite your saved links.
 
 ### Look and feel
+- **A welcome tour** for new users: animated slides that show saving, organising, dragging, selecting, opening and editing pictures, then a short spotlight tour of the real buttons. Replay it any time from the menu under **Welcome tour**.
 - Dark and light themes, following your device or set by hand. The browser menu has a **Theme** item (Device, Dark or Light) so you can switch without leaving the browser.
 - Phone layout with a slide-out menu, and a two-pane layout on tablets.
 - **About** has its own item in the menu with the version, a check for updates and the links.

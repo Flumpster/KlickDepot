@@ -11,6 +11,7 @@ function toolsMenu(){
     "-",
     SHOW_NAT ? { icon: IC.full, label: db.settings.fullscreen ? "Exit full screen" : "Full screen", fn: () => { db.settings.fullscreen = !db.settings.fullscreen; persist(); nat("setLibFull", !!db.settings.fullscreen); } } : null,
     { icon: IC.gear, label: "Settings", fn: settingsDialog },
+    { icon: IC.star, label: "Welcome tour", small: "", fn: startIntro },
     { icon: IC.info, label: "About", fn: aboutDialog }
   ]);
 }

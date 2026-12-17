@@ -72,6 +72,7 @@ function boot(){
   checkSafety();
   getAppVersion().then(v => { appVersion = v; setTimeout(atStart, 1000); });
   setTimeout(() => { window.__shared(); checkClipboard(); }, 400);
+  if (!window.__DEMO) setTimeout(maybeIntro, 700);
   nat("pageReady");
 }
 boot();
