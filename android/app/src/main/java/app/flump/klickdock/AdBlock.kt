@@ -413,7 +413,7 @@ object AdBlock {
     fun sourcesFor(ctx: Context, hosts: Collection<String>, done: (Map<String, String>) -> Unit) {
         val app = ctx.applicationContext
         val asked = hosts.toList()
-        val need = asked.filter { it !in srcCache }.toSet()
+        val need = asked.filter { !srcCache.containsKey(it) }.toSet()
         if (need.isEmpty()) { done(asked.mapNotNull { h -> srcCache[h]?.let { h to it } }.toMap()); return }
         srcWorker.execute {
             val out = HashMap<String, String>()
