@@ -142,7 +142,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private var startData = ""
     private lateinit var moreBtn: ImageButton
     private lateinit var shareBtn: ImageButton
-    private val defaultUa: String by lazy { cleanUa(WebSettings.getDefaultUserAgent(act)) }
+    /** Test switch: true leaves the page engine's own identity alone (its real user agent, no client hint changes, no chrome shim) to see if Cloudflare passes. */
+    private val stockId = false
+    private val defaultUa: String by lazy { if (stockId) WebSettings.getDefaultUserAgent(act) else cleanUa(WebSettings.getDefaultUserAgent(act)) }
 
     // colours follow the library's light and dark switch
     // private mode has its own violet look, in light and dark
@@ -457,6 +459,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     @Volatile private var adsOn = prefs.getBoolean("adblock", true)
     @Volatile private var adsOff: Set<String> = prefs.getStringSet("adoff", emptySet()) ?: emptySet()
     init { QueryLog.init(act); if (adsOn) { AdBlock.start(act); AdProxy.start(act) } }
+    fun adblockOn(): Boolean = adsOn
     fun setAdblock(on: Boolean) { adsOn = on; prefs.edit().putBoolean("adblock", on).apply(); if (on) { AdBlock.start(act); AdProxy.start(act) } else AdProxy.stop() }
     // sites the person turned blocking off for in private tabs. Kept in memory only and gone when private mode ends.
     @Volatile private var privAdsOff: Set<String> = emptySet()
@@ -582,6 +585,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     /** Makes the tab look like Chrome to sites. Google's sign-in refuses a web view, and tells by the X-Requested-With header (our package name), the client hint brands (Android WebView) and a missing window.chrome. */
     private fun chromeLike(w: WebView, desktop: Boolean) {
+        if (stockId) return
         val st = w.settings
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) WebSettingsCompat.setRequestedWithHeaderOriginAllowList(st, emptySet()) } catch (e: Exception) { }
         try {
@@ -604,8 +608,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                     .setPlatform(if (desktop) "Linux" else "Android")
                     .setPlatformVersion(if (desktop) "6.5.0" else Build.VERSION.RELEASE + ".0.0")
                     .setMobile(!desktop && !isTablet())
-                    .setArchitecture(if (desktop) "x86" else "")
-                    .setBitness(if (desktop) 64 else UserAgentMetadata.BITNESS_DEFAULT)
+                    .setArchitecture("")
+                    .setBitness(UserAgentMetadata.BITNESS_DEFAULT)
                     .setModel(if (desktop) "" else Build.MODEL)
                     .build()
                 WebSettingsCompat.setUserAgentMetadata(st, md)
@@ -637,9 +641,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         s.setSupportMultipleWindows(true)
         s.javaScriptCanOpenWindowsAutomatically = false
         s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        // Cloudflare's WebView notes list both as on for its checks to run
-        s.allowFileAccess = true
-        s.allowContentAccess = true
+        s.allowFileAccess = false
+        s.allowContentAccess = false
         // new tabs start as desktop sites when the setting says so, and the tab menu can still flip one tab
         t.desktop = prefs.getBoolean("deskdef", false)
         s.userAgentString = if (t.desktop) desktopUa() else defaultUa
@@ -682,7 +685,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // walls that say "ads blocker detected" are taken off the page by what they say, whatever their class names are
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, WallJs.JS, setOf("*")) } catch (e: Exception) { }
         // a real Chrome has window.chrome, Google's sign-in page looks for it
-        try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com", "https://challenges.cloudflare.com", "https://*.hcaptcha.com")) } catch (e: Exception) { }
+        if (!stockId) try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, CHROME_JS, setOf("https://accounts.google.com", "https://accounts.youtube.com", "https://myaccount.google.com", "https://challenges.cloudflare.com", "https://*.hcaptcha.com")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, PRIVACY_JS, setOf("*")) } catch (e: Exception) { }
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, ProcJs.JS, setOf("*")) } catch (e: Exception) { }
         w.webViewClient = client(t)

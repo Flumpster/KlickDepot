@@ -9,7 +9,7 @@ const ENGINES = {
 };
 window.KD = window.KD || {};
 KD.setEngine = k => { if (ENGINES[k]) { db.settings.engine = k; persist(); } };
-function pushEngine(){ const e = ENGINES[db.settings.engine] || ENGINES.ddg; nat("setEngine", e[1]); nat("setDesktop", !!db.settings.desktop); nat("setAdblock", db.settings.adblock !== false); nat("setChooser", !!db.settings.chooser); nat("setLibFull", !!db.settings.fullscreen); }
+function pushEngine(){ const e = ENGINES[db.settings.engine] || ENGINES.ddg; nat("setEngine", e[1]); nat("setDesktop", !!db.settings.desktop); nat("setChooser", !!db.settings.chooser); nat("setLibFull", !!db.settings.fullscreen); }
 function segHtml(id, opts, cur){
   return '<div class="seg full" id="' + id + '">' + opts.map(([k, n]) => '<button type="button" data-v="' + k + '" class="' + (cur === k ? "on" : "") + '">' + n + '</button>').join("") + '</div>';
 }
@@ -27,7 +27,7 @@ function settingsDialog(){
     (SHOW_NAT ? toggleHtml("sChooser", "Pick the external browser each time", "Shows Android’s list of browsers instead of using your default", s.chooser) : "") +
     (SHOW_NAT ? toggleHtml("sDesktop", "Desktop sites by default", "The built-in browser asks every new tab for the desktop version of a site. A tab’s menu can still switch it back.", s.desktop) : "") +
     toggleHtml("sPinCards", "Show pinned links as cards", "The Pinned row uses cards instead of small tiles", !!s.pinCards) +
-    (SHOW_NAT ? toggleHtml("sAdblock", "Block ads and trackers", "Uses the uBlock Origin and EasyList filter lists in the built-in browser. The lists download in the background and refresh every few days. A tab’s menu can turn it off for one site.", s.adblock !== false) : "") +
+    (SHOW_NAT ? toggleHtml("sAdblock", "Block ads and trackers", "Uses the uBlock Origin and EasyList filter lists in the built-in browser. The lists download in the background and refresh every few days. A tab’s menu can turn it off for one site.", (typeof nat("adblockOn") === "boolean" ? nat("adblockOn") : s.adblock !== false)) : "") +
     (SHOW_NAT ? toggleHtml("sClip", "Offer to save copied links", "Shows a suggestion when you copy a web address and open KlickDock", s.clip) : "") +
     (SHOW_NAT ? '<div class="sect">Private</div>' + toggleHtml("sPriv", "Show the private folder", "Shows a locked Private folder in Folders, at the top until you move it. Hiding it locks it first.", s.showPriv !== false) + toggleHtml("sPrivPins", "Private folder pins", "Shows the private folder’s pinned links on the new tab page in private mode. Off by default.", !!s.privPins) + '<div class="fld"><label for="sLock">Ask for your fingerprint or PIN</label><select class="field" id="sLock"><option value="always"' + (s.lockWhen === "always" ? " selected" : "") + '>Every time</option><option value="away"' + (s.lockWhen === "away" ? " selected" : "") + '>After a few minutes away</option><option value="restart"' + (s.lockWhen === "restart" ? " selected" : "") + '>Only when the app restarts</option></select><div class="hint muted" style="font-size:12.5px;margin-top:6px">Applies to private browsing and the private folder. Private tabs are closed and cleared when the lock comes due.</div></div>' : "") +
     '<div class="sect">Your data</div><div class="menu-list"><button class="mi" data-s="backup">' + IC.download + '<span>Backup and restore</span></button><button class="mi danger" data-s="wipe">' + IC.trash + '<span>Delete everything</span></button></div>';
@@ -38,7 +38,7 @@ function settingsDialog(){
     bindToggle(m.body, "sChooser", on => { s.chooser = on; persist(); nat("setChooser", on); });
     bindToggle(m.body, "sDesktop", on => { s.desktop = on; persist(); pushEngine(); });
     bindToggle(m.body, "sPinCards", on => { s.pinCards = on; persist(); render(); });
-    bindToggle(m.body, "sAdblock", on => { s.adblock = on; persist(); pushEngine(); });
+    bindToggle(m.body, "sAdblock", on => { s.adblock = on; persist(); nat("setAdblock", on); });
     bindToggle(m.body, "sClip", on => { s.clip = on; persist(); });
     bindToggle(m.body, "sPrivPins", on => { s.privPins = on; persist(); if (!on) nat("setStartPriv", ""); });
     bindToggle(m.body, "sPriv", on => { s.showPriv = on; if (!on) lockPriv(); persist(); render(); });

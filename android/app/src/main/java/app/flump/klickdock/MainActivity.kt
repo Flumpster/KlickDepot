@@ -823,6 +823,9 @@ class MainActivity : Activity() {
         fun setDesktop(on: Boolean) { runOnUiThread { browser.setDesktopDefault(on) } }
 
         @JavascriptInterface
+        fun adblockOn(): Boolean = browser.adblockOn()
+
+        @JavascriptInterface
         fun setAdblock(on: Boolean) { runOnUiThread { browser.setAdblock(on) } }
 
         @JavascriptInterface
