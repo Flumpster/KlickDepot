@@ -291,7 +291,7 @@ object AdBlock {
     fun userHost(ctx: Context, host: String, block: Boolean, done: () -> Unit) {
         val app = ctx.applicationContext
         val h = host.trim().lowercase()
-        if (block) AdProxy.mark(h) else AdProxy.unmark(h)
+        if (block) AdProxy.markHard(h) else AdProxy.unmark(h)
         worker.execute {
             try {
                 val rule = (if (block) "" else "@@") + "||" + h + "^\$important"

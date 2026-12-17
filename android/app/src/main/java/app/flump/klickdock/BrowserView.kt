@@ -100,6 +100,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // set when http was moved to https, so a site that can't do https can be offered over http
         var httpOriginal: String? = null
         var upgraded: String? = null
+        // the error page is a built-in page, so reload must load the real address again
+        var errorShown = false
+        var retried = 0L
     }
 
     // the normal tabs and the private ones are two separate lists. "tabs" is whichever is showing.
@@ -1370,7 +1373,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     private fun reloadOrStop() {
         val t = current ?: return
-        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.loaded && t.web.url != null) t.web.reload() else { t.loaded = false; loadIfNeeded(t) }
+        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.errorShown && t.url.startsWith("http")) { t.errorShown = false; t.web.loadUrl(cleanUrl(t, t.url)) } else if (t.loaded && t.web.url != null) t.web.reload() else { t.loaded = false; loadIfNeeded(t) }
     }
 
     private fun curEngine(): Eng = engines.firstOrNull { it.url == act.searchUrl } ?: engines[0]
@@ -1737,7 +1740,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.isForMainFrame) {
                 t.blocked = 0   // a new page starts here, ahead of every request it makes, so the page count can't be wiped late by the page-started callback
-                request.url.host?.let { AdProxy.unmark(it); if (adsOn && !t.priv) QueryLog.add(it.lowercase(), "", false) }   // opening a site as a page always works
+                request.url.host?.let { AdProxy.page(it); if (adsOn && !t.priv) QueryLog.add(it.lowercase(), "", false) }   // opening a site as a page always works
                 if (t.popupFrom != null && popupCheck(t, request.url.toString())) return blockedResponse(request, true)
                 return null
             }
@@ -1757,8 +1760,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             // When the whole host is blocked, the request goes on to the app's own proxy, which drops it, so the page gets a real network error.
             val h = request.url.host
             if (h != null && AdProxy.active() && !standIn(request) && AdBlock.shouldBlock(request.url.scheme + "://" + h + "/", page, reqType(request))) {
-                AdProxy.mark(h)
-                return null
+                if (AdProxy.mark(h)) return null
             }
             return blockedResponse(request)
         }
@@ -1770,7 +1772,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             if (t === current) hideAf()
             t.lastGood = System.currentTimeMillis()
-            if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.title = "" }
+            if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.title = ""; t.errorShown = false }
             if (t === current) { showAddress(); updateNav() }
             redrawChips()
         }
@@ -1797,6 +1799,16 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 return
             }
             t.url = request.url.toString()
+            // a dropped connection while opening a page is often a one-off, so try once more quietly before showing the error
+            val transient = error.errorCode == WebViewClient.ERROR_UNKNOWN || error.errorCode == WebViewClient.ERROR_IO || error.errorCode == WebViewClient.ERROR_CONNECT
+            val now = System.currentTimeMillis()
+            if (transient && request.method == "GET" && now - t.retried > 8000) {
+                t.retried = now
+                val u = t.url
+                view.postDelayed({ if (!t.closing) { t.errorShown = false; t.web.loadUrl(u) } }, 500)
+                return
+            }
+            t.errorShown = true
             view.loadDataWithBaseURL(null, errorPage(t.url, why(error.errorCode, error.description?.toString() ?: "")), "text/html", "utf-8", null)
         }
 
@@ -1899,7 +1911,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         }
 
         override fun onReceivedTitle(view: WebView, title: String?) {
-            if (title == null || title.startsWith("data:")) return
+            if (title == null || title.startsWith("data:") || title.startsWith("about:") || t.errorShown) return
             t.title = title
             redrawChips()
         }

@@ -27,12 +27,26 @@ object AdProxy {
 
     fun active() = installed
 
-    fun mark(host: String) { marks[host.lowercase()] = System.currentTimeMillis() + HOLD }
+    /** Hosts a tab has just opened as a page. The proxy never refuses these, so another tab's request can't block a page being opened. */
+    private val pages = ConcurrentHashMap<String, Long>()
+    private const val PAGE_HOLD = 3L * 60 * 1000
+    private fun isPage(h: String): Boolean {
+        val t = pages[h] ?: return false
+        if (t < System.currentTimeMillis()) { pages.remove(h); return false }
+        return true
+    }
+    fun page(host: String) { val h = host.lowercase(); pages[h] = System.currentTimeMillis() + PAGE_HOLD; marks.remove(h) }
+
+    /** Returns false when the host is being opened as a page, so the caller blocks the request another way. */
+    fun mark(host: String): Boolean { val h = host.lowercase(); if (isPage(h)) return false; marks[h] = System.currentTimeMillis() + HOLD; return true }
+    /** For a host the person blocked on purpose. */
+    fun markHard(host: String) { marks[host.lowercase()] = System.currentTimeMillis() + HOLD; pages.remove(host.lowercase()) }
     fun unmark(host: String) { marks.remove(host.lowercase()) }
     fun clearMarks() { marks.clear() }
 
     private fun refused(host: String): Boolean {
         val h = host.lowercase()
+        if (isPage(h)) return false
         val t = marks[h] ?: return false
         if (t < System.currentTimeMillis()) { marks.remove(h); return false }
         return true
