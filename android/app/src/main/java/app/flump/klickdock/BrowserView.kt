@@ -2486,6 +2486,9 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             val q = search.text.toString().trim().lowercase()
             listBox.removeAllViews()
             val all = QueryLog.list().filter { (mode == 0 || (mode == 1) == it.blocked) && (q.isEmpty() || it.host.contains(q)) }
+            val reqs = all.sumOf { it.count }
+            val sum = txt(ctx, if (all.isEmpty()) "0 requests" else String.format("%,d", all.size) + " hosts, " + String.format("%,d", reqs) + " requests" + (if (all.size > 300) " (newest 300 shown)" else ""), 13f, mutedC)
+            sum.setPadding(dp(2), 0, 0, dp(8)); listBox.addView(sum)
             val c = card(ctx, 4)
             if (all.isEmpty()) {
                 val e = txt(ctx, if (QueryLog.list().isEmpty()) "Nothing yet. Open a page and what it asks for shows up here. Private tabs are not logged." else "No requests match", 14f, mutedC)
@@ -2525,12 +2528,14 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         refill = { fill() }
         fun drawChips() {
             chips.removeAllViews()
+            val every = QueryLog.list()
+            val counts = intArrayOf(every.size, every.count { it.blocked }, every.count { !it.blocked })
             arrayOf("All", "Blocked", "Processed").forEachIndexed { i, name ->
-                chips.addView(chip(ctx, name, i == mode) { mode = i; drawChips(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(6) })
+                chips.addView(chip(ctx, name + " " + String.format("%,d", counts[i]), i == mode) { mode = i; drawChips(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(6) })
             }
             chips.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
-            chips.addView(pill(ctx, "\u21BB", false, true) { refill() })
-            chips.addView(pill(ctx, "Clear", false, true) { QueryLog.clear(); refill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(6); it.rightMargin = dp(16) })
+            chips.addView(pill(ctx, "\u21BB", false, true) { drawChips(); fill() })
+            chips.addView(pill(ctx, "Clear", false, true) { QueryLog.clear(); drawChips(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(6); it.rightMargin = dp(16) })
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) { fill() }
