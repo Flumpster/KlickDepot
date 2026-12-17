@@ -113,7 +113,7 @@ object AdBlock {
         val e = engine
         if (e != null) {
             val age = if (updated > 0) ((System.currentTimeMillis() - updated) / 3600000L).let { if (it < 1) "just now" else if (it < 48) "${it}h ago" else "${it / 24}d ago" } else "unknown"
-            return "Filter lists: " + e.ruleCount + " rules loaded, updated " + age
+            return "Filter lists: " + String.format("%,d", e.ruleCount) + " rules loaded, updated " + age
         }
         return "Filter lists not loaded" + (if (note.isNotEmpty()) ": $note" else " yet")
     }
@@ -283,35 +283,43 @@ object AdBlock {
             val e = engine
             if (e == null) { done("The filter lists are not loaded yet"); return@execute }
             val url = "https://$h/"
-            val r = try { e.inspect(url, "", AdEngine.T_ALL) } catch (x: Throwable) { 0 }
+            // asked as a request from some other site, which is how ads and trackers are loaded
+            val page = "kd-check.invalid"
+            val r = try { e.inspect(url, page, AdEngine.T_ALL) } catch (x: Throwable) { 0 }
             val blockers = ArrayList<String>()
             val excepters = ArrayList<String>()
             fun test(name: String, text: String, bare: Boolean) {
                 try {
                     val x = AdEngine(); x.addList(text, bare)
-                    val v = x.inspect(url, "", AdEngine.T_ALL)
+                    val v = x.inspect(url, page, AdEngine.T_ALL)
                     if (v and AdEngine.R_BLOCKED != 0) blockers.add(name)
                     else if (v and AdEngine.R_ALLOW != 0) excepters.add(name)
                 } catch (x: Throwable) { }
             }
             try {
+                val reg = AdEngine.registrable(h)
+                val sources = ArrayList<Triple<String, String, Boolean>>()
                 val uf = userFile(app)
-                if (uf.exists()) test("Your custom rules", uf.readText(), true)
+                if (uf.exists()) sources.add(Triple("Your custom rules", uf.readText(), true))
                 val off = offSet(app)
                 for (d in allDefs(app)) {
                     if (d.id in off) continue
                     val f = fileOf(app, d)
-                    if (f.exists()) test(d.title, f.readText(), !d.builtin)
+                    if (f.exists()) sources.add(Triple(d.title, f.readText(), !d.builtin))
                 }
+                // a list that never mentions the domain can't have a rule for it, except for general patterns, so those are looked at only when nothing else explains it
+                val mention = sources.filter { it.second.contains(reg, ignoreCase = true) }
+                for (s in mention) test(s.first, s.second, s.third)
+                if (blockers.isEmpty() && (r and AdEngine.R_BLOCKED != 0)) for (s in sources) if (s !in mention) test(s.first, s.second, s.third)
             } catch (x: Throwable) { }
             val sb = StringBuilder()
             if (r and AdEngine.R_BLOCKED != 0) {
                 sb.append("Blocked")
-                if (blockers.isNotEmpty()) sb.append(" by:\n").append(blockers.joinToString("\n") { "• $it" })
+                if (blockers.isNotEmpty()) sb.append("\nBlocked by:\n").append(blockers.joinToString("\n") { "\u2022 $it" })
             } else {
                 sb.append("Not blocked")
                 if (r and AdEngine.R_HIT != 0) sb.append(". A rule matches but an exception allows it")
-                if (excepters.isNotEmpty()) sb.append("\nAllowed by:\n").append(excepters.joinToString("\n") { "• $it" })
+                if (excepters.isNotEmpty()) sb.append("\nAllowed by:\n").append(excepters.joinToString("\n") { "\u2022 $it" })
             }
             done(sb.toString())
         }
