@@ -1951,8 +1951,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         sb.append("KlickDock ").append(ver).append("  Android ").append(android.os.Build.VERSION.RELEASE).append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")  ")
             .append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append('\n')
         sb.append("WebView: ").append(try { WebViewCompat.getCurrentWebViewPackage(act)?.let { it.packageName + " " + it.versionName } } catch (e: Throwable) { null } ?: "?").append('\n')
-        sb.append("Identity: the engine's own, with the Chrome look on Google sign-in pages only
-")
+        sb.append("Identity: the engine's own, with the Chrome look on Google sign-in pages only\n")
         sb.append("Identity sent: ").append(t.web.settings.userAgentString).append('\n')
         val host = hostOf(t.url)
         val recent = QueryLog.list().filter { it.host == host || it.page == host }.takeLast(12)
