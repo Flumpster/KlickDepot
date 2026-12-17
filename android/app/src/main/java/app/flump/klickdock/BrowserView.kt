@@ -102,7 +102,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var upgraded: String? = null
         // the error page is a built-in page, so reload must load the real address again
         var errorShown = false
-        var retried = 0L
+        var retries = 0
+        // the address a page load started from, before any redirect. A retry starts again from here, like typing it in again does
+        @Volatile var firstUrl = ""
     }
 
     // the normal tabs and the private ones are two separate lists. "tabs" is whichever is showing.
@@ -1365,6 +1367,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val c = cleanUrl(t, u)
         t.url = c
         t.loaded = true
+        t.retries = 0
         t.web.loadUrl(c, privacyHeaders())
         act.ensureLocalNet(u)
         showAddress()
@@ -1373,7 +1376,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     private fun reloadOrStop() {
         val t = current ?: return
-        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.errorShown && t.url.startsWith("http")) { t.errorShown = false; t.web.loadUrl(cleanUrl(t, t.url)) } else if (t.loaded && t.web.url != null) t.web.reload() else { t.loaded = false; loadIfNeeded(t) }
+        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.errorShown && t.url.startsWith("http")) { t.errorShown = false; t.retries = 0; t.web.loadUrl(cleanUrl(t, t.firstUrl.ifEmpty { t.url }), privacyHeaders()) } else if (t.loaded && t.web.url != null) t.web.reload() else { t.loaded = false; loadIfNeeded(t) }
     }
 
     private fun curEngine(): Eng = engines.firstOrNull { it.url == act.searchUrl } ?: engines[0]
@@ -1461,7 +1464,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     /** One row of the app's own menus. */
-    private class MItem(val label: String, val on: Boolean? = null, val enabled: Boolean = true, val sub: String? = null, val side: String? = null, val picks: List<Int>? = null, val pickCur: Int = 0, val pickRun: ((Int) -> Unit)? = null, val run: () -> Unit)
+    private class MItem(val label: String, val on: Boolean? = null, val enabled: Boolean = true, val sub: String? = null, val side: String? = null, val picks: List<Int>? = null, val pickCur: Int = 0, val pickRun: ((Int) -> Unit)? = null, val tog: ((Boolean) -> Unit)? = null, val togOn: Boolean = false, val run: () -> Unit)
 
     /** A menu in the app's colours, so it matches the light and dark switch (the stock popup can't be themed). */
     private fun showThemedMenu(anchor: View, endAlign: Boolean, items: List<MItem>, title: String? = null, center: Boolean = false, keepFocus: Boolean = false, at: android.graphics.Rect? = null, mid: Boolean = false) {
@@ -1551,6 +1554,18 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 }
                 paintSeg()
                 row.addView(seg)
+            }
+            if (it0.tog != null) {
+                var on = it0.togOn
+                val sw = FrameLayout(context)
+                val track = GradientDrawable(); track.cornerRadius = dp(13).toFloat()
+                val knob = View(context)
+                val kd = GradientDrawable(); kd.shape = GradientDrawable.OVAL; kd.setColor(Color.WHITE); knob.background = kd
+                sw.addView(knob, FrameLayout.LayoutParams(dp(20), dp(20)).also { lp -> lp.gravity = Gravity.CENTER_VERTICAL; lp.leftMargin = dp(3) })
+                fun paintTog() { track.setColor(if (on) accent else lineC); sw.background = track; knob.translationX = if (on) dp(20).toFloat() else 0f }
+                paintTog()
+                sw.setOnClickListener { on = !on; paintTog(); it0.tog.invoke(on); pw?.dismiss() }
+                row.addView(sw, LinearLayout.LayoutParams(dp(46), dp(26)).also { lp -> lp.leftMargin = dp(14) })
             }
             row.isEnabled = it0.enabled
             if (it0.enabled && it0.picks == null) row.setOnClickListener { pw?.dismiss(); it0.run() }
@@ -1648,11 +1663,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (resources.configuration.screenWidthDp < 600) items.add(MItem("Share", null, hasPage) { act.shareText(shareUrl, t.title) })
         items.add(MItem("Open in external browser", null, hasPage) { act.openExternal(url, false) })
         items.add(MItem("# Protection") { })
-        items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { showShield(t) })
+        items.add(MItem("Shield", null, true, if (!adsOn) "Shield is off" else if (t.blocked == 0) null else t.blocked.toString() + " blocked on this page", tog = { v -> setAdblock(v); postDelayed({ openMenu(t, state) }, 150) }, togOn = adsOn) { showShield(t) })
         if (adsOn) {
             val ph = AdEngine.hostOf(url).ifEmpty { try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" } }
             val off = ph.isNotEmpty() && siteOff(ph, t.priv)
-            items.add(MItem("Block ads on this site", !off, ph.isNotEmpty(), if (off || t.blocked == 0) null else t.blocked.toString() + " blocked on this page") { toggleSite(ph, t.priv); act.toast(if (siteOff(ph, t.priv)) "Ads allowed on " + ph.removePrefix("www.") else "Blocking ads on " + ph.removePrefix("www.")); t.web.reload() })
+            items.add(MItem("Block ads on this site", !off, ph.isNotEmpty()) { toggleSite(ph, t.priv); act.toast(if (siteOff(ph, t.priv)) "Ads allowed on " + ph.removePrefix("www.") else "Blocking ads on " + ph.removePrefix("www.")); t.web.reload() })
         }
         items.add(MItem("# View") { })
         items.add(MItem("Desktop site", t.desktop) {
@@ -1739,6 +1754,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.isForMainFrame) {
+                if (!request.isRedirect) t.firstUrl = request.url.toString()
                 t.blocked = 0   // a new page starts here, ahead of every request it makes, so the page count can't be wiped late by the page-started callback
                 request.url.host?.let { AdProxy.page(it); if (adsOn && !t.priv) QueryLog.add(it.lowercase(), "", false) }   // opening a site as a page always works
                 if (t.popupFrom != null && popupCheck(t, request.url.toString())) return blockedResponse(request, true)
@@ -1780,7 +1796,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         override fun onPageFinished(view: WebView, url: String) {
             if (t.popupShown) t.popupFrom = null
             if (adsOn) view.evaluateJavascript(AD_JS, null)
-            if (!url.startsWith("data:") && !url.startsWith("about:")) t.url = url
+            if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.retries = 0 }
             if (!t.priv && (url.startsWith("http://") || url.startsWith("https://"))) { suggest.visit(url, view.title ?: ""); saveVisitedSoon() }
             if (t === current) { showAddress(); updateNav() }
             saveTabs()
@@ -1799,13 +1815,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 return
             }
             t.url = request.url.toString()
-            // a dropped connection while opening a page is often a one-off, so try once more quietly before showing the error
+            // a dropped connection while opening a page is often a one-off. Start again from the address as it was first opened, a few times with a growing wait, before showing the error
             val transient = error.errorCode == WebViewClient.ERROR_UNKNOWN || error.errorCode == WebViewClient.ERROR_IO || error.errorCode == WebViewClient.ERROR_CONNECT
-            val now = System.currentTimeMillis()
-            if (transient && request.method == "GET" && now - t.retried > 8000) {
-                t.retried = now
-                val u = t.url
-                view.postDelayed({ if (!t.closing) { t.errorShown = false; t.web.loadUrl(u) } }, 500)
+            if (transient && request.method == "GET" && t.retries < 3) {
+                val wait = longArrayOf(400, 1200, 2500)[t.retries]
+                t.retries++
+                val u = t.firstUrl.ifEmpty { t.url }
+                view.postDelayed({ if (!t.closing && tabs.contains(t)) { t.errorShown = false; t.web.stopLoading(); t.web.loadUrl(u, privacyHeaders()) } }, wait)
                 return
             }
             t.errorShown = true
