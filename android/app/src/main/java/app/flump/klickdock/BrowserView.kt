@@ -2369,14 +2369,8 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val chips = LinearLayout(ctx)
         chips.orientation = LinearLayout.HORIZONTAL
         chips.gravity = Gravity.CENTER_VERTICAL
-        outer.addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(8) })
+        outer.addView(chips, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(10) })
         var refill: () -> Unit = {}
-        val acts = LinearLayout(ctx)
-        acts.orientation = LinearLayout.HORIZONTAL
-        acts.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        acts.addView(pill(ctx, "Refresh", false, true) { refill() })
-        acts.addView(pill(ctx, "Clear", false, true) { QueryLog.clear(); refill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8); it.rightMargin = dp(16) })
-        outer.addView(acts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(10) })
         val listBox = LinearLayout(ctx)
         listBox.orientation = LinearLayout.VERTICAL
         val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
@@ -2424,8 +2418,11 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         fun drawChips() {
             chips.removeAllViews()
             arrayOf("All", "Blocked", "Processed").forEachIndexed { i, name ->
-                chips.addView(chip(ctx, name, i == mode) { mode = i; drawChips(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(8) })
+                chips.addView(chip(ctx, name, i == mode) { mode = i; drawChips(); fill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(6) })
             }
+            chips.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+            chips.addView(pill(ctx, "\u21BB", false, true) { refill() })
+            chips.addView(pill(ctx, "Clear", false, true) { QueryLog.clear(); refill() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(6); it.rightMargin = dp(16) })
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) { fill() }
@@ -2709,6 +2706,15 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
                 val sz = { if (flashFn == null) { resizers.clear(); it.dismiss(); showShield(t) } }
                 resizers.add(sz)
                 it.setOnDismissListener { resizers.remove(sz) }
+                // the same pill buttons as the filters window
+                for ((which, filled) in listOf(Pair(android.content.DialogInterface.BUTTON_POSITIVE, true), Pair(android.content.DialogInterface.BUTTON_NEUTRAL, false))) {
+                    val b = it.getButton(which) ?: continue
+                    b.isAllCaps = false; b.textSize = 15f; b.minHeight = 0; b.minimumHeight = 0
+                    b.setTypeface(null, android.graphics.Typeface.BOLD)
+                    b.setPadding(dp(18), dp(10), dp(18), dp(10))
+                    b.background = GradientDrawable().also { g -> g.cornerRadius = dp(22).toFloat(); if (filled) g.setColor(accent) else { g.setColor(Color.TRANSPARENT); g.setStroke(dp(1), tint(accent, 0x8C)) } }
+                    b.setTextColor(if (filled) 0xFF140E00.toInt() else accentInk)
+                }
             }
     }
 
