@@ -856,6 +856,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         hide()
     }
 
+    /** Closes every tab, normal and private, for "Delete everything". */
+    fun wipeTabs() {
+        leavePrivate()
+        closeAll()
+    }
+
     // ---------- private mode ----------
 
     /** The library's tab count only ever counts the normal tabs. */

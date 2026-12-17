@@ -705,6 +705,15 @@ class MainActivity : Activity() {
             runOnUiThread { list.forEachIndexed { i, u -> Handler(Looper.getMainLooper()).postDelayed({ this@MainActivity.openExternal(u, false, false) }, i * 600L) } }
         }
 
+        /** "Delete everything": a full factory reset. Android wipes all of the app's data (library, private folder, tabs, Shield rules, settings, cookies) and closes the app. The next start is like a fresh install. */
+        @JavascriptInterface
+        fun factoryReset(): Boolean {
+            return try {
+                runOnUiThread { try { browser.wipeTabs() } catch (e: Exception) { } }
+                (getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).clearApplicationUserData()
+            } catch (e: Exception) { false }
+        }
+
         @JavascriptInterface
         fun showBrowser() { runOnUiThread { browser.show() } }
 

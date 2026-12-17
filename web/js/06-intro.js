@@ -45,6 +45,7 @@ const INTRO_SLIDES = [
 let introM = null;
 
 function startIntro(){
+  nat("hideBrowser");   // a browser restored with its old tabs would cover the tour
   if (introM) return;
   const el = document.createElement("div");
   el.className = "intro"; el.id = "intro"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Welcome to KlickDock");
