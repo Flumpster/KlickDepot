@@ -249,29 +249,47 @@ object AdBlock {
 
     fun userRules(ctx: Context): String = try { userFile(ctx).let { if (it.exists()) it.readText() else "" } } catch (e: Exception) { "" }
 
+    /** Rebuilds the lists in the background. Taps that come while a rebuild is waiting share it, so tapping down a list quickly doesn't pile up rebuilds. */
+    private val rebuildWaiting = java.util.concurrent.atomic.AtomicBoolean(false)
+    private fun rebuildLater(app: Context) {
+        if (rebuildWaiting.compareAndSet(false, true)) worker.execute {
+            rebuildWaiting.set(false)
+            try { build(app); AdProxy.clearMarks() } catch (e: Throwable) { }
+        }
+    }
+
+    private fun writeUserFile(app: Context, text: String) {
+        val f = userFile(app)
+        val tmp = File(f.path + ".tmp")
+        tmp.writeText(text.replace("\r\n", "\n").trimEnd() + "\n")
+        tmp.renameTo(f)
+    }
+
     fun setUserRules(ctx: Context, text: String, done: () -> Unit) {
         val app = ctx.applicationContext
         worker.execute {
-            try {
-                val f = userFile(app)
-                val tmp = File(f.path + ".tmp")
-                tmp.writeText(text.replace("\r\n", "\n").trimEnd() + "\n")
-                tmp.renameTo(f)
-                build(app)
-                AdProxy.clearMarks()
-            } catch (e: Throwable) { }
+            try { writeUserFile(app, text); build(app); AdProxy.clearMarks() } catch (e: Throwable) { }
             done()
         }
     }
 
-    /** Blocks or unblocks a whole host with one line in the person's rules, and takes out the opposite line if it is there. */
+    /** Blocks or unblocks a whole host with one line in the person's rules, and takes out the opposite line if it is there.
+     *  The answer comes as soon as the file is saved, the lists rebuild afterwards. Reading and saving happen in order on the worker, so fast taps can't lose each other. */
     fun userHost(ctx: Context, host: String, block: Boolean, done: () -> Unit) {
+        val app = ctx.applicationContext
         val h = host.trim().lowercase()
-        val rule = (if (block) "" else "@@") + "||" + h + "^\$important"
-        val opposite = (if (block) "@@" else "") + "||" + h + "^\$important"
-        val lines = userRules(ctx).split('\n').map { it.trimEnd('\r') }.filter { it.isNotBlank() && it.trim() != opposite }.toMutableList()
-        if (lines.none { it.trim() == rule }) lines.add(rule)
-        setUserRules(ctx, lines.joinToString("\n"), done)
+        if (block) AdProxy.mark(h) else AdProxy.unmark(h)
+        worker.execute {
+            try {
+                val rule = (if (block) "" else "@@") + "||" + h + "^\$important"
+                val opposite = (if (block) "@@" else "") + "||" + h + "^\$important"
+                val lines = userRules(app).split('\n').map { it.trimEnd('\r') }.filter { it.isNotBlank() && it.trim() != opposite }.toMutableList()
+                if (lines.none { it.trim() == rule }) lines.add(rule)
+                writeUserFile(app, lines.joinToString("\n"))
+            } catch (e: Throwable) { }
+            done()
+            rebuildLater(app)
+        }
     }
 
     /** Tells which lists block a host name, like "Check the filtering" in AdGuard Home. [done] gets the answer in plain words. */

@@ -270,6 +270,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
         address.customSelectionActionModeCallback = editCb
         address.customInsertionActionModeCallback = editCb
+        // Android waits for its smart text selection (a background check of what the word is) before it shows the menu, which is the pause after a double tap
+        if (android.os.Build.VERSION.SDK_INT >= 26) address.setTextClassifier(android.view.textclassifier.TextClassifier.NO_OP)
         address.ellipsize = TextUtils.TruncateAt.END
         address.hint = "Search or type an address"
         address.setSelectAllOnFocus(true)
@@ -280,11 +282,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             } else false
         }
         address.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) { if (!filling) prevLen = (s?.length ?: 0) - Math.abs(address.selectionEnd - address.selectionStart) }   // the selected, filled-in part doesn't count as typed
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) { }
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { }
             override fun afterTextChanged(s: android.text.Editable?) {
                 closeBtn.visibility = if (address.hasFocus() && !s.isNullOrEmpty()) View.VISIBLE else View.GONE
-                if (!filling && s != null) onAddrChanged(s)
+                if (!filling && s != null) {
+                    val grew = s.length > prevLen   // prevLen is what the person has typed so far, without the selected filled-in part
+                    prevLen = s.length
+                    onAddrChanged(s, grew)
+                }
             }
         })
         address.setOnFocusChangeListener { _, focused ->
@@ -1055,17 +1061,23 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     private fun hideSuggest() { try { sugPw?.dismiss() } catch (e: Exception) { }; sugPw = null }
 
-    private fun onAddrChanged(e: android.text.Editable) {
+    private fun onAddrChanged(e: android.text.Editable, grew: Boolean) {
         if (!address.hasFocus()) { hideSuggest(); return }
         val q = e.toString()
         if (q.isBlank() || q.length > 200) { hideSuggest(); return }
         val withVis = current?.priv != true
-        // like Firefox: finish the site name while typing, with the added part selected so the next key replaces it
-        if (q.length > prevLen && address.selectionStart == q.length && address.selectionEnd == q.length && !q.contains(' ')) {
-            val suf = suggest.complete(q, withVis)
-            if (!suf.isNullOrEmpty()) {
-                filling = true
-                try { e.append(suf); android.text.Selection.setSelection(e, q.length, e.length) } finally { filling = false }
+        // like Firefox: finish the site name while typing, with the added part selected so the next key replaces it.
+        // Done a moment later, once the keyboard has finished placing the cursor, so every key behaves the same.
+        if (grew && !q.contains(' ')) {
+            address.post {
+                val t = address.text
+                if (address.hasFocus() && t.toString() == q && address.selectionStart == q.length && address.selectionEnd == q.length) {
+                    val suf = suggest.complete(q, withVis)
+                    if (!suf.isNullOrEmpty()) {
+                        filling = true
+                        try { t.append(suf); android.text.Selection.setSelection(t, q.length, t.length) } finally { filling = false }
+                    }
+                }
             }
         }
         showSuggest(q, withVis)
@@ -2032,9 +2044,10 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         val scrollBox = FrameLayout(ctx)
         scrollBox.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val fade = View(ctx)
-        fade.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(tint(sheetC, 0), sheetC))
-        scrollBox.addView(fade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34), Gravity.BOTTOM))
-        root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // the fade is as wide as the cards and has their rounded corners, so it follows the shape of the box
+        fade.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(tint(sheetC, 0), sheetC)).also { g -> val r = dp(16).toFloat(); g.cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) }
+        scrollBox.addView(fade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40), Gravity.BOTTOM).also { it.leftMargin = dp(20); it.rightMargin = dp(20) })
+        root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.bottomMargin = dp(4) })
         // a Done bar so the window can always be closed
         val doneRow = LinearLayout(ctx)
         doneRow.gravity = Gravity.END or Gravity.CENTER_VERTICAL
