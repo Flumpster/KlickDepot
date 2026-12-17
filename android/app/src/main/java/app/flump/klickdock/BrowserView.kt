@@ -566,8 +566,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     /** The page sees the same user agent Chrome sends: no "wv", no Version/4.0, the frozen device part and a Chrome/NNN.0.0.0 version. */
     private fun cleanUa(ua: String): String {
         val v = Regex("Chrome/(\\d+)").find(ua)?.groupValues?.get(1) ?: "124"
-        return "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$v.0.0.0 Mobile Safari/537.36"
+        // Chrome on a tablet leaves "Mobile" out of the user agent
+        return "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$v.0.0.0 " + (if (isTablet()) "" else "Mobile ") + "Safari/537.36"
     }
+
+    private fun isTablet(): Boolean = resources.configuration.smallestScreenWidthDp >= 600
+
+    /** The real version of the installed Chrome engine, like 131.0.6778.135, the way Chrome itself reports it in the client hints. */
+    private fun engineFullVersion(): String = try { WebViewCompat.getCurrentWebViewPackage(act)?.versionName?.takeIf { Regex("\\d+\\.\\d+\\.\\d+\\.\\d+").matches(it) } } catch (e: Exception) { null } ?: (chromeMajor() + ".0.0.0")
 
     private fun chromeMajor(): String = Regex("Chrome/(\\d+)").find(defaultUa)?.groupValues?.get(1) ?: "124"
 
@@ -581,17 +587,17 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         try {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
                 val m = chromeMajor()
-                val full = "$m.0.0.0"
+                val full = engineFullVersion()
                 fun b(n: String, v: String, f: String) = UserAgentMetadata.BrandVersion.Builder().setBrand(n).setMajorVersion(v).setFullVersion(f).build()
                 val md = UserAgentMetadata.Builder()
                     .setBrandVersionList(listOf(b("Chromium", m, full), b("Google Chrome", m, full), b("Not_A Brand", "24", "24.0.0.0")))
                     .setFullVersion(full)
                     .setPlatform(if (desktop) "Linux" else "Android")
                     .setPlatformVersion(if (desktop) "6.5.0" else Build.VERSION.RELEASE + ".0.0")
-                    .setMobile(!desktop)
+                    .setMobile(!desktop && !isTablet())
                     .setArchitecture(if (desktop) "x86" else "")
                     .setBitness(if (desktop) 64 else UserAgentMetadata.BITNESS_DEFAULT)
-                    .setModel("")
+                    .setModel(if (desktop) "" else Build.MODEL)
                     .build()
                 WebSettingsCompat.setUserAgentMetadata(st, md)
             }
