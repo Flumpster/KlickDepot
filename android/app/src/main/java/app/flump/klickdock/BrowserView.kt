@@ -150,7 +150,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private val barC: Int get() = if (priv) (if (light) 0xFFFFFFFF.toInt() else 0xFF2A2140.toInt()) else if (light) 0xFFDCD6C8.toInt() else 0xFF171A21.toInt()
     private val chipC: Int get() = if (priv) (if (light) 0xFFEAE4F7.toInt() else 0xFF3A2F57.toInt()) else if (light) 0xFFFFFFFF.toInt() else 0xFF1E222B.toInt()
     /** Cards and chips in the Shield windows: light beige in the light theme, like the cards in the app's pages. */
-    private val cardC: Int get() = if (priv) chipC else if (light) 0xFFF2EFE8.toInt() else chipC
+    private val cardC: Int get() = if (priv) chipC else if (light) 0xFFF7F5F0.toInt() else chipC
+    /** The Shield windows themselves: the same beige as the dialogs in the app's pages. */
+    private val sheetC: Int get() = if (priv) barC else if (light) 0xFFF2EFE8.toInt() else barC
     private val chipOnC: Int get() = if (priv) (if (light) 0xFFDDD3F2.toInt() else 0xFF4A3D6E.toInt()) else if (light) 0xFFFFFFFF.toInt() else 0xFF2B303C.toInt()
     private val inkC: Int get() = if (priv) (if (light) 0xFF1E1633.toInt() else 0xFFEAE6F7.toInt()) else if (light) 0xFF14161C.toInt() else 0xFFEEF1F6.toInt()
     private val mutedC: Int get() = if (priv) (if (light) 0xFF6A5F8C.toInt() else 0xFFB9AEDB.toInt()) else if (light) 0xFF3A4050.toInt() else 0xFF98A1B3.toInt()
@@ -1923,7 +1925,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
     private fun divider(ctx: Context): View { val v = View(ctx); v.setBackgroundColor(tint(lineC, 0x66)); return v }
 
     /** The accent colour for small text and outlines. In the light theme it is a deeper shade so it can be read on white. */
-    private val accentInk: Int get() = if (light) (if (priv) 0xFF5B34D6.toInt() else 0xFF8F5200.toInt()) else accent
+    private val accentInk: Int get() = if (light) (if (priv) 0xFF5B34D6.toInt() else 0xFFC27800.toInt()) else accent
 
     private fun pill(ctx: Context, label: String, filled: Boolean, small: Boolean = false, onClick: () -> Unit): TextView {
         val v = TextView(ctx)
@@ -1932,9 +1934,9 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         if (small) v.setPadding(dp(14), dp(7), dp(14), dp(7)) else v.setPadding(dp(18), dp(10), dp(18), dp(10))
         v.background = GradientDrawable().also {
             it.cornerRadius = dp(22).toFloat()
-            if (filled) it.setColor(accent) else { it.setColor(tint(accent, 0x22)); it.setStroke(dp(2), accentInk) }
+            if (filled) it.setColor(accent) else { it.setColor(Color.TRANSPARENT); it.setStroke(dp(1), tint(accent, 0x8C)) }
         }
-        v.setTextColor(if (filled) 0xFF140E00.toInt() else inkC)
+        v.setTextColor(if (filled) 0xFF140E00.toInt() else accentInk)
         v.setOnClickListener { onClick() }
         return v
     }
@@ -2071,7 +2073,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
         }
         val keepOnDismiss = resizers.last()
         dlg.setOnDismissListener { resizers.remove(keepOnDismiss); flashFn = null; onClosed() }
-        dlg.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(roundBg(barC, 22, lineC), dp(4)))
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(roundBg(sheetC, 22, lineC), dp(4)))
     }
 
     /** A small window over the Shield filters window, in the same cards-and-pills look. [onPrimary] gets the window and decides when to close it. */
@@ -2103,7 +2105,7 @@ a.p{background:#ffb224;color:#1b1204;border-color:#ffb224}
             val w = if (winDp >= 600) dp(minOf(winDp - 64, 560)) else dm.widthPixels - dp(24)
             dlg.window?.setLayout(w, if (tall) minOf((dm.heightPixels * 0.86f).toInt(), dp(760)) else ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        dlg.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(roundBg(barC, 22, lineC), dp(4)))
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(roundBg(sheetC, 22, lineC), dp(4)))
         dlg.window?.setDimAmount(0.35f)
         return dlg
     }
