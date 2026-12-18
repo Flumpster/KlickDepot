@@ -70,7 +70,7 @@ object AdBlock {
     )
     /** Tracking pixels on sites that must keep working, so only the path is blocked. */
     private val OWN_PATHS = listOf("vk.com/rtrg")
-    private fun ownText() = "! KlickDock lists: hosts that are safe to block\n" + OWN_HOSTS.joinToString("\n") { "||" + it + "^\$important" } + "\n" + OWN_PATHS.joinToString("\n") { "||" + it + "^" } + "\n"
+    private fun ownText() = "! KlickDock lists: hosts that are safe to block\n" + OWN_HOSTS.joinToString("\n") { "||" + it + "^\$important" } + "\n" + OWN_PATHS.joinToString("\n") { "||" + it + "^\$important" } + "\n"
 
     /** Writes the KlickDock list's file when it is missing or the app's copy changed. */
     private fun seedOwn(app: Context) {

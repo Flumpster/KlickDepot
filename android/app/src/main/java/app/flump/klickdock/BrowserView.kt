@@ -1728,7 +1728,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val nav = if (blank || typing) View.GONE else View.VISIBLE
         backBtn.visibility = nav; fwdBtn.visibility = nav; reloadBtn.visibility = nav
         engBtn.visibility = if (blank || typing) View.VISIBLE else View.GONE
-        startView?.let { sv -> if (blank && sv.visibility != View.VISIBLE) { sv.visibility = View.VISIBLE; sv.bringToFront() }
+        startView?.let { sv -> if (blank) { sv.visibility = View.VISIBLE; if (content.indexOfChild(sv) != content.childCount - 1) sv.bringToFront() }   // a new tab's page view can be added after it and hide it, so it is brought up again
             if (blank) { Shield.flush(); val n = Shield.week(); sv.evaluateJavascript("var e=document.getElementById('shc');if(e)e.textContent='" + (if (n == 0L) "Shield is on" else "$n blocked this week") + "'", null) }
              else if (!blank) sv.visibility = View.GONE }
         engBtn.text = curEngine().name.take(1) + "  ▾"
@@ -3803,13 +3803,32 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         } else items.forEach { box.addView(it) }
         val note = text("Fingerprinting and cookie changes apply to pages you open next.", 12f, mutedC)
         note.setPadding(0, dp(10), 0, dp(8)); box.addView(note)
+        // the list runs down behind the buttons and fades out, gone by the bottom of the Done button, like the filters window
+        note.setPadding(0, dp(10), 0, dp(8))
+        box.setPadding(dp(24), dp(20), dp(24), dp(76))
         val sc = android.widget.ScrollView(ctx)
         sc.isVerticalScrollBarEnabled = false
+        sc.isVerticalFadingEdgeEnabled = true
+        sc.setFadingEdgeLength(dp(100))
         sc.addView(box)
-        AlertDialog.Builder(ctx).setView(sc)
-            .setPositiveButton("Done", null)
-            .setNeutralButton("Clear data") { _, _ -> showClearData() }
+        var dl: AlertDialog? = null
+        val frame = FrameLayout(ctx)
+        frame.addView(sc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val btnRow = LinearLayout(ctx)
+        btnRow.orientation = LinearLayout.HORIZONTAL
+        btnRow.gravity = Gravity.CENTER_VERTICAL
+        btnRow.setPadding(dp(20), 0, dp(20), 0)
+        btnRow.addView(pill(ctx, "Clear data", false) { showClearData() })
+        btnRow.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        btnRow.addView(pill(ctx, "Done", true) { dl?.dismiss() })
+        frame.addView(btnRow, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        val outer = LinearLayout(ctx)
+        outer.orientation = LinearLayout.VERTICAL
+        outer.setPadding(0, 0, 0, dp(16) + navH())
+        outer.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        AlertDialog.Builder(ctx).setView(outer)
             .create().also {
+                dl = it
                 shieldDlg = it
                 it.show(); themeDialog(it)
                 run { val dm0 = act.resources.displayMetrics; val wd = (maxOf(dm0.widthPixels, 1) / dm0.density).toInt(); dockWindow(it.window, barC, if (wd >= 600) dp(520) else dm0.widthPixels, ViewGroup.LayoutParams.WRAP_CONTENT); slideIn(it.window) }
@@ -3817,16 +3836,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 val sz = { if (flashFn == null) { resizers.clear(); it.window?.setWindowAnimations(0); it.dismiss(); showShield(t) } }
                 resizers.add(sz)
                 it.setOnDismissListener { resizers.remove(sz) }
-                // the same pill buttons as the filters window, lifted off the bottom edge like on the other pages
-                (it.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.parent as? View)?.setPadding(dp(14), dp(4), dp(14), dp(14) + navH())
-                for ((which, filled) in listOf(Pair(android.content.DialogInterface.BUTTON_POSITIVE, true), Pair(android.content.DialogInterface.BUTTON_NEUTRAL, false))) {
-                    val b = it.getButton(which) ?: continue
-                    b.isAllCaps = false; b.textSize = 15f; b.minHeight = 0; b.minimumHeight = 0
-                    b.setTypeface(null, android.graphics.Typeface.BOLD)
-                    b.setPadding(dp(18), dp(10), dp(18), dp(10))
-                    b.background = GradientDrawable().also { g -> g.cornerRadius = dp(22).toFloat(); if (filled) g.setColor(accent) else { g.setColor(Color.TRANSPARENT); g.setStroke(dp(1), tint(accent, 0x8C)) } }
-                    b.setTextColor(if (filled) onAccent else accentInk)
-                }
             }
     }
 
