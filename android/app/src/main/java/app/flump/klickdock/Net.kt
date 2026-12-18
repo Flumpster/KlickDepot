@@ -44,6 +44,22 @@ object Net {
         throw IOException("Too many redirects")
     }
 
+    /** The exposed password check (Have I Been Pwned range service). The 5 characters are all that is sent, padded replies hide how many match. */
+    fun pwned(prefix: String): String {
+        val o = JSONObject()
+        try {
+            val c = URL("https://api.pwnedpasswords.com/range/$prefix").openConnection() as HttpURLConnection
+            c.connectTimeout = 12000; c.readTimeout = 12000
+            c.setRequestProperty("User-Agent", "KlickDock")
+            c.setRequestProperty("Add-Padding", "true")
+            if (c.responseCode != 200) { c.disconnect(); return o.put("err", "code").toString() }
+            val t = c.inputStream.bufferedReader().use { it.readText() }
+            c.disconnect()
+            o.put("t", t)
+        } catch (e: Exception) { o.put("err", e.javaClass.simpleName) }
+        return o.toString()
+    }
+
     fun isPrivateHost(host: String): Boolean {
         val h = host.lowercase()
         if (h == "localhost" || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home.arpa") || (!h.contains(".") && !h.contains(":"))) return true

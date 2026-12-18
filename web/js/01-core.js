@@ -171,9 +171,33 @@ function persist(){ clearTimeout(saveT); saveT = setTimeout(flush, 200); }
 const PRIV = "__priv", PKEY = "kd1p";
 let privOpen = false;
 const isPrivLink = l => l.folder === PRIV;
+// On the phone the saved private links are locked with a key Android keeps (PrivBox.kt), so a copy of the app's files can't be read.
+// If this phone's key can't open them (restored from a cloud backup onto another phone, say) they are left exactly as they are and never written over.
+let privBad = false;
+function privRead(){
+  privBad = false;
+  const raw = lsGet(PKEY, "");
+  if (!raw) return [];
+  let txt = raw;
+  if (raw.slice(0, 3) === "k1.") {
+    txt = NATIVE ? String(nat("privOpen", raw) || "") : "";
+    if (!txt) { privBad = true; return []; }
+  }
+  try { const j = JSON.parse(txt); return j && Array.isArray(j.links) ? j.links : []; } catch (e) { return []; }
+}
+function privWrite(links){
+  if (privBad) return false;
+  let out = JSON.stringify({ links });
+  if (NATIVE) { const s = nat("privSeal", out); if (typeof s === "string" && s) out = s; }
+  lsSet(PKEY, out);
+  return true;
+}
+// Links saved by an older version are plain text. Lock them once at start-up.
+function lockPrivStore(){
+  try { const raw = lsGet(PKEY, ""); if (raw && raw.slice(0, 3) !== "k1." && NATIVE) { const arr = privRead(); if (!privBad && arr.length) privWrite(arr); } } catch (e) {}
+}
 function loadPriv(){
-  try { const j = JSON.parse(lsGet(PKEY, "")); return j && Array.isArray(j.links) ? j.links.map(fixLink).filter(Boolean).map(l => Object.assign(l, { folder: PRIV })) : []; }
-  catch (e) { return []; }
+  return privRead().map(fixLink).filter(Boolean).map(l => Object.assign(l, { folder: PRIV }));
 }
 function flush(){
   clearTimeout(saveT);
@@ -182,7 +206,7 @@ function flush(){
     if (allowEmpty) lsSet(BAK, "");
     else { const prev = rawGet(KEY); if (prev && prev.length < 1500000) { try { const p = JSON.parse(prev); if (p && Array.isArray(p.links) && p.links.length) lsSet(BAK, prev); } catch (e) {} } }
   } else allowEmpty = false;
-  if (privOpen) lsSet(PKEY, JSON.stringify({ links: db.links.filter(isPrivLink) }));
+  if (privOpen) privWrite(db.links.filter(isPrivLink));
   const out = JSON.stringify(Object.assign({}, db, { links: db.links.filter(l => !isPrivLink(l)), folders: db.folders.filter(f => f.id !== PRIV) }));
   lsSet(KEY, out);
   nat("saveMirror", out, allowEmpty);   // plain file copy outside the WebView storage

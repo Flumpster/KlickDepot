@@ -3891,9 +3891,10 @@ function vis(e){try{var r=e.getBoundingClientRect();if(r.width<2||r.height<2)ret
 function ty(e){return (e.type||'text').toLowerCase()}
 function isPw(e){return !!e&&e.tagName==='INPUT'&&ty(e)==='password'}
 function isUser(e){if(!e||e.tagName!=='INPUT')return false;var t=ty(e);if(t!=='text'&&t!=='email'&&t!=='tel')return false;var ac=(e.autocomplete||'').toLowerCase();if(ac.indexOf('username')>=0||ac.indexOf('email')>=0)return true;var s=((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||'')+' '+(e.getAttribute('aria-label')||'')).toLowerCase();return /user|login|e-?mail|account|phone/.test(s)}
+function isOtp(e){if(!e||e.tagName!=='INPUT')return false;var t=ty(e),ac=(e.autocomplete||'').toLowerCase();if(ac.indexOf('one-time-code')>=0)return true;if(t!=='text'&&t!=='tel'&&t!=='number')return false;if(ac.indexOf('cc-')===0||ac.indexOf('username')>=0)return false;var s=((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||'')+' '+(e.getAttribute('aria-label')||'')).toLowerCase();if(/card|cvv|cvc|csc/.test(s))return false;if(e.maxLength===1){var sb=e.parentNode?e.parentNode.querySelectorAll('input'):[],n=0,i;for(i=0;i<sb.length;i++)if(sb[i].maxLength===1)n++;if(n>=4&&n<=8)return true}return /otp|totp|one.?time|2fa|two.?factor|mfa|verification.?code|verify.?code|auth(entication|enticator)?.?code|security.?code|passcode|6.?digit/.test(s)}
 function pwFields(){return [].filter.call(document.querySelectorAll('input[type=password]'),vis)}
 function userFor(p){var all=[].slice.call((p&&p.form?p.form:document).querySelectorAll('input')),i=all.indexOf(p),k,t;for(k=i-1;k>=0;k--){t=ty(all[k]);if((t==='text'||t==='email'||t==='tel')&&vis(all[k]))return all[k]}return null}
-document.addEventListener('focusin',function(ev){var e=ev.target;if(isPw(e)){kdpw.focus((e.autocomplete||'').toLowerCase()==='new-password'||(e.form?e.form.querySelectorAll('input[type=password]').length:pwFields().length)>1?'newpw':'pw')}else if(isUser(e)){kdpw.focus('user')}},true);
+document.addEventListener('focusin',function(ev){var e=ev.target;if(isOtp(e)){kdpw.focus('otp')}else if(isPw(e)){kdpw.focus((e.autocomplete||'').toLowerCase()==='new-password'||(e.form?e.form.querySelectorAll('input[type=password]').length:pwFields().length)>1?'newpw':'pw')}else if(isUser(e)){kdpw.focus('user')}},true);
 function grab(form){var fs=form&&form.querySelectorAll?[].slice.call(form.querySelectorAll('input[type=password]')):pwFields(),p=null,i;for(i=0;i<fs.length;i++){if(fs[i].value){p=fs[i];break}}if(!p)return;var u=userFor(p);kdpw.submit(u?u.value:'',p.value)}
 document.addEventListener('submit',function(ev){try{grab(ev.target)}catch(x){}},true);
 document.addEventListener('click',function(ev){try{var b=ev.target.closest&&ev.target.closest('button,input[type=submit],input[type=button],[role=button]');if(!b)return;var tx=(b.innerText||b.value||'');if(b.type==='submit'||/log|sign|continue|submit|register|create|join|enter|next/i.test(tx))grab(b.form||null)}catch(x){}},true);
@@ -3914,6 +3915,18 @@ if(!us&&!pw){for(k=0;k<ins.length;k++){var t2=(ins[k].type||'text').toLowerCase(
 if(us)setv(us,u)}
 if(p){if(all){pws.forEach(function(e){setv(e,p)})}else if(pw){setv(pw,p)}}
 }catch(e){}})(${JSONObject.quote(user)},${JSONObject.quote(pass)},$strong);"""
+
+    /** Puts a one-time code into the box that has focus. Boxes that take one digit each (six small boxes in a row) get a digit apiece. */
+    private fun fillOtpJs(code: String): String = """(function(c){try{
+function vis(e){try{var r=e.getBoundingClientRect();if(r.width<2||r.height<2)return false;var s=getComputedStyle(e);return s.visibility!=='hidden'&&s.display!=='none'}catch(x){return false}}
+function setv(e,v){var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}
+var ae=document.activeElement;if(!ae||ae.tagName!=='INPUT')return;
+if(ae.maxLength===1){var all=[].filter.call(document.querySelectorAll('input'),function(x){return vis(x)&&x.maxLength===1}),i=all.indexOf(ae);
+while(i>0&&all[i-1].parentNode&&(all[i-1].parentNode===ae.parentNode||all[i-1].parentNode.parentNode===ae.parentNode.parentNode))i--;
+for(var k=0;k<c.length&&i+k<all.length;k++)setv(all[i+k],c.charAt(k));
+var last=all[Math.min(i+c.length,all.length)-1];if(last)last.focus();}
+else setv(ae,c);
+}catch(e){}})(${JSONObject.quote(code)});"""
 
     private fun hideAf() {
         afHideRun?.let { removeCallbacks(it) }; afHideRun = null
@@ -3943,6 +3956,18 @@ if(p){if(all){pws.forEach(function(e){setv(e,p)})}else if(pw){setv(pw,p)}}
         val host = afHost(t) ?: return
         if (!Vault.exists(act) || afBlocked(host)) return
         if (!Vault.open) { showAfChip("Unlock passwords") { askUnlock { onFormFocus(t, kind) } }; return }
+        if (kind == "otp") {
+            val withCode = Vault.match(host, afMatch).filter { it.totp.isNotEmpty() && Totp.parse(it.totp) != null }
+            if (withCode.isEmpty()) return
+            val say = if (withCode.size == 1) "Fill code" else "Fill code (" + withCode.size + ")"
+            showAfChip(say) { v ->
+                if (withCode.size == 1) { fillCode(t, withCode[0]); return@showAfChip }
+                val items = ArrayList<MItem>()
+                withCode.forEach { l -> items.add(MItem(l.user.ifEmpty { l.name }, sub = if (l.user.isNotEmpty()) l.name else null) { fillCode(t, l) }) }
+                showThemedMenu(v, false, items, keepFocus = true)
+            }
+            return
+        }
         val m = Vault.match(host, afMatch)
         val strong = kind == "newpw"
         if (m.isEmpty() && !strong) return
@@ -3961,6 +3986,14 @@ if(p){if(all){pws.forEach(function(e){setv(e,p)})}else if(pw){setv(pw,p)}}
         if (Vault.match(host, afMatch).none { it.id == l.id }) return   // the page changed under the chip
         t.web.evaluateJavascript(fillJs(l.user, l.pass, false), null)
         if (afTotp) act.evalJs("(function(){try{KD.vaultTotp(" + JSONObject.quote(l.id) + ")}catch(e){}})()") { }
+        hideAf()
+    }
+
+    private fun fillCode(t: Tab, l: Vault.Login) {
+        val host = afHost(t) ?: return
+        if (Vault.match(host, afMatch).none { it.id == l.id }) return
+        val code = Totp.parse(l.totp)?.code() ?: return
+        t.web.evaluateJavascript(fillOtpJs(code), null)
         hideAf()
     }
 

@@ -59,6 +59,7 @@ window.addEventListener("keydown", e => {
 
 function boot(){
   loadDb();
+  lockPrivStore();
   if (window.__DEMO && !db.links.length) seedDemo();
   $("brand").innerHTML = LOGO + '<span>Klick<b>Dock</b></span>';
   $("menuBtn").innerHTML = IC.menu;
