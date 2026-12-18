@@ -2179,8 +2179,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     /** A menu in the app's colours, so it matches the light and dark switch (the stock popup can't be themed). */
     private fun showThemedMenu(anchor: View, endAlign: Boolean, items: List<MItem>, title: String? = null, center: Boolean = false, keepFocus: Boolean = false, at: android.graphics.Rect? = null, mid: Boolean = false) {
         val col = LinearLayout(context)
-        col.orientation = LinearLayout.VERTICAL
-        col.setPadding(0, dp(6), 0, dp(6))
+        col.orientation = if (mid) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        if (mid) col.setPadding(dp(6), 0, dp(6), 0) else col.setPadding(0, dp(6), 0, dp(6))
         var pw: android.widget.PopupWindow? = null
         if (title != null) {
             val tv = android.widget.TextView(context)
@@ -2199,6 +2199,18 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 h.setTextColor(mutedC); h.textSize = 11.5f; h.typeface = Typeface.DEFAULT_BOLD; h.letterSpacing = 0.08f
                 h.setPadding(dp(18), if (col.childCount == 0) dp(4) else dp(12), dp(18), dp(4))
                 col.addView(h, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                return@forEach
+            }
+            if (mid) {
+                // the cut and copy menu is one row of words, as wide as the words in it
+                val mt = android.widget.TextView(context)
+                mt.text = it0.label; mt.textSize = 16f; mt.gravity = Gravity.CENTER
+                mt.setTextColor(if (it0.enabled) inkC else (mutedC and 0x00FFFFFF) or 0x80000000.toInt())
+                mt.setPadding(dp(16), 0, dp(16), 0)
+                mt.background = ripple(Color.TRANSPARENT)
+                mt.isEnabled = it0.enabled
+                if (it0.enabled) mt.setOnClickListener { pw?.dismiss(); it0.run() }
+                col.addView(mt, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
                 return@forEach
             }
             val row = LinearLayout(context)
@@ -2295,7 +2307,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val sw = resources.displayMetrics.widthPixels
         val sh = resources.displayMetrics.heightPixels
         // the cut and copy menu is only as wide as its words, the other menus keep their usual width
-        val w = if (mid) { col.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); col.measuredWidth.coerceIn(dp(120), sw - dp(24)) } else minOf(maxOf(dp(230), sw / 4), sw - dp(24))
+        val w = if (mid) { col.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); col.measuredWidth.coerceIn(dp(60), sw - dp(24)) } else minOf(maxOf(dp(230), sw / 4), sw - dp(24))
         frame.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(sh - dp(48), View.MeasureSpec.AT_MOST))
         val h = frame.measuredHeight
         val p = android.widget.PopupWindow(frame, w, h, !keepFocus)
