@@ -1212,7 +1212,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.removeCallbacks(lift)
                     if (dragging && card != null) {
-                        // dropped on the page: that tab's site opens in the tab you are on, and the card flings back into the tab's place like Chrome does
+                        // dropped on the page: that tab becomes the one shown, the tab you were on is left alone, and the card flings back into the tab's place
                         dragging = false
                         v.removeCallbacks(scroller)
                         val drop = e.actionMasked == MotionEvent.ACTION_UP
@@ -1229,7 +1229,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                                 .setDuration(230).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
                                 .alpha(0.35f).withEndAction { chip.alpha = 1f; (c.parent as? ViewGroup)?.removeView(c) }.start()
                         } else chip.alpha = 1f
-                        if (drop && t !== current && t.url.startsWith("http")) go(t.url)
+                        if (drop && t !== current) { select(t); loadIfNeeded(t) }
                         true
                     } else if (dragging) {
                         dragging = false
@@ -2859,20 +2859,23 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         val scroll = object : android.widget.ScrollView(ctx) { override fun getTopFadingEdgeStrength(): Float = 0f }
         scroll.isVerticalScrollBarEnabled = false
         scroll.isVerticalFadingEdgeEnabled = true
-        scroll.setFadingEdgeLength(dp(40))
+        scroll.setFadingEdgeLength(dp(110))
+        // the list runs down to the bottom of the window and fades out behind the Done button, with room left at its end so the last card can be scrolled clear
+        scroll.clipToPadding = false
+        scroll.setPadding(0, 0, 0, dp(84) + navH())
         val holder = FrameLayout(ctx)
         scroll.addView(holder)
         // the content fades out above the Done button instead of ending on a hard line
         val scrollBox = FrameLayout(ctx)
         scrollBox.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         attachHandle(ctx, scrollBox, scroll, 6)
-        root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.bottomMargin = dp(4) })
+        root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         // a Done bar so the window can always be closed
         val doneRow = LinearLayout(ctx)
         doneRow.gravity = Gravity.END or Gravity.CENTER_VERTICAL
         doneRow.setPadding(dp(20), dp(4), dp(20), dp(16) + navH())
         doneRow.addView(pill(ctx, "Done", true) { dlg.dismiss() })
-        root.addView(doneRow)
+        scrollBox.addView(doneRow, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
         // message strip at the bottom
         val snack = txt(ctx, "", 14f, inkC, true)
         snack.background = roundBg(chipOnC, 14, accent)
