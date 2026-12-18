@@ -452,10 +452,18 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         applyColors()
         // a menu that is open when the look changes is drawn again in the new colours
         val again = menuAgain
-        if (changed && again != null && menuPw?.isShowing == true) { menuPw?.dismiss(); post { again() } }
+        if (changed && again != null && menuPw?.isShowing == true) {
+            // swapped in place: no fade out and in, so the change doesn't flicker
+            menuQuick = true
+            menuPw?.animationStyle = 0
+            menuPw?.update()
+            menuPw?.dismiss()
+            again()
+        }
     }
     private var menuPw: android.widget.PopupWindow? = null
     private var menuAgain: (() -> Unit)? = null
+    private var menuQuick = false
 
     // ---------- tabs ----------
 
@@ -1889,6 +1897,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         p.isOutsideTouchable = true
         p.setBackgroundDrawable(null)
         p.elevation = dp(8).toFloat()
+        if (menuQuick) { p.animationStyle = 0; menuQuick = false }
         pw = p
         menuPw = p
         menuAgain = if (title == null && anchor === moreBtn) { { current?.let { t -> openMenu(t, lastMenuState) } } } else null
