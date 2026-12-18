@@ -2064,14 +2064,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     // the cut and copy menu follows the selection while the handles are dragged: it is drawn again under the new selection, with the items that fit it
     private var editPw: android.widget.PopupWindow? = null
-    private val editRefresh = Runnable {
-        val old = editPw
+    private fun refreshEditMenu(): Unit {
+        val old: android.widget.PopupWindow? = editPw
         if (old != null && old.isShowing && address.hasFocus()) {
             menuQuick = true
             showEditMenu()
             try { old.animationStyle = 0; old.dismiss() } catch (e: Exception) { }
         }
     }
+    private val editRefresh: Runnable = Runnable { refreshEditMenu() }
 
     private fun showEngineMenu() {
         val cur = curEngine()
