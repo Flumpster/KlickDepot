@@ -884,7 +884,7 @@ document.addEventListener("click", e => {
 // dropping a card on a folder while the link is already in other folders
 function dropChoice(l, fid){
   const name = folderName(fid);
-  modal({ title: "“" + (l.title || domain(l.url)) + "”", body: '<div class="muted">Put it in <b>' + esc(name) + '</b>. Move takes it out of its other folders, Add keeps it in them too.</div>',
+  modal({ title: "“" + (l.title || domain(l.url)) + "”", body: '<div class="muted">Put it in <b>' + esc(name) + '</b>.<br>Move takes it out of its other folders.<br>Add keeps it in them too.</div>',
     actions: [{ label: "Cancel" },
       { label: "Add to " + name.slice(0, 24), fn: () => { withUndo("Added to " + name, () => { setFolders(l, fids(l).concat(fid)); }); } },
       { label: "Move here", cls: "pri", fn: () => { withUndo("Moved to " + name, () => { setFolders(l, [fid]); }); } }] });

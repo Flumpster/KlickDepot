@@ -103,6 +103,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // set when http was moved to https, so a site that can't do https can be offered over http
         var httpOriginal: String? = null
         var upgraded: String? = null
+        var bareHttps: String? = null   // the https address made from a name typed without a scheme, and its http twin: a site with no working https gets the same Continue over http page
+        var bareHttp: String? = null
         // the error page is a built-in page, so reload must load the real address again
         var errorShown = false
         var retries = 0
@@ -552,6 +554,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         } else n.add(h)
         if (isPriv) privAdsOff = n else { adsOff = n; prefs.edit().putStringSet("adoff", n).apply() }
         AdProxy.clearMarks()   // hosts the proxy was already dropping would stay dropped for minutes, so the page would still look blocked
+        // ads that loaded while blocking was off are in the page cache, and a cached copy is served without ever reaching the proxy, so turning blocking back on would still show them
+        tabs.firstOrNull()?.web?.clearCache(true)
     }
     private fun reqType(r: WebResourceRequest): Int {
         val ext = (r.url.path ?: "").lowercase().substringAfterLast('.', "")
@@ -1661,6 +1665,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         hideKeyboard()
         val c = cleanUrl(t, u)
         t.url = c
+        val bare = !Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(text.trim()) && c.startsWith("https://")
+        t.bareHttps = if (bare) c else null
+        t.bareHttp = if (bare) "http://" + c.removePrefix("https://") else null
         t.loaded = true
         t.retries = 0
         t.web.loadUrl(c, privacyHeaders())
@@ -2156,7 +2163,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
-            val orig = t.httpOriginal
+            var orig = t.httpOriginal
+            if (orig == null && t.bareHttp != null && request.url.toString() == t.bareHttps) {
+                val d = error.description?.toString() ?: ""
+                if (error.errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE || error.errorCode == WebViewClient.ERROR_CONNECT || d.contains("EMPTY_RESPONSE") || d.contains("CONNECTION_CLOSED") || d.contains("CONNECTION_RESET") || d.contains("CONNECTION_REFUSED")) {
+                    orig = t.bareHttp; t.httpOriginal = orig; t.upgraded = t.bareHttps
+                }
+            }
             if (orig != null && request.url.toString() == t.upgraded) {
                 t.url = orig
                 view.loadDataWithBaseURL(null, errorPage(orig, "KlickDock opens sites over a secure connection first, and this one didn’t answer securely.", "No secure connection", "<a href=\"kd://http\">Continue over http</a>"), "text/html", "utf-8", null)
@@ -2385,7 +2398,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val line = if (light) "#d8d2c4" else "#2a2f3a"
         val edge = if (light) "#6f6753" else "#8a93a8"   // button outlines, clearly visible
         val acc = if (light) "#c27800" else "#ffb224"
-        val orb = if (light) 1.0 else 1.0
+        val orb = if (light) 1.0 else 0.5
         val host = hostOf(url).removePrefix("www.").ifEmpty { url.take(40) }
         val letter = TextUtils.htmlEncode((host.firstOrNull { it.isLetterOrDigit() } ?: 'K').uppercase())
         val kicker = if (auto > 0) "Trying again" else if (title == "Can\u2019t open this page") "Couldn\u2019t open" else title
@@ -2400,7 +2413,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 html{overflow-x:hidden}body{margin:0;min-height:100vh;box-sizing:border-box;padding:20px;display:flex;font-family:sans-serif;color:$ink;background:$bg;overflow-x:hidden;overflow-y:auto}
 .o{position:fixed;inset:-20%;z-index:0;pointer-events:none;opacity:$orb;animation:d 9s ease-in-out infinite alternate;background:radial-gradient(40% 35% at 20% 25%,rgba(255,170,30,.70),transparent 70%),radial-gradient(35% 40% at 80% 70%,rgba(255,110,50,.52),transparent 70%)}
 .o.b{animation-duration:13s;animation-direction:alternate-reverse;background:radial-gradient(30% 30% at 60% 15%,rgba(160,90,255,.45),transparent 70%),radial-gradient(45% 30% at 30% 85%,rgba(255,200,70,.40),transparent 70%)}
-@keyframes d{from{transform:translate3d(-9%,-6%,0) scale(1)}to{transform:translate3d(10%,8%,0) scale(1.25)}}
+@keyframes d{from{transform:translate3d(-4%,-3%,0) scale(1)}to{transform:translate3d(4%,3%,0) scale(1.08)}}
 .c{position:relative;z-index:1;margin:auto;padding:26px 24px;max-width:430px;width:100%;border-radius:22px;border:1px solid $line;background:$card;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .t{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;font-weight:800;font-size:24px;color:#1b1204;background:linear-gradient(135deg,#ffb224,#ff7a45);box-shadow:0 6px 18px rgba(255,140,40,.35)}
 .k{margin-top:14px;color:$acc;font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
@@ -2416,7 +2429,7 @@ a.p{background:rgba(255,178,36,.16);color:$acc;border-color:$acc}
 .x a{margin-top:10px}
 a.lg{display:inline-block;margin-top:12px;padding:9px 16px;border:1px solid $acc;border-radius:999px;color:$acc;font-size:.85rem;text-decoration:none}details{margin-top:14px;color:$muted;font-size:.85rem}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;border-radius:10px;border:1px solid $line;font:12px/1.5 monospace}
-</style></head><body><i class="o"></i><i class="o b"></i><div class="c"><div class="t">$letter</div><div class="k">${TextUtils.htmlEncode(kicker)}</div><h1>${TextUtils.htmlEncode(host)}</h1><p>${TextUtils.htmlEncode(why)}</p>$bar
+</style></head><body><i class="o"></i><i class="o b"></i><script>(function(){var o=document.querySelectorAll(".o"),t=Date.now()/1000;o[0].style.animationDelay=-(t%18)+"s";o[1].style.animationDelay=-(t%26)+"s"})()</script><div class="c"><div class="t">$letter</div><div class="k">${TextUtils.htmlEncode(kicker)}</div><h1>${TextUtils.htmlEncode(host)}</h1><p>${TextUtils.htmlEncode(why)}</p>$bar
 <div class="r"><a class="p" href="$retry">$primary</a><a href="kd://external">Browser</a></div><div class="x">$extra</div>
 <details><summary>Show details ›</summary><pre>$moreInfo</pre><pre id="kdx">$probeInfo</pre><a class="lg" href="kd://log">Download log</a></details></div>$script</body></html>"""
     }
