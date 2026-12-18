@@ -182,7 +182,6 @@ async function restorePrivate(list, replace){
   if (!r || !r.ok) { toast("Not unlocked, so the private links weren’t restored"); return 0; }
   const was = privOpen;
   unlockPriv();
-  privBad = false;   // restoring from a backup replaces whatever this phone couldn't read
   if (replace) db.links = db.links.filter(l => !isPrivLink(l));
   const seen = new Set(db.links.filter(isPrivLink).map(l => normKey(l.url)));
   let n = 0;

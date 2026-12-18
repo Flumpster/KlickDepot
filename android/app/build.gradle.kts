@@ -52,12 +52,4 @@ android {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.13.0")
-    // Camera screen for the password vault (scan a card, scan an authenticator QR code). Both readers run on the phone, no Google Play services needed.
-    implementation("androidx.activity:activity:1.8.2")
-    implementation("androidx.camera:camera-core:1.3.4")
-    implementation("androidx.camera:camera-camera2:1.3.4")
-    implementation("androidx.camera:camera-lifecycle:1.3.4")
-    implementation("androidx.camera:camera-view:1.3.4")
-    implementation("com.google.mlkit:barcode-scanning:17.3.0")
-    implementation("com.google.mlkit:text-recognition:16.0.1")
 }

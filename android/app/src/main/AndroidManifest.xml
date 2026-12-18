@@ -59,13 +59,6 @@
             </intent-filter>
         </activity>
 
-        <!-- The camera screen for the password vault: reads an authenticator QR code or a bank card's number. -->
-        <activity
-            android:name=".ScanActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-
         <!-- Android closes the app while it updates itself. This runs when the new version is in place. -->
         <activity
             android:name=".RelaunchActivity"

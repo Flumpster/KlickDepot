@@ -514,19 +514,6 @@ class MainActivity : Activity() {
     }
 
     private val reqVoice = 4304
-    private val reqScan = 4305
-    private var scanDone: ((String?) -> Unit)? = null
-
-    /** The camera screen from the password vault. kind is "qr" or "card". Gives back JSON text, or null if the person backed out. */
-    fun scan(kind: String, done: (String?) -> Unit) {
-        askAndroidPerms(arrayOf(android.Manifest.permission.CAMERA)) { ok ->
-            if (!ok) { toast("Allow the camera to scan"); done(null); return@askAndroidPerms }
-            scanDone = done
-            try {
-                startActivityForResult(Intent(this, ScanActivity::class.java).putExtra("kind", kind).putExtra("dark", !browser.isLight).putExtra("accent", browser.accent), reqScan)
-            } catch (e: Exception) { scanDone = null; toast("The camera isn’t available"); done(null) }
-        }
-    }
     private val reqFile = 4301
     private val reqSave = 4302
 
@@ -670,11 +657,6 @@ class MainActivity : Activity() {
             val ok = lockOk; val no = lockNo
             lockOk = null; lockNo = null
             if (resultCode == RESULT_OK) { unlockedAt = System.currentTimeMillis(); ok?.invoke() } else no?.invoke()
-            return
-        }
-        if (requestCode == reqScan) {
-            val cb = scanDone; scanDone = null
-            cb?.invoke(if (resultCode == RESULT_OK) data?.getStringExtra("json") else null)
             return
         }
         if (requestCode == reqVoice) {
@@ -850,19 +832,6 @@ class MainActivity : Activity() {
             pool.execute { reply(id, Net.meta(url)) }
         }
 
-        /** The exposed password check: the list of leaked password hashes that start with these 5 characters. Answers {"t":"..."} or {"err":"..."}. */
-        @JavascriptInterface
-        fun pwnedRange(id: String, prefix: String) {
-            if (!Regex("^[0-9A-Fa-f]{5}$").matches(prefix)) { reply(id, "{\"err\":\"bad\"}"); return }
-            pool.execute { reply(id, Net.pwned(prefix.uppercase())) }
-        }
-
-        /** Opens the camera screen. Answers {"text":...} (QR), {"number":...,"month":...,"year":...} (card) or {"cancelled":true}. */
-        @JavascriptInterface
-        fun scan(id: String, kind: String) {
-            runOnUiThread { this@MainActivity.scan(if (kind == "card") "card" else "qr") { r -> reply(id, r ?: "{\"cancelled\":true}") } }
-        }
-
         @JavascriptInterface
         fun fetchImage(id: String, url: String) {
             ensureLocalNet(url)
@@ -943,13 +912,6 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun vaultQuickClear() { Vault.dropKey() }
-
-        /** The Private folder's saved links, locked with a key the phone keeps. An empty answer means "couldn't", and the page keeps working with plain text. */
-        @JavascriptInterface
-        fun privSeal(plain: String): String = PrivBox.seal(plain)
-
-        @JavascriptInterface
-        fun privOpen(blob: String): String = PrivBox.open(blob)
 
         @JavascriptInterface
         fun checkLink(id: String, url: String) {
