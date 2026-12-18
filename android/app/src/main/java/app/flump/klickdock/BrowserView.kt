@@ -176,12 +176,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     // colours follow the library's light and dark switch
     // private mode has its own violet look, in light and dark
     private val bgC: Int get() = if (priv) (if (light) 0xFFF1EDFA.toInt() else 0xFF1D1630.toInt()) else if (light) 0xFFE8E4DA.toInt() else 0xFF0F1115.toInt()
-    private val barC: Int get() = if (priv) (if (light) 0xFFFFFFFF.toInt() else 0xFF2A2140.toInt()) else if (light) 0xFFDCD6C8.toInt() else 0xFF171A21.toInt()
+    private val barC: Int get() = if (priv) (if (light) 0xFFDDD3F2.toInt() else 0xFF2A2140.toInt()) else if (light) 0xFFDCD6C8.toInt() else 0xFF171A21.toInt()
     private val chipC: Int get() = if (priv) (if (light) 0xFFEAE4F7.toInt() else 0xFF3A2F57.toInt()) else if (light) 0xFFF7F5F0.toInt() else 0xFF1E222B.toInt()
     /** Cards and chips in the Shield windows: light beige in the light theme, like the cards in the app's pages. */
     private val cardC: Int get() = if (priv) chipC else if (light) 0xFFF7F5F0.toInt() else chipC
     /** The Shield windows themselves: the same beige as the dialogs in the app's pages. */
-    private val sheetC: Int get() = if (priv) barC else if (light) 0xFFF2EFE8.toInt() else barC
+    private val sheetC: Int get() = if (priv) (if (light) 0xFFF2EFE8.toInt() else barC) else if (light) 0xFFF2EFE8.toInt() else barC
     private val chipOnC: Int get() = if (priv) (if (light) 0xFFDDD3F2.toInt() else 0xFF4A3D6E.toInt()) else if (light) 0xFFEDE8DC.toInt() else 0xFF2B303C.toInt()
     private val inkC: Int get() = if (priv) (if (light) 0xFF1E1633.toInt() else 0xFFEAE6F7.toInt()) else if (light) 0xFF14161C.toInt() else 0xFFEEF1F6.toInt()
     private val mutedC: Int get() = if (priv) (if (light) 0xFF6A5F8C.toInt() else 0xFFB9AEDB.toInt()) else if (light) 0xFF3A4050.toInt() else 0xFF98A1B3.toInt()
@@ -386,6 +386,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     private fun applyColors() {
+        act.setPrivateBars(priv)
         brandIcons.removeAll { it.parent == null }
         brandIcons.forEach { it.setImageResource(brandRes) }
         setBackgroundColor(bgC)
@@ -2545,8 +2546,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         val names = (m?.groupValues?.get(1) ?: sn).split(", ").filter { it.isNotEmpty() }
         return Pair(names, (m?.groupValues?.get(2) ?: "").trim())
     }
+    /** The colour to use for text and chips: as it is on dark, and darker on the light looks so it can be read. */
+    private fun inkTone(c: Int): Int {
+        if (!light) return c
+        val r = ((c shr 16) and 0xFF) * 62 / 100; val g = ((c shr 8) and 0xFF) * 62 / 100; val b = (c and 0xFF) * 62 / 100
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
     private fun tag(ctx: Context, label: String, color: Int): TextView {
-        val v = txt(ctx, "\u25CF  " + label, 11f, color, true)
+        val v = txt(ctx, "\u25CF  " + label, 11f, inkTone(color), true)
         v.background = roundBg(tint(color, 0x24), 14)
         v.setPadding(dp(9), dp(3), dp(10), dp(3))
         return v
@@ -2568,14 +2575,34 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
     /** A row with a colour bar on the left. Returns the row, the bar and the column for the text. */
     private fun barRow(ctx: Context): Triple<LinearLayout, View, LinearLayout> {
         val row = LinearLayout(ctx); row.orientation = LinearLayout.HORIZONTAL; row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(0, dp(12), dp(12), dp(12))
+        row.setPadding(0, 0, dp(12), 0)
         val bar = leftBar(ctx)
         row.addView(bar, LinearLayout.LayoutParams(dp(4), ViewGroup.LayoutParams.MATCH_PARENT).also { it.rightMargin = dp(12) })
         val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
+        col.setPadding(0, dp(12), 0, dp(12))
         row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         return Triple(row, bar, col)
     }
-    private fun toggleBox(ctx: Context, sw: Switch, lbl: TextView): LinearLayout {
+    /** The on/off toggle of the Shield lists: a pill track and a round knob, drawn by hand so it always shows whole. */
+    private inner class PillToggle(ctx: Context) : View(ctx) {
+        var checked = false
+            set(v) { field = v; invalidate() }
+        var onChange: ((Boolean) -> Unit)? = null
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val box = RectF()
+        init { setOnClickListener { checked = !checked; onChange?.invoke(checked) } }
+        override fun onMeasure(w: Int, h: Int) { setMeasuredDimension(dp(46), dp(28)) }
+        override fun onDraw(c: Canvas) {
+            val w = width.toFloat(); val h = height.toFloat()
+            paint.color = if (checked) accent else tint(mutedC, 0x55)
+            box.set(0f, 0f, w, h)
+            c.drawRoundRect(box, h / 2, h / 2, paint)
+            val r = h / 2 - dp(4)
+            paint.color = if (checked) (if (light) 0xFFFFFFFF.toInt() else 0xFF140E00.toInt()) else (if (light) 0xFFFFFFFF.toInt() else 0xFFB8BFCC.toInt())
+            c.drawCircle(if (checked) w - h / 2 else h / 2, h / 2, r, paint)
+        }
+    }
+    private fun toggleBox(ctx: Context, sw: View, lbl: TextView): LinearLayout {
         lbl.gravity = Gravity.CENTER
         val b = LinearLayout(ctx); b.orientation = LinearLayout.VERTICAL; b.gravity = Gravity.CENTER_HORIZONTAL
         b.addView(sw); b.addView(lbl, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(2) })
@@ -2800,10 +2827,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                         }
                         row.addView(rm)
                     }
-                    val sw = Switch(ctx)
-                    styleSwitch(sw)
-                    sw.isChecked = inf.on
-                    sw.setOnCheckedChangeListener { _, on -> AdBlock.setOn(act, inf.def.id, on) { act.runOnUiThread { fill() } } }
+                    val sw = PillToggle(ctx)
+                    sw.checked = inf.on
+                    sw.onChange = { on -> AdBlock.setOn(act, inf.def.id, on) { act.runOnUiThread { fill() } } }
                     row.addView(toggleBox(ctx, sw, txt(ctx, if (inf.on) "On" else "Off", 10.5f, mutedC)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(6) })
                     lc.addView(row)
                     if (idx < list.size - 1) lc.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
@@ -2955,10 +2981,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 }
                 row.addView(rm)
                 if (kind != 2) {
-                    val sw = Switch(ctx)
-                    styleSwitch(sw)
-                    sw.isChecked = kind == 0
-                    sw.setOnCheckedChangeListener { _, on -> AdBlock.userHost(act, title, on) { act.runOnUiThread { drawCards(); flash(if (on) title + " is blocked now" else title + " is allowed now") } } }
+                    val sw = PillToggle(ctx)
+                    sw.checked = kind == 0
+                    sw.onChange = { on -> AdBlock.userHost(act, title, on) { act.runOnUiThread { drawCards(); flash(if (on) title + " is blocked now" else title + " is allowed now") } } }
                     row.addView(toggleBox(ctx, sw, txt(ctx, if (kind == 0) "Blocked" else "Allowed", 10.5f, mutedC)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(6) })
                 }
                 if (rulesCard.childCount > 0) rulesCard.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
@@ -3135,10 +3160,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 val (row, bar, col) = barRow(ctx)
                 val line1 = LinearLayout(ctx); line1.orientation = LinearLayout.HORIZONTAL; line1.gravity = Gravity.CENTER_VERTICAL
                 val h = txt(ctx, en.host, 15.5f, inkC, true); h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
-                val badge = txt(ctx, "", 12f, badC, true)
+                val badge = txt(ctx, "", 12f, inkTone(badC), true)
                 badge.background = roundBg(tint(badC, 0x24), 14); badge.setPadding(dp(8), dp(2), dp(8), dp(2))
-                line1.addView(h, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                line1.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8); it.rightMargin = dp(8) })
+                h.maxWidth = dp(250)
+                line1.addView(h, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                line1.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8) })
                 val meta = txt(ctx, "", 12f, mutedC)
                 meta.maxLines = 1; meta.ellipsize = TextUtils.TruncateAt.END
                 val tags = LinearLayout(ctx); tags.orientation = LinearLayout.HORIZONTAL
@@ -3147,8 +3173,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 col.addView(tags, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(6) })
                 col.setOnClickListener { openCheck(en.host) }
                 fx(col, 8)
-                val sw = Switch(ctx)
-                styleSwitch(sw)
+                val sw = PillToggle(ctx)
                 val swLbl = txt(ctx, "", 10.5f, mutedC)
                 val swBox = toggleBox(ctx, sw, swLbl)
                 // Repaints this row from the entry, in place, so a tap shows at once and the list never jumps.
@@ -3171,10 +3196,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                         if (parts.second.isNotEmpty()) tl.add(Pair(parts.second, mutedC)) else if (more > 0) tl.add(Pair("+$more", mutedC))
                     }
                     tagRow(ctx, tags, tl)
-                    sw.setOnCheckedChangeListener(null)
-                    sw.isChecked = en.blocked
+                    sw.checked = en.blocked
                     swLbl.text = if (en.blocked) "Blocked" else "Allowed"
-                    sw.setOnCheckedChangeListener { _, on ->
+                    sw.onChange = { on ->
                         QueryLog.setBlockedFor(en.host, on)
                         if (on) srcMap[en.host] = "Your custom rules" else srcMap.remove(en.host)
                         painters[en.host]?.forEach { it() }
@@ -3255,7 +3279,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             val big = card(ctx, 14)
             val cap = txt(ctx, "BLOCKED", 11f, mutedC); cap.letterSpacing = 0.08f
             big.addView(cap)
-            val bn = txt(ctx, num(blocked), 44f, accent, true)
+            val bn = txt(ctx, num(blocked), 44f, accentInk, true)
             big.addView(bn)
             big.addView(txt(ctx, "of " + num(total) + " requests  \u00B7  " + pct, 13.5f, mutedC))
             val mx = (bt.maxOrNull() ?: 0L).coerceAtLeast(1L)
@@ -3300,7 +3324,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             val tiles = LinearLayout(ctx); tiles.orientation = LinearLayout.HORIZONTAL
             fun lp(first: Boolean) = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).also { if (!first) it.leftMargin = dp(8) }
             tiles.addView(tile("REQUESTS", num(total), inkC), lp(true))
-            tiles.addView(tile("ALLOWED", num(total - blocked), okC), lp(false))
+            tiles.addView(tile("ALLOWED", num(total - blocked), inkTone(okC)), lp(false))
             tiles.addView(tile(if (range == 0) "BUSIEST HOUR" else "BUSIEST DAY", busiest, inkC), lp(false))
             body.addView(tiles, cardLp())
             // the chips and the list
@@ -3320,8 +3344,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             val topCard = listCard(ctx)
             rows.forEachIndexed { idx, r ->
                 val fr = FrameLayout(ctx)
-                val fill = View(ctx); fill.setBackgroundColor(tint(if (listMode == 0) accent else mutedC, 0x1A))
-                fr.addView(fill, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
                 val (row, bar, col) = barRow(ctx)
                 paintBar(bar, mutedC)
                 val h = txt(ctx, r.first, 15.5f, inkC, true); h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
@@ -3329,11 +3351,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 tags.visibility = View.GONE
                 col.addView(h)
                 col.addView(txt(ctx, if (listMode == 0) "blocked" else "requests", 12f, mutedC), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(2) })
+                val track = FrameLayout(ctx); track.background = roundBg(lineC, 2)
+                val meter = View(ctx); meter.background = roundBg(if (listMode == 0) accent else mutedC, 2)
+                track.addView(meter, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
+                col.addView(track, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)).also { it.topMargin = dp(8); it.rightMargin = dp(12) })
+                track.post { val lpm = meter.layoutParams; lpm.width = (track.width * r.second.toFloat() / top).toInt().coerceAtLeast(dp(4)); meter.layoutParams = lpm }
                 col.addView(tags, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(6) })
                 if (listMode == 0) subs[r.first] = Pair(bar, tags)
-                row.addView(txt(ctx, num(r.second.toLong()), 15f, if (listMode == 0) accent else inkC, true))
+                row.addView(txt(ctx, num(r.second.toLong()), 15f, if (listMode == 0) accentInk else inkC, true))
                 fr.addView(row)
-                fr.post { val lpf = fill.layoutParams; lpf.width = (fr.width * r.second.toFloat() / top).toInt(); fill.layoutParams = lpf }
                 topCard.addView(fr)
                 if (idx < rows.size - 1) topCard.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
             }

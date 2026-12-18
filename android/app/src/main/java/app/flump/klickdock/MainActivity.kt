@@ -318,7 +318,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun applyTheme(isDark: Boolean) {
         dark = isDark
-        val c = if (dark) bgDark else bgLight
+        val c = barColour()
         window.statusBarColor = c
         window.navigationBarColor = c
         var flags = window.decorView.systemUiVisibility
@@ -329,6 +329,19 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = flags
         web.setBackgroundColor(c)
         browser.setLight(!dark)
+    }
+
+    private var privBars = false
+    /** The phone's own top and bottom bars: the app's normal colour, or violet while private mode is on, in light and dark. */
+    private fun barColour(): Int = if (privBars) (if (dark) 0xFF1D1630.toInt() else 0xFFF1EDFA.toInt()) else if (dark) bgDark else bgLight
+
+    fun setPrivateBars(on: Boolean) {
+        if (privBars == on) return
+        privBars = on
+        val c = barColour()
+        window.statusBarColor = c
+        window.navigationBarColor = c
+        web.setBackgroundColor(c)
     }
 
     // ---------- back, pause, resume ----------
