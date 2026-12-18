@@ -205,7 +205,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             }
             super.onDraw(canvas)
         }
-        override fun onSelectionChanged(selStart: Int, selEnd: Int) { super.onSelectionChanged(selStart, selEnd); try { syncAddrBtns() } catch (e: Exception) { } }
+        override fun onSelectionChanged(selStart: Int, selEnd: Int) { super.onSelectionChanged(selStart, selEnd); try { syncAddrBtns() } catch (e: Exception) { }; try { removeCallbacks(editRefresh); if (editPw?.isShowing == true) postDelayed(editRefresh, 60) } catch (e: Exception) { } }
     }
     /** The mic shows while the box is empty or all of it is highlighted, the cross once there is text to clear. */
     private fun syncAddrBtns() {
@@ -836,7 +836,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         s.allowFileAccess = false
         s.allowContentAccess = false
         // new tabs start as desktop sites when the setting says so, and the tab menu can still flip one tab
-        t.desktop = prefs.getBoolean("deskdef", false)
+        t.desktop = prefs.getBoolean("deskdef", true)
         s.userAgentString = if (t.desktop) desktopUa() else defaultUa
         chromeLike(w)
         s.mediaPlaybackRequiresUserGesture = true
@@ -1648,24 +1648,30 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         frame.clipToOutline = true
         frame.elevation = dp(8).toFloat()
         frame.addView(col)
+        watchSuggestWidth()
+        val (anchor, w, ox) = sugGeom()
+        val open = sugPw
+        val keep = sugHolder
+        if (open != null && open.isShowing && keep != null) {
+            // typing: the rows are swapped inside the same popup, so nothing closes and opens again (that flickered)
+            keep.removeAllViews(); keep.addView(frame)
+            try { open.update(anchor, ox, dp(8), w, ViewGroup.LayoutParams.WRAP_CONTENT) } catch (e: Exception) { }
+            return
+        }
+        try { open?.dismiss() } catch (e: Exception) { }
         val holder = FrameLayout(context)
         holder.setPadding(dp(8), dp(2), dp(8), dp(10))
         holder.addView(frame)
-        watchSuggestWidth()
-        val (anchor, w, ox) = sugGeom()
-        // an open dropdown is replaced by a new one (swapping the content of a showing popup left the old rows up when a selected address was typed over)
-        try { sugPw?.dismiss() } catch (e: Exception) { }
-        sugPw = null
-        run {
-            val np = android.widget.PopupWindow(holder, w, ViewGroup.LayoutParams.WRAP_CONTENT, false)   // not focusable, so the keyboard and typing stay put
-            np.setBackgroundDrawable(null)
-            np.animationStyle = 0
-            np.isOutsideTouchable = false
-            np.inputMethodMode = android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED
-            sugPw = np
-            try { np.showAsDropDown(anchor, ox, dp(8)) } catch (e: Exception) { sugPw = null }   // dp(8) is a small gap under the bar
-        }
+        sugHolder = holder
+        val np = android.widget.PopupWindow(holder, w, ViewGroup.LayoutParams.WRAP_CONTENT, false)   // not focusable, so the keyboard and typing stay put
+        np.setBackgroundDrawable(null)
+        np.animationStyle = 0
+        np.isOutsideTouchable = false
+        np.inputMethodMode = android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED
+        sugPw = np
+        try { np.showAsDropDown(anchor, ox, dp(8)) } catch (e: Exception) { sugPw = null }   // dp(8) is a small gap under the bar
     }
+    private var sugHolder: FrameLayout? = null
 
     private val hueByUrl = HashMap<String, Float>()
     private val hueByHost = HashMap<String, Float>()
@@ -2034,12 +2040,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val a = minOf(address.selectionStart, address.selectionEnd).coerceAtLeast(0)
         val b = maxOf(address.selectionStart, address.selectionEnd).coerceAtLeast(0)
         val items = ArrayList<MItem>()
+        // the selection is read again when an item is tapped, because the handles can be dragged while the menu is open
+        fun live(): Pair<Int, Int> = minOf(address.selectionStart, address.selectionEnd).coerceAtLeast(0) to maxOf(address.selectionStart, address.selectionEnd).coerceAtLeast(0)
         if (b > a) {
-            val sel = address.text.substring(a, b)
-            items.add(MItem("Cut") { cm.setPrimaryClip(android.content.ClipData.newPlainText("", sel)); address.text.delete(a, b) })
-            items.add(MItem("Copy") { cm.setPrimaryClip(android.content.ClipData.newPlainText("", sel)) })
+            items.add(MItem("Cut") { val (x, y) = live(); if (y > x) { cm.setPrimaryClip(android.content.ClipData.newPlainText("", address.text.substring(x, y))); address.text.delete(x, y) } })
+            items.add(MItem("Copy") { val (x, y) = live(); if (y > x) cm.setPrimaryClip(android.content.ClipData.newPlainText("", address.text.substring(x, y))) })
         }
-        items.add(MItem("Paste", null, clip.isNotEmpty()) { address.text.replace(a, b, clip) })
+        items.add(MItem("Paste", null, clip.isNotEmpty()) { val (x, y) = live(); address.text.replace(x, y, clip) })
         if (address.text.isNotEmpty() && !(a == 0 && b == address.text.length)) items.add(MItem("Select all") { address.selectAll() })   // not offered when everything is already selected
         // the menu sits under the middle of the selected text, or the cursor when nothing is selected
         val lay = address.layout
@@ -2052,6 +2059,18 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             box = android.graphics.Rect(minOf(x1, x2), xy[1], maxOf(x1, x2), xy[1] + address.height)
         }
         showThemedMenu(address, false, items, null, false, true, box, true)
+        editPw = menuPw
+    }
+
+    // the cut and copy menu follows the selection while the handles are dragged: it is drawn again under the new selection, with the items that fit it
+    private var editPw: android.widget.PopupWindow? = null
+    private val editRefresh = Runnable {
+        val old = editPw
+        if (old != null && old.isShowing && address.hasFocus()) {
+            menuQuick = true
+            showEditMenu()
+            try { old.animationStyle = 0; old.dismiss() } catch (e: Exception) { }
+        }
     }
 
     private fun showEngineMenu() {
