@@ -1663,7 +1663,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             np.isOutsideTouchable = false
             np.inputMethodMode = android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED
             sugPw = np
-            try { np.showAsDropDown(anchor, ox, dp(8))   // a small gap under the bar } catch (e: Exception) { sugPw = null }
+            try { np.showAsDropDown(anchor, ox, dp(8)) } catch (e: Exception) { sugPw = null }   // dp(8) is a small gap under the bar
         }
     }
 
