@@ -175,7 +175,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     // colours follow the library's light and dark switch
     // private mode has its own violet look, in light and dark
-    private val bgC: Int get() = if (priv) (if (light) 0xFFF1EDFA.toInt() else 0xFF1D1630.toInt()) else if (light) 0xFFE8E4DA.toInt() else 0xFF0F1115.toInt()
+    private val bgC: Int get() = if (priv) (if (light) 0xFFE4DCF3.toInt() else 0xFF1D1630.toInt()) else if (light) 0xFFE8E4DA.toInt() else 0xFF0F1115.toInt()
     private val barC: Int get() = if (priv) (if (light) 0xFFDDD3F2.toInt() else 0xFF2A2140.toInt()) else if (light) 0xFFDCD6C8.toInt() else 0xFF171A21.toInt()
     private val chipC: Int get() = if (priv) (if (light) 0xFFEAE4F7.toInt() else 0xFF3A2F57.toInt()) else if (light) 0xFFF7F5F0.toInt() else 0xFF1E222B.toInt()
     /** Cards and chips in the Shield windows: light beige in the light theme, like the cards in the app's pages. */
@@ -385,6 +385,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         return RippleDrawable(android.content.res.ColorStateList.valueOf(if (light) 0x22000000 else 0x33FFFFFF), shape, mask)
     }
 
+    private fun syncNavBar() { act.setStatusBar(if (isOpen) barC else null); act.setNavBar(if (isOpen && sideMode()) barC else null) }
+
     private fun applyColors() {
         act.setPrivateBars(priv)
         brandIcons.removeAll { it.parent == null }
@@ -395,6 +397,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         strip.setBackgroundColor(barC)
         topRow.setBackgroundColor(barC)
         railBox.setBackgroundColor(barC)
+        syncNavBar()
         railDiv.setBackgroundColor(lineC)
         railLine.setBackgroundColor(lineC)
         content.setBackgroundColor(bgC)
@@ -444,6 +447,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     fun show() {
         if (tabs.isEmpty()) newTab()
         visibility = View.VISIBLE
+        syncNavBar()
         current?.let { loadIfNeeded(it); it.web.onResume() }
         redrawChips()
         prefs.edit().putBoolean("open", true).apply()
@@ -457,6 +461,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (customView != null) leaveFullscreen()
         if (priv) switchMode(false)   // the library always sees the normal tabs. The private ones wait, hidden.
         visibility = View.GONE
+        syncNavBar()
         prefs.edit().putBoolean("open", false).apply()
         act.browserHidden()
     }
@@ -1163,6 +1168,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     /** Puts the tabs and the buttons where the chosen layout wants them: along the top, or in a slim list down the side. */
     private fun applyTabLayout() {
         val side = sideMode()
+        syncNavBar()
         (row.parent as? ViewGroup)?.removeView(row)
         listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, addrBox, reloadBtn, moreBtn, shareBtn, closeBtn, micBtn, closeTabBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         bar.removeAllViews()
@@ -2592,6 +2598,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         private val box = RectF()
         init { setOnClickListener { checked = !checked; onChange?.invoke(checked) } }
         override fun onMeasure(w: Int, h: Int) { setMeasuredDimension(dp(46), dp(28)) }
+        override fun onAttachedToWindow() { super.onAttachedToWindow(); (parent as? ViewGroup)?.clipChildren = false }
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat()
             paint.color = if (checked) accent else tint(mutedC, 0x55)
@@ -2605,7 +2612,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
     private fun toggleBox(ctx: Context, sw: View, lbl: TextView): LinearLayout {
         lbl.gravity = Gravity.CENTER
         val b = LinearLayout(ctx); b.orientation = LinearLayout.VERTICAL; b.gravity = Gravity.CENTER_HORIZONTAL
-        b.addView(sw); b.addView(lbl, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(2) })
+        b.clipChildren = false; b.clipToPadding = false
+        b.minimumWidth = dp(54)
+        b.addView(sw, LinearLayout.LayoutParams(dp(46), dp(28)).also { it.gravity = Gravity.CENTER_HORIZONTAL })
+        b.addView(lbl, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(2); it.gravity = Gravity.CENTER_HORIZONTAL })
         return b
     }
 

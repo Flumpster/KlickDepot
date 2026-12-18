@@ -319,8 +319,8 @@ class MainActivity : Activity() {
     private fun applyTheme(isDark: Boolean) {
         dark = isDark
         val c = barColour()
-        window.statusBarColor = c
-        window.navigationBarColor = c
+        window.statusBarColor = statusOverride ?: c
+        window.navigationBarColor = navOverride ?: c
         var flags = window.decorView.systemUiVisibility
         flags = if (!dark) flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
         if (Build.VERSION.SDK_INT >= 26) {
@@ -333,15 +333,31 @@ class MainActivity : Activity() {
 
     private var privBars = false
     /** The phone's own top and bottom bars: the app's normal colour, or violet while private mode is on, in light and dark. */
-    private fun barColour(): Int = if (privBars) (if (dark) 0xFF1D1630.toInt() else 0xFFF1EDFA.toInt()) else if (dark) bgDark else bgLight
+    private fun barColour(): Int = if (privBars) (if (dark) 0xFF1D1630.toInt() else 0xFFE4DCF3.toInt()) else if (dark) bgDark else bgLight
 
     fun setPrivateBars(on: Boolean) {
         if (privBars == on) return
         privBars = on
         val c = barColour()
-        window.statusBarColor = c
-        window.navigationBarColor = c
+        window.statusBarColor = statusOverride ?: c
+        window.navigationBarColor = navOverride ?: c
         web.setBackgroundColor(c)
+    }
+
+    private var statusOverride: Int? = null
+    /** While the browser is open the phone's top bar takes the colour of the bar under it, so there is no pale or white band above it. */
+    fun setStatusBar(c: Int?) {
+        if (statusOverride == c) return
+        statusOverride = c
+        window.statusBarColor = c ?: barColour()
+    }
+
+    private var navOverride: Int? = null
+    /** With the tab rail on the left the rail runs to the bottom of the screen, so the phone's bottom bar takes the rail's colour. */
+    fun setNavBar(c: Int?) {
+        if (navOverride == c) return
+        navOverride = c
+        window.navigationBarColor = c ?: barColour()
     }
 
     // ---------- back, pause, resume ----------

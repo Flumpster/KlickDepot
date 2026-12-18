@@ -346,6 +346,7 @@ function linkMenu(l){
     isMoved(l) ? { icon: IC.link, label: "Use the new address", fn: () => { l.url = l.st.to; l.st = null; persist(); render(); toast("Address updated"); } } : null,
     "-",
     { icon: IC.select, label: "Select", fn: () => startSel(l.id) },
+    (!query && view.t !== "recent" && visibleLinks().length > 1) ? { icon: GRIP, label: "Reorder", fn: () => { if (!reordering) toggleReorder(); } } : null,
     { icon: IC.trash, label: "Delete", danger: true, fn: () => withUndo("Link deleted", () => { trashLinks([l]); db.links = db.links.filter(x => x.id !== l.id); }) }
   ], l.url);
 }
