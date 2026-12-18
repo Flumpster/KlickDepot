@@ -159,7 +159,18 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private var starFor = ""
     private lateinit var closeTabBtn: ImageButton
     private var sideTabs = false
-    private val address = EditText(act)
+    private val address = object : EditText(act) {
+        override fun onSelectionChanged(selStart: Int, selEnd: Int) { super.onSelectionChanged(selStart, selEnd); try { syncAddrBtns() } catch (e: Exception) { } }
+    }
+    /** The mic shows while the box is empty or all of it is highlighted, the cross once there is text to clear. */
+    private fun syncAddrBtns() {
+        if (!::micBtn.isInitialized || !::closeBtn.isInitialized) return
+        val t = address.text
+        val typing = address.hasFocus()
+        val micOn = typing && (t.isNullOrEmpty() || (address.selectionStart == 0 && address.selectionEnd == t.length))
+        micBtn.visibility = if (micOn) View.VISIBLE else View.GONE
+        closeBtn.visibility = if (typing && !micOn) View.VISIBLE else View.GONE
+    }
     private lateinit var addBtn: ImageButton
     private lateinit var downBtn: ImageButton
     private lateinit var layoutBtn: ImageButton
@@ -347,7 +358,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) { }
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { }
             override fun afterTextChanged(s: android.text.Editable?) {
-                closeBtn.visibility = if (address.hasFocus() && !s.isNullOrEmpty()) View.VISIBLE else View.GONE
+                syncAddrBtns()
                 if (!filling && s != null) {
                     val grew = s.length > prevLen   // prevLen is what the person has typed so far, without the selected filled-in part
                     prevLen = s.length
@@ -473,7 +484,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         address.background = null
         progress.progressTintList = android.content.res.ColorStateList.valueOf(accent)
         progress.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0)
-        (normalTabs + privateTabs).forEach { it.web.setBackgroundColor(if (it.painted) Color.WHITE else bgC) }   // pages are drawn on white like in Chrome, a page with no background of its own isn't turned dark
+        (normalTabs + privateTabs).forEach { val c = if (it.painted) Color.WHITE else bgC; if (it.web.tag != c) { it.web.tag = c; it.web.setBackgroundColor(c) } }   // only when it really changes, setting it again makes a page blink   // pages are drawn on white like in Chrome, a page with no background of its own isn't turned dark
         redrawChips()
         buildStart()
         updateNav()
@@ -509,10 +520,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (changed && again != null && menuPw?.isShowing == true) {
             // swapped in place: no fade out and in, so the change doesn't flicker
             menuQuick = true
-            menuPw?.animationStyle = 0
-            menuPw?.update()
-            menuPw?.dismiss()
-            again()
+            val old = menuPw
+            again()   // the new menu goes up first and the old one is taken away after, so the page never shows through in between
+            try { old?.animationStyle = 0; old?.update(); old?.dismiss() } catch (e: Exception) { }
         }
     }
     private var menuPw: android.widget.PopupWindow? = null
@@ -786,7 +796,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             } catch (e: Exception) { }
         }
         applySafe(w)
-        w.setBackgroundColor(bgC)
+        w.tag = bgC; w.setBackgroundColor(bgC)
         // sites are shown as they are: no forced dark mode on top of them
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, false) } catch (e: Exception) { }
         w.visibility = View.GONE
@@ -1391,7 +1401,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railLine.visibility = View.GONE
         if (side) {
             bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(reloadBtn, btn())
-            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(micBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(36) }); addrBox.addView(starBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(translateBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(40) })
+            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(micBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(starBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(translateBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(40) })
             bar.addView(shareBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(moreBtn, btn())
             railBox.setPadding(0, dp(12), 0, dp(12))
             row.orientation = LinearLayout.VERTICAL
@@ -1412,7 +1422,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         } else {
             railBox.setPadding(0, 0, 0, 0)
             bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(reloadBtn, btn())
-            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(micBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(36) }); addrBox.addView(starBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(translateBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(40) })
+            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(micBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(starBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(translateBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(40) })
             bar.addView(shareBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(moreBtn, btn())
             topRow.addView(downBtn, 0, LinearLayout.LayoutParams(dp(44), dp(42)).also { it.setMargins(dp(2), 0, dp(2), 0) })
             row.orientation = LinearLayout.HORIZONTAL
@@ -1557,18 +1567,21 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val holder = FrameLayout(context)
         holder.setPadding(dp(8), dp(2), dp(8), dp(10))
         holder.addView(frame)
-        val w = addrBox.width.coerceAtLeast(dp(240)) + dp(16)
+        val phoneW = resources.configuration.screenWidthDp < 600
+        val anchor: View = if (phoneW && bar.width > 0) bar else addrBox   // on a phone the dropdown spans the whole bar
+        val w = if (anchor === bar) bar.width else addrBox.width.coerceAtLeast(dp(240)) + dp(16)
+        val ox = if (anchor === bar) 0 else -dp(8)
         val pw = sugPw
         if (pw != null && pw.isShowing) {
             pw.contentView = holder
-            pw.update(addrBox, -dp(8), 0, w, ViewGroup.LayoutParams.WRAP_CONTENT)
+            pw.update(anchor, ox, 0, w, ViewGroup.LayoutParams.WRAP_CONTENT)
         } else {
             val np = android.widget.PopupWindow(holder, w, ViewGroup.LayoutParams.WRAP_CONTENT, false)   // not focusable, so the keyboard and typing stay put
             np.setBackgroundDrawable(null)
             np.isOutsideTouchable = false
             np.inputMethodMode = android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED
             sugPw = np
-            try { np.showAsDropDown(addrBox, -dp(8), 0) } catch (e: Exception) { sugPw = null }
+            try { np.showAsDropDown(anchor, ox, 0) } catch (e: Exception) { sugPw = null }
         }
     }
 
@@ -1950,8 +1963,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val w = current?.web
         val blank = current != null && current!!.url.isEmpty() && w?.url == null
         val typing = address.hasFocus()
-        closeBtn.visibility = if (typing && address.text.isNotEmpty()) View.VISIBLE else View.GONE
-        micBtn.visibility = if (typing) View.VISIBLE else View.GONE
+        syncAddrBtns()
+        val phone = resources.configuration.screenWidthDp < 600
+        maskBtn.visibility = if (phone && (typing || !priv)) View.GONE else View.VISIBLE   // on a phone only the search engine button stays beside the address while typing
+        moreBtn.visibility = if (typing) View.GONE else View.VISIBLE   // the menu button steps aside so the address bar gets the room
         val pageUrl = current?.let { t -> listOf(t.web.url, t.url).firstOrNull { it != null && it.startsWith("http") } } ?: ""
         starBtn.visibility = if (!typing && pageUrl.isNotEmpty()) View.VISIBLE else View.GONE
         translateBtn.visibility = if (!typing && pageUrl.isNotEmpty() && !hostOf(pageUrl).startsWith("translate.google")) View.VISIBLE else View.GONE
@@ -1970,7 +1985,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         engBtn.text = curEngine().name.take(1) + "  ▾"
         engBtn.setTextColor(accent)
         engBtn.background = GradientDrawable().also { it.cornerRadius = dp(14).toFloat(); it.setColor(if (light && !priv) 0xFFEFEBE0.toInt() else chipOnC); if (light) it.setStroke(dp(1), lineC) }
-        address.setPadding(if (blank || typing) dp(66) else if (siteIcon.visibility == View.VISIBLE) dp(40) else dp(14), 0, if (typing) dp(76) else if (translateBtn.visibility == View.VISIBLE) dp(84) else if (starBtn.visibility == View.VISIBLE) dp(44) else dp(14), 0)
+        address.setPadding(if (blank || typing) dp(66) else if (siteIcon.visibility == View.VISIBLE) dp(40) else dp(14), 0, if (typing) dp(40) else if (translateBtn.visibility == View.VISIBLE) dp(84) else if (starBtn.visibility == View.VISIBLE) dp(44) else dp(14), 0)
         backBtn.alpha = if (w != null && w.canGoBack()) 1f else 0.35f
         fwdBtn.alpha = if (w != null && w.canGoForward()) 1f else 0.35f
         reloadBtn.setImageResource(if (progress.visibility == View.VISIBLE) R.drawable.ic_close else R.drawable.ic_reload)
@@ -2352,7 +2367,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
-            t.painted = true; view.setBackgroundColor(Color.WHITE)
+            t.painted = true; view.tag = Color.WHITE; view.setBackgroundColor(Color.WHITE)
             if (adsOn) view.evaluateJavascript(AD_JS, null)
             view.postDelayed({
                 view.evaluateJavascript("(function(){var e=document.elementFromPoint(4,innerHeight-4);while(e){var c=getComputedStyle(e).backgroundColor;if(c&&c.indexOf('rgba(0, 0, 0, 0)')<0&&c!=='transparent')return c;e=e.parentElement}return ''})()") { res ->
@@ -2367,7 +2382,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            t.painted = false; view.setBackgroundColor(bgC)
+            t.painted = false; view.tag = bgC; view.setBackgroundColor(bgC)
             if (t === current) hideAf()
             t.lastGood = System.currentTimeMillis()
             if (!url.startsWith("data:") && !url.startsWith("about:")) {
