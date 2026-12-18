@@ -82,6 +82,7 @@ private val engines = listOf(
 class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     private class Tab(val web: WebView) {
+        var pageLang: String? = null; var langUrl = ""   // the page's own language (from the page itself) and the address it was read for
         var url: String = ""
         var title: String = ""
         var loaded = false
@@ -159,7 +160,51 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private var starFor = ""
     private lateinit var closeTabBtn: ImageButton
     private var sideTabs = false
+    /** A selection handle shaped like a drop, in the accent colour. [hot] is where along its width the point sits, which is where Android puts it under the text. */
+    private inner class DropHandle(private val hot: Float) : android.graphics.drawable.Drawable() {
+        private val r = dp(9).toFloat()
+        private val tip = r * 0.7f
+        private val w = (if (hot == 0.5f) 2f * r + dp(2) else 4f * r).toInt()
+        private val h = (tip + 2f * r + dp(2)).toInt()
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val path = android.graphics.Path()
+        override fun getIntrinsicWidth() = w
+        override fun getIntrinsicHeight() = h
+        override fun draw(c: Canvas) {
+            val b = bounds
+            val cx = b.left + b.width() * hot; val cy = b.top + tip + r
+            paint.color = accent
+            path.reset()
+            path.addCircle(cx, cy, r, android.graphics.Path.Direction.CW)
+            path.moveTo(cx, b.top.toFloat()); path.lineTo(cx - r * 0.78f, cy - r * 0.62f); path.lineTo(cx + r * 0.78f, cy - r * 0.62f); path.close()
+            c.drawPath(path, paint)
+        }
+        override fun setAlpha(a: Int) { paint.alpha = a }
+        override fun setColorFilter(f: android.graphics.ColorFilter?) { paint.colorFilter = f }
+        @Suppress("DEPRECATION") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+    }
     private val address = object : EditText(act) {
+        private val selPath = android.graphics.Path()
+        private val selPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        init { highlightColor = Color.TRANSPARENT }
+        /** Draws the selection highlight with rounded corners in the theme colour (the system one is a plain square block). */
+        override fun onDraw(canvas: Canvas) {
+            val lay = layout
+            val a = selectionStart; val b = selectionEnd
+            if (lay != null && a >= 0 && b > a) {
+                selPaint.color = (accent and 0x00FFFFFF) or (if (light) 0x55000000 else 0x4D000000)
+                selPaint.pathEffect = android.graphics.CornerPathEffect(resources.displayMetrics.density * 5f)
+                selPath.reset()
+                lay.getSelectionPath(a, b, selPath)
+                val box = height - extendedPaddingTop - extendedPaddingBottom
+                val voff = if ((gravity and Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) maxOf(0, (box - lay.height) / 2) else 0
+                canvas.save()
+                canvas.translate(compoundPaddingLeft.toFloat(), (extendedPaddingTop + voff).toFloat())
+                canvas.drawPath(selPath, selPaint)
+                canvas.restore()
+            }
+            super.onDraw(canvas)
+        }
         override fun onSelectionChanged(selStart: Int, selEnd: Int) { super.onSelectionChanged(selStart, selEnd); try { syncAddrBtns() } catch (e: Exception) { } }
     }
     /** The mic shows while the box is empty or all of it is highlighted, the cross once there is text to clear. */
@@ -328,7 +373,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         addrBox.addView(address, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addrBox.bringChildToFront(siteIcon)
         addrBox.bringChildToFront(engBtn)   // it sits on top of the field, so taps reach it
-        val editCb = object : android.view.ActionMode.Callback {
+        val editCb = object : android.view.ActionMode.Callback2() {
+            // The phone's own floating bar (Search, Translate and so on) is placed from this rectangle, so it is put far off screen where it can't show
+            override fun onGetContentRect(mode: android.view.ActionMode, view: View, outRect: android.graphics.Rect) { outRect.set(0, -100000, 1, -99999) }
             // Returning false here makes Android collapse the selection to the end of the text, so the mode is kept alive with an empty menu
             // (a blank custom view keeps it from being cancelled) and the app's own themed menu is shown instead.
             override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
@@ -337,9 +384,14 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 if (android.os.SystemClock.uptimeMillis() > noMenuUntil) address.post { showEditMenu() }
                 return true
             }
-            override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false
+            // Android adds its own items (Search and the like) after the menu was cleared, so they are cleared again here
+            override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean { menu.clear(); return true }
             override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem) = false
             override fun onDestroyActionMode(mode: android.view.ActionMode) { }
+        }
+        // the app's own drag handles in the theme colour (Android 10 and up): a drop with its point at the text, the left one hangs under the start, the right one under the end
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            address.setTextSelectHandleLeft(DropHandle(0.75f)); address.setTextSelectHandleRight(DropHandle(0.25f)); address.setTextSelectHandle(DropHandle(0.5f))
         }
         address.customSelectionActionModeCallback = editCb
         address.customInsertionActionModeCallback = editCb
@@ -1541,6 +1593,15 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 val u = h.url.removePrefix("https://").removePrefix("www.")
                 address.setText(u); address.setSelection(u.length)
             }
+            // the copy icon sits to the left of the arrow and puts the full address on the clipboard
+            val cp = ImageButton(context)
+            cp.setImageResource(R.drawable.ic_copy); cp.setColorFilter(mutedC); cp.background = softRipple()
+            cp.contentDescription = "Copy this address"
+            cp.setOnClickListener {
+                (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("", h.url))
+                flash("Copied")
+            }
+            row.addView(cp, LinearLayout.LayoutParams(dp(44), dp(44)))
             row.addView(fill, LinearLayout.LayoutParams(dp(44), dp(44)))
             row.setOnClickListener { hideSuggest(); go(h.url) }
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -1781,6 +1842,23 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         go("https://translate.google.com/translate?sl=auto&tl=" + lang + "&u=" + Uri.encode(url))
     }
 
+    /** True only when the page says it is in another language than the phone. No language given, or the same base language (en-GB and en-US match), keeps the button hidden. */
+    private fun pageNeedsTranslate(t: Tab?, pageUrl: String): Boolean {
+        t ?: return false
+        val l = t.pageLang?.takeIf { t.langUrl == pageUrl } ?: return false
+        fun base(x: String): String { val b = x.trim().lowercase().replace('_', '-').substringBefore('-'); return when (b) { "iw" -> "he"; "in" -> "id"; "ji" -> "yi"; else -> b } }
+        val page = base(l)
+        if (page.length < 2 || page == "x" || page == "und") return false
+        return page != base(java.util.Locale.getDefault().language)
+    }
+    /** Reads the page's language (html lang, then the content-language meta, then og:locale) once it has loaded and refreshes the button. */
+    private fun readPageLang(t: Tab, view: WebView, url: String) {
+        view.evaluateJavascript("(function(){try{var d=document.documentElement,l=d&&d.getAttribute('lang');if(!l){var m=document.querySelector('meta[http-equiv=\"content-language\" i]');l=m&&m.content}if(!l){var o=document.querySelector('meta[property=\"og:locale\"]');l=o&&o.content}return (l||'')+''}catch(e){return ''}})()") { r ->
+            val v = (r ?: "").trim().trim('"').trim()
+            t.pageLang = v.ifEmpty { null }; t.langUrl = url
+            if (t === current) updateNav()
+        }
+    }
     private fun translateTap() {
         val t = current ?: return
         val url = starFor.ifEmpty { return }
@@ -1969,7 +2047,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         moreBtn.visibility = if (typing) View.GONE else View.VISIBLE   // the menu button steps aside so the address bar gets the room
         val pageUrl = current?.let { t -> listOf(t.web.url, t.url).firstOrNull { it != null && it.startsWith("http") } } ?: ""
         starBtn.visibility = if (!typing && pageUrl.isNotEmpty()) View.VISIBLE else View.GONE
-        translateBtn.visibility = if (!typing && pageUrl.isNotEmpty() && !hostOf(pageUrl).startsWith("translate.google")) View.VISIBLE else View.GONE
+        translateBtn.visibility = if (!typing && pageUrl.isNotEmpty() && !hostOf(pageUrl).startsWith("translate.google") && (hostOf(pageUrl).endsWith(".translate.goog") || pageNeedsTranslate(current, pageUrl))) View.VISIBLE else View.GONE
         translateBtn.setColorFilter(if (hostOf(pageUrl).endsWith(".translate.goog")) accent else inkC)
         if (pageUrl != starFor) { starFor = pageUrl; starSaved = false; starId = ""; paintStar(); refreshStar() }
         siteIcon.visibility = if (!typing && pageUrl.isNotEmpty()) View.VISIBLE else View.GONE
@@ -2406,6 +2484,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (t.popupShown) t.popupFrom = null
             if (adsOn) view.evaluateJavascript(AD_JS, null)
             if (url.contains(".translate.goog/")) view.evaluateJavascript(TRANSLATE_JS, null)
+            if (url.startsWith("http")) readPageLang(t, view, url)
             if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.retries = 0 }
             if (!t.priv && (url.startsWith("http://") || url.startsWith("https://"))) { suggest.visit(url, view.title ?: ""); saveVisitedSoon() }
             if (t === current) { showAddress(); updateNav() }
@@ -3113,6 +3192,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
     private fun flash(m: String) { act.runOnUiThread { val f = flashFn; if (f != null) f(m) else act.toast(m) } }
 
     /** Everything about the ad blocker in one window that opens over the Shield panel, with a tab for each part: statistics, filter lists, custom rules, query log and the check tool. */
+    /** Height of the main Shield panel as it was last shown on a phone, so the Filters window can be exactly as tall. The key says which screen shape it was measured on. */
+    private var panelH = 0
+    private var panelHKey = 0L
+    private fun screenKey(): Long { val d = resources.displayMetrics; return d.heightPixels.toLong() * 100000L + d.widthPixels }
+    /** Height for the Filters window: the same as the main panel on phones, otherwise most of the screen. */
+    private fun filtersHeight(): Int {
+        val dm = resources.displayMetrics
+        val phone = (maxOf(dm.widthPixels, 1) / dm.density) < 600
+        return if (phone && panelH > 0 && panelHKey == screenKey()) panelH else minOf((dm.heightPixels * 0.9f).toInt(), dp(840))
+    }
     private fun showShieldPage(start: Int, host: String = "", onClosed: () -> Unit = {}) {
         val ctx = ContextThemeWrapper(act, pageThemeRes)
         val dlg = android.app.Dialog(ctx, if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_NoActionBar else android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
@@ -3156,7 +3245,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         val tabScroll = android.widget.HorizontalScrollView(ctx)
         tabScroll.isHorizontalScrollBarEnabled = false
         val tabs = LinearLayout(ctx); tabs.orientation = LinearLayout.HORIZONTAL
-        tabs.setPadding(dp(20), dp(6), dp(20), dp(12))
+        tabs.setPadding(dp(if ((maxOf(resources.displayMetrics.widthPixels, 1) / resources.displayMetrics.density) < 600) 16 else 20), dp(6), dp(20), dp(12))
         tabScroll.addView(tabs)
         root.addView(tabScroll)
         root.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
@@ -3188,7 +3277,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         frame.addView(snack, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).also { it.bottomMargin = dp(70) })
         val hide = Runnable { snack.visibility = View.GONE }
         flashFn = { m -> snack.text = m; snack.visibility = View.VISIBLE; snack.removeCallbacks(hide); snack.postDelayed(hide, 2400) }
-        val names = arrayOf("Statistics", "Filter lists", "Custom rules", "Query log", "Check")
+        // phones get short names so all five tabs fit on one row without scrolling
+        val shortNames = (maxOf(resources.displayMetrics.widthPixels, 1) / resources.displayMetrics.density) < 600
+        val names = if (shortNames) arrayOf("Stats", "Filters", "Rules", "Logs", "Check") else arrayOf("Statistics", "Filter lists", "Custom rules", "Query log", "Check")
         fun select(i: Int, h: String) {
             holder.removeAllViews()
             val v: View = when (i) {
@@ -3203,7 +3294,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             for (k in 0 until tabs.childCount) styleChip(tabs.getChildAt(k) as TextView, k == i)
         }
         names.forEachIndexed { i, n ->
-            tabs.addView(chip(ctx, n, false) { select(i, "") }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(8) })
+            val c = chip(ctx, n, false) { select(i, "") }
+            if (shortNames) c.setPadding(dp(11), dp(8), dp(11), dp(8))
+            tabs.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(if (shortNames) 6 else 8) })
         }
         select(start, host)
         dlg.setContentView(frame)
@@ -3211,12 +3304,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         followScreen(dlg) {
             val dm = resources.displayMetrics
             val winDp = (maxOf(dm.widthPixels, 1) / dm.density).toInt()
-            val hgt = minOf((dm.heightPixels * 0.9f).toInt(), dp(840))
+            val hgt = filtersHeight()
             dockWindow(dlg.window, sheetC, if (winDp >= 600) dp(minOf(winDp - 48, 520)) else dm.widthPixels, hgt)
         }
         val keepOnDismiss = resizers.last()
         dlg.setOnDismissListener { resizers.remove(keepOnDismiss); flashFn = null; onClosed() }
-        dockWindow(dlg.window, sheetC, if ((maxOf(resources.displayMetrics.widthPixels, 1) / resources.displayMetrics.density) >= 600) dp(520) else resources.displayMetrics.widthPixels, minOf((resources.displayMetrics.heightPixels * 0.9f).toInt(), dp(840)))
+        dockWindow(dlg.window, sheetC, if ((maxOf(resources.displayMetrics.widthPixels, 1) / resources.displayMetrics.density) >= 600) dp(520) else resources.displayMetrics.widthPixels, filtersHeight())
         slideIn(dlg.window)
     }
 
@@ -4095,7 +4188,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         note.setPadding(0, dp(10), 0, dp(8)); box.addView(note)
         // the list runs down behind the buttons and fades out, gone by the bottom of the Done button, like the filters window
         note.setPadding(0, dp(10), 0, dp(8))
-        box.setPadding(dp(24), dp(20), dp(24), dp(76))
+        box.setPadding(dp(24), dp(20), dp(24), dp(44))
         val sc = android.widget.ScrollView(ctx)
         sc.isVerticalScrollBarEnabled = false
         sc.isVerticalFadingEdgeEnabled = true
@@ -4103,7 +4196,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         sc.addView(box)
         var dl: AlertDialog? = null
         val frame = FrameLayout(ctx)
-        frame.addView(sc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        frame.addView(sc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(32) })   // the list ends just inside the top of the buttons, so the fade is fully gone there and nothing shows through Clear data or Done
         val btnRow = LinearLayout(ctx)
         btnRow.orientation = LinearLayout.HORIZONTAL
         btnRow.gravity = Gravity.CENTER_VERTICAL
@@ -4121,7 +4214,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 dl = it
                 shieldDlg = it
                 it.show(); themeDialog(it)
-                run { val dm0 = act.resources.displayMetrics; val wd = (maxOf(dm0.widthPixels, 1) / dm0.density).toInt(); dockWindow(it.window, barC, if (wd >= 600) dp(520) else dm0.widthPixels, ViewGroup.LayoutParams.WRAP_CONTENT); slideIn(it.window) }
+                run { val dm0 = act.resources.displayMetrics; val wd = (maxOf(dm0.widthPixels, 1) / dm0.density).toInt(); dockWindow(it.window, barC, if (wd >= 600) dp(520) else dm0.widthPixels, ViewGroup.LayoutParams.WRAP_CONTENT); slideIn(it.window); it.window?.decorView?.post { val h = it.window?.decorView?.height ?: 0; if (h > 0) { panelH = h; panelHKey = screenKey() } } }
                 // the columns depend on the screen shape, so a rotation builds the panel again
                 val sz = { if (flashFn == null) { resizers.clear(); it.window?.setWindowAnimations(0); it.dismiss(); showShield(t) } }
                 resizers.add(sz)
