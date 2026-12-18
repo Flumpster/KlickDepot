@@ -84,6 +84,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var url: String = ""
         var title: String = ""
         var loaded = false
+        var painted = false   // the page has drawn something: until then the view shows the app colour, not a stark white
         var desktop = false
         var chip: LinearLayout? = null
         var label: TextView? = null
@@ -438,16 +439,22 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         address.background = null
         progress.progressTintList = android.content.res.ColorStateList.valueOf(accent)
         progress.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0)
-        (normalTabs + privateTabs).forEach { it.web.setBackgroundColor(Color.WHITE) }   // pages are drawn on white like in Chrome, a page with no background of its own isn't turned dark
+        (normalTabs + privateTabs).forEach { it.web.setBackgroundColor(if (it.painted) Color.WHITE else bgC) }   // pages are drawn on white like in Chrome, a page with no background of its own isn't turned dark
         redrawChips()
         buildStart()
         updateNav()
     }
 
     fun setLight(on: Boolean) {
+        val changed = light != on
         light = on
         applyColors()
+        // a menu that is open when the look changes is drawn again in the new colours
+        val again = menuAgain
+        if (changed && again != null && menuPw?.isShowing == true) { menuPw?.dismiss(); post { again() } }
     }
+    private var menuPw: android.widget.PopupWindow? = null
+    private var menuAgain: (() -> Unit)? = null
 
     // ---------- tabs ----------
 
@@ -713,7 +720,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             } catch (e: Exception) { }
         }
         applySafe(w)
-        w.setBackgroundColor(Color.WHITE)
+        w.setBackgroundColor(bgC)
         // sites are shown as they are: no forced dark mode on top of them
         try { if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, false) } catch (e: Exception) { }
         w.visibility = View.GONE
@@ -1026,43 +1033,40 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private fun attachTabDrag(chip: View, t: Tab) {
         val slop = android.view.ViewConfiguration.get(act).scaledTouchSlop
         var downRaw = 0f; var downRawOther = 0f; var curRaw = 0f
-        var dragging = false; var base = 0f; var busy = false
+        var dragging = false
+        var scrollAtLift = 0
+        var from = 0; var to = 0
         fun axisProp() = if (sideMode()) View.TRANSLATION_Y else View.TRANSLATION_X
         fun start(x: View) = if (sideMode()) x.top else x.left
         fun size(x: View) = if (sideMode()) x.height else x.width
-        // moves the dragged tab past a neighbour once its middle crosses the neighbour's middle
-        fun checkSwap() {
-            if (busy || !dragging) return
-            val sd = sideMode()
-            val prop = axisProp()
-            val v = chip
-            val idx = tabs.indexOf(t)
-            val centre = start(v) + size(v) / 2f + prop.get(v)
-            val next = tabs.getOrNull(idx + 1)?.chip
-            val prev = tabs.getOrNull(idx - 1)?.chip
-            var dir = 0
-            if (next != null && centre > start(next) + size(next) / 2f) dir = 1
-            else if (prev != null && centre < start(prev) + size(prev) / 2f) dir = -1
-            if (dir == 0) return
-            val n = (if (dir == 1) next else prev)!!
-            val gap = if (dir == 1) start(n) - (start(v) + size(v)) else start(v) - (start(n) + size(n))
-            val step = (size(n) + gap).toFloat()
-            val slide = (size(v) + gap).toFloat()
-            val delta = curRaw - downRaw
-            tabs.removeAt(idx); tabs.add(idx + dir, t)
-            row.removeView(v); row.addView(v, idx + dir, chipParams(sd))
-            // the dragged tab keeps its place under the finger, the neighbour slides across
-            base += dir * step
-            prop.set(v, delta - base)
-            prop.set(n, dir * slide)
-            busy = true
-            row.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
-                override fun onGlobalLayout() {
-                    row.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                    n.animate().setDuration(130).let { a -> if (sd) a.translationY(0f) else a.translationX(0f) }.start()
-                    busy = false
+        fun scrollNow() = if (sideMode()) rail.scrollY else strip.scrollX
+        fun chips(): List<View?> = tabs.map { it.chip }
+        // how far the dragged tab is from where it was picked up: the finger's travel plus what the row scrolled under it
+        fun travel() = (curRaw - downRaw) + (scrollNow() - scrollAtLift)
+        // the space between neighbouring tabs
+        fun gap(): Int {
+            val c = chips()
+            val x = c.getOrNull(0); val y = c.getOrNull(1)
+            return if (x != null && y != null) start(y) - (start(x) + size(x)) else 0
+        }
+        // the others move out of the way, nothing is added to or taken out of the row while the finger is down, so the touch is never lost
+        fun update(animate: Boolean) {
+            val c = chips()
+            val g = gap()
+            val centre = start(chip) + size(chip) / 2f + travel()
+            var target = 0
+            c.forEachIndexed { j, v -> if (v != null && j != from && start(v) + size(v) / 2f < centre) target++ }
+            to = target
+            axisProp().set(chip, travel())
+            val shift = (size(chip) + g).toFloat()
+            c.forEachIndexed { j, v ->
+                if (v == null || j == from) return@forEachIndexed
+                val want = if (j > from && j <= to) -shift else if (j < from && j >= to) shift else 0f
+                if (axisProp().get(v) != want) {
+                    if (animate) v.animate().setDuration(120).let { an -> if (sideMode()) an.translationY(want) else an.translationX(want) }.start()
+                    else axisProp().set(v, want)
                 }
-            })
+            }
         }
         // scrolls the strip or rail while the finger sits near its start or end, faster the closer to the edge
         val scroller = object : Runnable {
@@ -1079,23 +1083,22 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 if (rel < zone) dx = -(dp(14) * ((zone - rel) / zone).coerceIn(0.1f, 1f)).toInt()
                 else if (rel > vpSize - zone) dx = (dp(14) * ((rel - (vpSize - zone)) / zone).coerceIn(0.1f, 1f)).toInt()
                 if (dx != 0) {
-                    val before = if (sd) rail.scrollY else strip.scrollX
+                    val before = scrollNow()
                     if (sd) rail.scrollBy(0, dx) else strip.scrollBy(dx, 0)
-                    val moved = (if (sd) rail.scrollY else strip.scrollX) - before
-                    if (moved != 0) {
-                        // the row slid under the finger, so the dragged tab is moved the other way to stay beneath it
-                        base -= moved
-                        axisProp().set(chip, (curRaw - downRaw) - base)
-                        checkSwap()
-                    }
+                    if (scrollNow() != before) update(true)
                 }
                 chip.postOnAnimation(this)
             }
         }
         val lift = Runnable {
+            from = tabs.indexOf(t)
+            if (from < 0) return@Runnable
+            to = from
             dragging = true
+            scrollAtLift = scrollNow()
             chip.isPressed = false
-            chip.parent?.requestDisallowInterceptTouchEvent(true)
+            var p: android.view.ViewParent? = chip.parent
+            while (p != null) { p.requestDisallowInterceptTouchEvent(true); p = p.parent }
             row.clipChildren = false; row.clipToPadding = false
             chip.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             chip.translationZ = dp(10).toFloat()
@@ -1108,7 +1111,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downRaw = raw; curRaw = raw; downRawOther = if (sd) e.rawX else e.rawY
-                    dragging = false; base = 0f
+                    dragging = false
                     v.postDelayed(lift, 380)
                     false
                 }
@@ -1118,8 +1121,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                         false
                     } else {
                         curRaw = raw
-                        axisProp().set(v, (raw - downRaw) - base)
-                        checkSwap()
+                        update(true)
                         true
                     }
                 }
@@ -1128,8 +1130,24 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                     if (dragging) {
                         dragging = false
                         v.removeCallbacks(scroller)
-                        v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(140).withEndAction { v.translationZ = 0f }.start()
-                        saveTabs()
+                        // the tab settles into its new slot, then the order is changed for real and the row is drawn again
+                        val c = chips()
+                        val g = gap()
+                        var land = 0f
+                        if (to > from) for (j in from + 1..to) c.getOrNull(j)?.let { land += size(it) + g }
+                        else if (to < from) for (j in to until from) c.getOrNull(j)?.let { land -= size(it) + g }
+                        val moveTo = to; val moveFrom = from
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(140).let { an -> if (sd) an.translationY(land) else an.translationX(land) }.withEndAction {
+                            c.forEach { x -> x?.animate()?.cancel(); x?.translationX = 0f; x?.translationY = 0f; x?.scaleX = 1f; x?.scaleY = 1f; x?.translationZ = 0f }
+                            if (moveTo != moveFrom && moveFrom in tabs.indices) {
+                                val tab = tabs.removeAt(moveFrom)
+                                tabs.add(moveTo.coerceIn(0, tabs.size), tab)
+                                saveTabs()
+                                if (addBtn.parent === row) row.removeView(addBtn)
+                                tabs.forEach { x -> x.chip?.let { cv -> row.removeView(cv); row.addView(cv, chipParams(sideMode())) } }
+                                redrawChips()
+                            }
+                        }.start()
                         true
                     } else false
                 }
@@ -1764,6 +1782,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         p.setBackgroundDrawable(null)
         p.elevation = dp(8).toFloat()
         pw = p
+        menuPw = p
+        menuAgain = if (title == null && anchor === moreBtn) { { current?.let { t -> openMenu(t, lastMenuState) } } } else null
         val loc = IntArray(2)
         anchor.getLocationOnScreen(loc)
         val aw = at?.width() ?: anchor.width
@@ -1837,7 +1857,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         edit.setOnClickListener { anim.cancel(); end.run(); act.editLinkFromBrowser(id) }
     }
 
+    private var lastMenuState = "none"
     private fun openMenu(t: Tab, state: String) {
+        lastMenuState = state
         val saved = state != "none"
         val url = listOf(t.web.url, t.url).firstOrNull { it != null && it.startsWith("http") } ?: (t.web.url ?: t.url)
         val hasPage = url.startsWith("http")
@@ -1976,10 +1998,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
+            t.painted = true; view.setBackgroundColor(Color.WHITE)
             if (adsOn) view.evaluateJavascript(AD_JS, null)
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            t.painted = false; view.setBackgroundColor(bgC)
             if (t === current) hideAf()
             t.lastGood = System.currentTimeMillis()
             if (!url.startsWith("data:") && !url.startsWith("about:")) {
@@ -2487,7 +2511,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
 
     /** The accent colour for small text and outlines. In the light theme it is a deeper shade so it can be read on white. */
     /** Text and marks that sit on a filled accent colour: white on the violet of the private light look, near black on the others. */
-    private val onAccent: Int get() = if (priv && light) 0xFFFFFFFF.toInt() else 0xFF140E00.toInt()
+    private val onAccent: Int get() = if (priv && light) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
     private val accentInk: Int get() = if (light) (if (priv) 0xFF5B34D6.toInt() else 0xFFC27800.toInt()) else accent
 
     private fun pill(ctx: Context, label: String, filled: Boolean, small: Boolean = false, onClick: () -> Unit): TextView {
@@ -2519,6 +2543,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         v.background = if (selected) roundBg(accent, 20) else roundBg(cardC, 20, lineSoft())
         v.setTextColor(if (selected) onAccent else inkC)
         v.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        v.textSize = if (selected) 14.5f else 13.5f
     }
 
     private fun field(ctx: Context, hint: String, text: String = ""): EditText {
@@ -2700,7 +2725,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         // the content fades out above the Done button instead of ending on a hard line
         val scrollBox = FrameLayout(ctx)
         scrollBox.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        attachHandle(ctx, scrollBox, scroll, 7)
+        attachHandle(ctx, scrollBox, scroll, 6)
         root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.bottomMargin = dp(4) })
         // a Done bar so the window can always be closed
         val doneRow = LinearLayout(ctx)
@@ -2739,7 +2764,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         followScreen(dlg) {
             val dm = resources.displayMetrics
             val winDp = (maxOf(dm.widthPixels, 1) / dm.density).toInt()
-            val w = if (winDp >= 600) dp(minOf(winDp - 48, 720)) else dm.widthPixels - dp(16)
+            val w = if (winDp >= 600) dp(minOf(winDp - 48, 620)) else dm.widthPixels - dp(16)   // the same width as the Shield panel on a tablet
             val hgt = minOf((dm.heightPixels * 0.9f).toInt(), dp(840))
             dlg.window?.setLayout(w, hgt)
         }
@@ -2892,7 +2917,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             AdBlock.update(act) { ok, bad -> act.runOnUiThread { flash(if (bad == 0) "All lists are up to date" else "$ok updated, $bad couldn\u2019t be downloaded"); fill() } }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(10) })
         btns.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
-        btns.addView(countTv)
+        btns.addView(countTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(16) })
         outer.addView(btns)
         fill()
         outer.addView(builtBox)
@@ -3563,7 +3588,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             fun paint(sel: String) {
                 views.forEachIndexed { i, v ->
                     val on = opts[i].first == sel
-                    v.setTextColor(if (on) (if (light) 0xFFFFFFFF.toInt() else 0xFF1A1300.toInt()) else inkC)
+                    v.setTextColor(if (on) (if (light) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()) else inkC)
                     v.background = rounded(if (on) accent else lineC, 14)
                 }
             }
@@ -3608,6 +3633,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             .create().also {
                 shieldDlg = it
                 it.show(); themeDialog(it)
+                // on a tablet this panel and the filters window are the same width
+                run { val dm0 = act.resources.displayMetrics; val wd = (maxOf(dm0.widthPixels, 1) / dm0.density).toInt(); if (wd >= 600) it.window?.setLayout(dp(minOf(wd - 48, 620)), ViewGroup.LayoutParams.WRAP_CONTENT) }
                 // the columns depend on the screen shape, so a rotation builds the panel again
                 val sz = { if (flashFn == null) { resizers.clear(); it.dismiss(); showShield(t) } }
                 resizers.add(sz)
