@@ -3621,7 +3621,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         val ml = text("Filters, rules and logs  \u203A", 13.5f, accent, true)
         ml.setPadding(0, dp(8), 0, dp(4))
         fx(ml, 8)
-        ml.setOnClickListener { showShieldPage(0) { if (adsOn != mainSw.isChecked) { syncing = true; mainSw.isChecked = adsOn; syncing = false; applyOn(adsOn) } } }
+        ml.setOnClickListener {
+            // the panel drops away while the filters window rises, and when the filters window closes they swap back
+            val pv = shieldDlg?.window?.decorView
+            pv?.animate()?.translationY(resources.displayMetrics.heightPixels * 0.9f)?.setDuration(230)?.setInterpolator(android.view.animation.AccelerateInterpolator(1.6f))?.start()
+            showShieldPage(0) {
+                if (adsOn != mainSw.isChecked) { syncing = true; mainSw.isChecked = adsOn; syncing = false; applyOn(adsOn) }
+                pv?.animate()?.translationY(0f)?.setDuration(300)?.setInterpolator(android.view.animation.DecelerateInterpolator(2f))?.start()
+            }
+        }
         box.addView(ml)
         // big number and the week as seven bars
         val hero = LinearLayout(ctx)
