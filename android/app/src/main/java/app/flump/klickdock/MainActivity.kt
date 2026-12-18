@@ -209,8 +209,8 @@ class MainActivity : Activity() {
 
     /** Whether an address is saved, and the id of its link when it is. */
     fun saveInfo(url: String, cb: (String, String) -> Unit) {
-        web.evaluateJavascript("(function(){try{return KD.saveInfo(" + JSONObject.quote(url) + ")}catch(e){return 'none:'}})()") { r ->
-            val v = r?.trim('"') ?: "none:"
+        web.evaluateJavascript("(function(){try{return KD.saveInfo(" + JSONObject.quote(url) + ")}catch(e){return 'err:'}})()") { r ->
+            val v = r?.trim('"')?.takeIf { it != "null" && it.isNotEmpty() } ?: "err:"
             cb(v.substringBefore(":"), v.substringAfter(":", ""))
         }
     }

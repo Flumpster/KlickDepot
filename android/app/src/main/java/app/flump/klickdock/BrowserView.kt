@@ -574,7 +574,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             menuQuick = true
             val old = menuPw
             again()   // the new menu goes up first and the old one is taken away after, so the page never shows through in between
-            try { old?.animationStyle = 0; old?.update(); old?.dismiss() } catch (e: Exception) { }
+            // the old menu stays until the new one has really been drawn (two frames), otherwise the page shows through for a moment and its text flashes
+            try { old?.animationStyle = 0; old?.update() } catch (e: Exception) { }
+            val ch = android.view.Choreographer.getInstance()
+            ch.postFrameCallback { ch.postFrameCallback { ch.postFrameCallback { try { old?.dismiss() } catch (e: Exception) { } } } }
         }
     }
     private var menuPw: android.widget.PopupWindow? = null
@@ -1553,6 +1556,25 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     private var lastSug: Pair<String, Boolean>? = null
     private var transPw: android.widget.PopupWindow? = null
+    /** Where the address dropdown goes: the whole bar on a phone, exactly the width of the address box on bigger screens. */
+    private fun sugGeom(): Triple<View, Int, Int> {
+        val phoneW = resources.configuration.screenWidthDp < 600
+        val anchor: View = if (phoneW && bar.width > 0) bar else addrBox
+        val w = if (anchor === bar) bar.width else addrBox.width.coerceAtLeast(dp(240)) + dp(16)
+        return Triple(anchor, w, if (anchor === bar) 0 else -dp(8))
+    }
+    private var sugWatch = false
+    /** The address box grows or shrinks while typing (the buttons beside it hide), so an open dropdown follows its width. */
+    private fun watchSuggestWidth() {
+        if (sugWatch) return
+        sugWatch = true
+        addrBox.addOnLayoutChangeListener { _, l, _, r, _, ol, _, oldR, _ ->
+            if (r - l != oldR - ol) {
+                val pw = sugPw
+                if (pw != null && pw.isShowing) { val (a, w, ox) = sugGeom(); try { pw.update(a, ox, 0, w, ViewGroup.LayoutParams.WRAP_CONTENT) } catch (e: Exception) { } }
+            }
+        }
+    }
     private fun showSuggest(q: String, withVis: Boolean) {
         lastSug = q to withVis
         val hits = suggest.list(q, withVis, 5)
@@ -1628,10 +1650,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val holder = FrameLayout(context)
         holder.setPadding(dp(8), dp(2), dp(8), dp(10))
         holder.addView(frame)
-        val phoneW = resources.configuration.screenWidthDp < 600
-        val anchor: View = if (phoneW && bar.width > 0) bar else addrBox   // on a phone the dropdown spans the whole bar
-        val w = if (anchor === bar) bar.width else addrBox.width.coerceAtLeast(dp(240)) + dp(16)
-        val ox = if (anchor === bar) 0 else -dp(8)
+        watchSuggestWidth()
+        val (anchor, w, ox) = sugGeom()
         val pw = sugPw
         if (pw != null && pw.isShowing) {
             pw.contentView = holder
@@ -1808,11 +1828,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     /** Asks the library whether this page is saved, and shows the star filled or not. */
-    private fun refreshStar() {
+    private fun refreshStar(tries: Int = 0) {
         val url = starFor
         if (url.isEmpty() || priv) return
         act.saveInfo(url) { st, id ->
             if (url != starFor) return@saveInfo
+            // the library page wasn't ready to answer (just started or busy), so ask again shortly instead of leaving the star unlit
+            if (st == "err") { if (tries < 4) starBtn.postDelayed({ refreshStar(tries + 1) }, 700L * (tries + 1)); return@saveInfo }
             val on = st != "none"
             if (on != starSaved || id != starId) { starSaved = on; starId = id; paintStar() }
         }
@@ -2487,7 +2509,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (url.startsWith("http")) readPageLang(t, view, url)
             if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.retries = 0 }
             if (!t.priv && (url.startsWith("http://") || url.startsWith("https://"))) { suggest.visit(url, view.title ?: ""); saveVisitedSoon() }
-            if (t === current) { showAddress(); updateNav() }
+            if (t === current) { showAddress(); updateNav(); refreshStar() }   // the star is checked again once the page has loaded
             saveTabs()
         }
 
@@ -2738,7 +2760,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         "line" to (if (light) "#d8d2c4" else "#2a2f3a"),
         "edge" to (if (light) "#6f6753" else "#8a93a8"),
         "acc" to (if (light) "#c27800" else "#ffb224"),
-        "orb" to (if (light) "0.45" else "0.5"))
+        "orb" to (if (light) "0.45" else "0.3"))
 
     /** Switches an open error page to the current theme in place, so the orbs keep floating and the colours fade. */
     private fun errThemeJs() = "if(window.kdTheme)kdTheme({" + errPal().entries.joinToString(",") { "\"" + it.key + "\":\"" + it.value + "\"" } + "});"

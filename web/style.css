@@ -113,8 +113,8 @@ select.field { appearance: none; -webkit-appearance: none; background-image: url
 /* ---------- pinned strip and launcher tiles ---------- */
 .strip { display: flex; gap: 10px; overflow-x: auto; padding: 2px 0 14px; scrollbar-width: none; }
 .strip::-webkit-scrollbar { display: none; }
-.strip.pcards > .card { width: 200px; flex: none; }
-@media (max-width: 560px) { .strip.pcards > .card { width: 136px; } }
+.strip.pcards > .card { width: 182px; flex: none; }
+@media (max-width: 560px) { .strip.pcards > .card { width: 126px; } }
 .sec-t { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 8px 0 8px; display: flex; align-items: center; gap: 8px; }
 .sec-t svg { width: 15px; height: 15px; color: var(--accent); }
 .tile { width: 92px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px 10px; border-radius: 16px; position: relative; text-align: center; }
