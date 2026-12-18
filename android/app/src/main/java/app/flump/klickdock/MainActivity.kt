@@ -832,6 +832,13 @@ class MainActivity : Activity() {
             pool.execute { reply(id, Net.meta(url)) }
         }
 
+        /** The exposed password check: the list of leaked password hashes that start with these 5 characters. Answers {"t":"..."} or {"err":"..."}. */
+        @JavascriptInterface
+        fun pwnedRange(id: String, prefix: String) {
+            if (!Regex("^[0-9A-Fa-f]{5}$").matches(prefix)) { reply(id, "{\"err\":\"bad\"}"); return }
+            pool.execute { reply(id, Net.pwned(prefix.uppercase())) }
+        }
+
         @JavascriptInterface
         fun fetchImage(id: String, url: String) {
             ensureLocalNet(url)
@@ -912,6 +919,13 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun vaultQuickClear() { Vault.dropKey() }
+
+        /** The Private folder's saved links, locked with a key the phone keeps. An empty answer means "couldn't", and the page keeps working with plain text. */
+        @JavascriptInterface
+        fun privSeal(plain: String): String = PrivBox.seal(plain)
+
+        @JavascriptInterface
+        fun privOpen(blob: String): String = PrivBox.open(blob)
 
         @JavascriptInterface
         fun checkLink(id: String, url: String) {

@@ -49,9 +49,10 @@ window.KD = {
       const l = newLink(u, { title: title || "", folder: PRIV }); db.links.unshift(l); persist(); render(); enrich(l); return "added";
     }
     const arr = loadPriv();
+    if (privBad) return "bad";
     if (arr.some(l => normKey(l.url) === k)) return "exists";
     arr.unshift(newLink(u, { title: title || "", folder: PRIV }));
-    lsSet(PKEY, JSON.stringify({ links: arr }));
+    if (!privWrite(arr)) return "bad";
     return "added";
   }
 };
@@ -337,6 +338,7 @@ function unlockPriv(){
     if (!folderById(PRIV)) db.folders.push({ id: PRIV, name: "Private", parent: null });
     const have = new Set(db.links.map(l => l.id));
     loadPriv().forEach(l => { if (!have.has(l.id)) db.links.push(l); });
+    if (privBad) setTimeout(() => modal({ title: "Private folder can’t be opened here", body: '<p class="muted" style="margin:6px 0 8px">The private links were locked by another phone’s key, or before KlickDock was reinstalled, so this phone can’t read them. Nothing has been changed, and nothing you add here is saved yet. Restore an encrypted backup from Backup and restore to bring them back, or start a new empty private folder.</p>', actions: [{ label: "Start new", fn: () => { privBad = false; lsSet(PKEY, ""); toast("New private folder started"); } }, { label: "OK", cls: "pri" }] }), 300);
     db.links.filter(l => isPrivLink(l) && (!l.title || !l.icon)).slice(0, 30).forEach(l => enrich(l));
   }
   render();

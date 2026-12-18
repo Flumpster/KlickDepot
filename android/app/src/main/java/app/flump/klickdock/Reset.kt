@@ -31,6 +31,7 @@ object Reset {
         try {
             ctx.dataDir.listFiles()?.forEach { if (it.name != "lib" && it != f) it.deleteRecursively() }
             try { java.security.KeyStore.getInstance("AndroidKeyStore").also { it.load(null) }.deleteEntry("kd_vault_quick") } catch (e: Exception) { }
+            try { java.security.KeyStore.getInstance("AndroidKeyStore").also { it.load(null) }.deleteEntry("kd_priv_box") } catch (e: Exception) { }
         } finally { f.delete() }
     }
 }

@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec
  * It also keeps the Keystore key behind "unlock with fingerprint, face or PIN".
  */
 object Vault {
-    class Login(val id: String, val name: String, val user: String, val pass: String, val hosts: List<String>)
+    class Login(val id: String, val name: String, val user: String, val pass: String, val hosts: List<String>, val totp: String = "")
 
     @Volatile var logins: List<Login> = emptyList()
     @Volatile var open = false
@@ -36,7 +36,7 @@ object Vault {
                 val hs = ArrayList<String>()
                 val h = o.optJSONArray("h")
                 if (h != null) for (k in 0 until h.length()) hs.add(h.getString(k))
-                out.add(Login(o.optString("id"), o.optString("n"), o.optString("u"), o.optString("p"), hs))
+                out.add(Login(o.optString("id"), o.optString("n"), o.optString("u"), o.optString("p"), hs, o.optString("t")))
             }
             logins = out
             open = true
