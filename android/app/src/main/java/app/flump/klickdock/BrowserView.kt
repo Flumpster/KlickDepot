@@ -2540,7 +2540,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         g.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         w.setBackgroundDrawable(g)
         // the panel's colour runs on under the gesture bar, to the very bottom of the screen
-        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+        if (android.os.Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false)
         w.navigationBarColor = fill
         if (android.os.Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
         w.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
@@ -3594,6 +3595,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         val mainSw = Switch(ctx)
         styleSwitch(mainSw)
         mainSw.isChecked = on
+        // "AD BLOCKING" over a bold On or Off beside the switch, same as in the filters window
+        val swLbl = LinearLayout(ctx); swLbl.orientation = LinearLayout.VERTICAL; swLbl.gravity = Gravity.END
+        val swCap = text("AD BLOCKING", 10.5f, mutedC, true); swCap.letterSpacing = 0.08f
+        val swState = text("", 15f, accentInk, true); swState.gravity = Gravity.END
+        swLbl.addView(swCap); swLbl.addView(swState)
+        fun showState(v: Boolean) { swState.text = if (v) "On" else "Off"; swState.setTextColor(if (v) accentInk else mutedC) }
+        showState(on)
+        head.addView(swLbl, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(10) })
         head.addView(mainSw)
         box.addView(head)
         val since = Shield.since()
@@ -3604,6 +3613,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         var syncing = false
         fun applyOn(v: Boolean) {
             ht.text = if (v) "Shield is on" else "Shield is off"
+            showState(v)
             st.text = AdBlock.status()
             st.visibility = if (v) View.VISIBLE else View.INVISIBLE
         }
