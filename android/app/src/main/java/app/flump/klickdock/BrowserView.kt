@@ -2907,6 +2907,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         val keepOnDismiss = resizers.last()
         dlg.setOnDismissListener { resizers.remove(keepOnDismiss); flashFn = null; onClosed() }
         dockWindow(dlg.window, sheetC, if ((maxOf(resources.displayMetrics.widthPixels, 1) / resources.displayMetrics.density) >= 600) dp(520) else resources.displayMetrics.widthPixels, minOf((resources.displayMetrics.heightPixels * 0.9f).toInt(), dp(840)))
+        slideIn(dlg.window)
     }
 
     /** A small window over the Shield filters window, in the same cards-and-pills look. [onPrimary] gets the window and decides when to close it. */
