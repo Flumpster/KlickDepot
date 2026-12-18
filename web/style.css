@@ -1251,3 +1251,8 @@ button.vsyncb { background: var(--accent-soft); box-shadow: none; min-height: 0;
 .fck.new { background: transparent; color: var(--accent); font-weight: 600; }
 .fck.new i { color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
 .fck .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.fsum { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fchip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 18px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 14px; }
+.fchip svg { width: 16px; height: 16px; }
+.fchoose { padding: 8px 12px; border-radius: 12px; background: var(--surface2); color: var(--accent); font-weight: 600; }

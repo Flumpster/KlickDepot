@@ -214,7 +214,7 @@ function openEditor(link, pre){
   tagIn.addEventListener("blur", () => { sugs.hidden = true; });
   tagIn.addEventListener("change", takeTags);
   tagIn.addEventListener("blur", takeTags);
-  const fsel = new Set(fids(d)); bindFChecks(q("#eFolders"), fsel);
+  const fsel = new Set(fids(d)); bindFSummary(q("#eFolders"), fsel);
   bindToggle(m.body, "ePin", on => { d.pin = on; });
   bindToggle(m.body, "eLater", on => { d.later = on; });
   m.body.addEventListener("click", async e => {
@@ -283,6 +283,19 @@ function bindFChecks(root, sel){
     if (sel.has(id)) sel.delete(id);
     else { if (id === PRIV) sel.clear(); else sel.delete(PRIV); sel.add(id); }
     draw();
+  });
+}
+// The edit window only shows the folders a link is in, with a button for the full list, so it stays short however many folders there are
+function bindFSummary(root, sel){
+  const draw = () => {
+    const ch = [...sel].map(id => { const f = id === PRIV ? { name: "Private folder" } : db.folders.find(x => x.id === id); return f ? '<span class="fchip">' + (id === PRIV ? IC.lock : IC.folder) + esc(f.name) + '</span>' : ""; }).join("");
+    root.innerHTML = '<div class="fsum">' + (ch || '<span class="muted">No folder</span>') + '<button type="button" class="fchoose">' + (sel.size ? "Change…" : "Choose folders…") + '</button></div>';
+  };
+  draw();
+  root.addEventListener("click", async e => {
+    if (!e.target.closest(".fchoose")) return;
+    const out = await pickFolders("Folders", [...sel]);
+    if (out) { sel.clear(); out.forEach(x => sel.add(x)); draw(); }
   });
 }
 function pickFolders(title, current){

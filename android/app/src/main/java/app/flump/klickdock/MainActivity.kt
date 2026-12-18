@@ -303,6 +303,7 @@ class MainActivity : Activity() {
     /** The full screen switch from the browser menu. It is the same switch as in the library, so the library setting follows it. */
     fun toggleLibFull() {
         libFull = !libFull
+        browser.updateTopGap()
         setFullscreen(false)
         js("try{__setFull(" + libFull + ")}catch(e){}")
     }
@@ -1003,7 +1004,7 @@ class MainActivity : Activity() {
         fun setChooser(on: Boolean) { chooserOn = on }
 
         @JavascriptInterface
-        fun setLibFull(on: Boolean) { libFull = on; setFullscreen(false) }
+        fun setLibFull(on: Boolean) { libFull = on; runOnUiThread { browser.updateTopGap() }; setFullscreen(false) }
 
         @JavascriptInterface
         fun setStartPriv(json: String) { runOnUiThread { browser.setStartPriv(json) } }

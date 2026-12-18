@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
@@ -110,6 +111,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var pageBg = 0   // the colour at the bottom left of the page, painted behind the side rail so the gap under its curve matches the page
         // the error page is a built-in page, so reload must load the real address again
         var errorShown = false
+        var httpTried = ""   // the site the person chose to continue to over http, so a redirect straight back to a broken https isn't offered again in a loop
         var errGen: (() -> String)? = null   // draws the error page again, so a theme change shows at once
         var retries = 0
         @Volatile var errLog = ""
@@ -371,7 +373,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         topRow.orientation = LinearLayout.HORIZONTAL
         topRow.gravity = Gravity.CENTER_VERTICAL
         topRow.addView(strip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        column.addView(topRow, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))   // tabs on top, the address bar under them   // tabs on top, the address bar under them
+        column.addView(topRow, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))   // tabs on top, the address bar under them
 
         progress.max = 100
         progress.visibility = View.INVISIBLE
@@ -401,6 +403,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         v.foreground = RippleDrawable(android.content.res.ColorStateList.valueOf(if (light) 0x33000000 else 0x40FFFFFF), null, mask)
         return v
     }
+
+    /** A faint press highlight for the dropdown rows, square so it fills the row. */
+    private fun softRipple(): RippleDrawable = RippleDrawable(android.content.res.ColorStateList.valueOf(if (light) 0x14000000 else 0x1FFFFFFF), null, ColorDrawable(Color.BLACK))
 
     private fun ripple(fill: Int): RippleDrawable {
         val shape = GradientDrawable()
@@ -476,10 +481,25 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         view.loadDataWithBaseURL(null, gen(), "text/html", "utf-8", null)
     }
 
+    /** In full screen there is no status bar above the tabs, so they get a little room of their own. */
+    fun updateTopGap() {
+        val g = if (act.libFull) dp(3) else 0
+        if (topRow.paddingTop == g) return
+        topRow.setPadding(0, g, 0, 0)
+        (topRow.layoutParams as? LinearLayout.LayoutParams)?.let { it.height = dp(42) + g; topRow.layoutParams = it }
+    }
+
     fun setLight(on: Boolean) {
         val changed = light != on
         light = on
         applyColors()
+        if (changed) {
+            // popups that can't be redrawn in place are closed, so none is left in the old colours
+            try { transPw?.dismiss() } catch (e: Exception) { }
+            if (menuAgain == null) try { menuPw?.dismiss() } catch (e: Exception) { }
+            saveToast?.let { removeView(it); saveToast = null }
+        }
+        if (changed && sugPw?.isShowing == true) lastSug?.let { showSuggest(it.first, it.second) }   // an open address dropdown is drawn again in the new colours
         if (changed) tabs.forEach { t -> val g = t.errGen; if (g != null) t.web.loadDataWithBaseURL(null, g(), "text/html", "utf-8", null) }
         // a menu that is open when the look changes is drawn again in the new colours
         val again = menuAgain
@@ -1466,20 +1486,23 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         showSuggest(q, withVis)
     }
 
+    private var lastSug: Pair<String, Boolean>? = null
+    private var transPw: android.widget.PopupWindow? = null
     private fun showSuggest(q: String, withVis: Boolean) {
+        lastSug = q to withVis
         val hits = suggest.list(q, withVis, 5)
         if (hits.isEmpty()) { hideSuggest(); return }
         val col = LinearLayout(context)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(0, dp(4), 0, dp(4))
         hits.forEachIndexed { i, h ->
-            if (i > 0) col.addView(View(context).also { it.setBackgroundColor(lineC) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).also { it.leftMargin = dp(60) })
+            if (i > 0) col.addView(View(context).also { it.setBackgroundColor(lineC); it.alpha = 0.35f }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).also { it.leftMargin = dp(60) })
             val host = hostOf(h.url)
             val row = LinearLayout(context)
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
             row.setPadding(dp(12), dp(8), dp(4), dp(8))
-            row.background = ripple(Color.TRANSPARENT)
+            row.background = softRipple()
             // a tile with the site's letter, in the colour the library gives that link
             val tile = android.widget.TextView(context)
             val hue = hueByUrl[h.url] ?: hueByHost[host] ?: (((host.hashCode() % 360) + 360) % 360f)
@@ -1499,7 +1522,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             row.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             // the arrow puts the address in the bar to carry on typing, without opening it
             val fill = ImageButton(context)
-            fill.setImageResource(R.drawable.ic_fill); fill.setColorFilter(mutedC); fill.background = ripple(0)
+            fill.setImageResource(R.drawable.ic_fill); fill.setColorFilter(mutedC); fill.background = softRipple()
             fill.contentDescription = "Use this address"
             fill.setOnClickListener {
                 val u = h.url.removePrefix("https://").removePrefix("www.")
@@ -1510,10 +1533,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         // like Chrome, the last row searches for what is typed
-        col.addView(View(context).also { it.setBackgroundColor(lineC) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).also { it.leftMargin = dp(60) })
+        col.addView(View(context).also { it.setBackgroundColor(lineC); it.alpha = 0.35f }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).also { it.leftMargin = dp(60) })
         val sr = LinearLayout(context)
         sr.orientation = LinearLayout.HORIZONTAL; sr.gravity = Gravity.CENTER_VERTICAL
-        sr.setPadding(dp(12), dp(8), dp(16), dp(8)); sr.background = ripple(Color.TRANSPARENT)
+        sr.setPadding(dp(12), dp(8), dp(16), dp(8)); sr.background = softRipple()
         val si = ImageView(context); si.setImageResource(R.drawable.ic_search); si.setColorFilter(mutedC)
         sr.addView(si, LinearLayout.LayoutParams(dp(36), dp(36)).also { it.rightMargin = dp(12) }.also { si.setPadding(dp(7), dp(7), dp(7), dp(7)) })
         val st = android.widget.TextView(context)
@@ -1523,7 +1546,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         col.addView(sr, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val frame = FrameLayout(context)
         val bg = GradientDrawable()
-        bg.cornerRadius = dp(14).toFloat(); bg.setColor(barC); bg.setStroke(dp(1), lineC)
+        bg.cornerRadius = dp(14).toFloat(); bg.setColor(sheetC); bg.setStroke(dp(1), lineC)
         frame.background = bg
         frame.clipToOutline = true
         frame.elevation = dp(8).toFloat()
@@ -1748,10 +1771,59 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // already translated: the same options as Chrome's translate bar
         val cur = try { Uri.parse(url).getQueryParameter("_x_tr_tl") } catch (e: Exception) { null } ?: lang
         val name = java.util.Locale(cur).getDisplayLanguage(java.util.Locale.ENGLISH).ifEmpty { cur }
-        showThemedMenu(translateBtn, true, listOf(
-            MItem("Show original", sub = "Page translated to $name") { go(orig) },
-            MItem("Translate to another language") { translateLanguages(orig, cur) }
-        ), "Page translated")
+        val sl = try { Uri.parse(url).getQueryParameter("_x_tr_sl") } catch (e: Exception) { null }
+        val from = if (sl.isNullOrEmpty() || sl == "auto") "Detected language" else java.util.Locale(sl).getDisplayLanguage(java.util.Locale.ENGLISH).ifEmpty { sl }
+        translatePopup(from + " to " + name, orig, cur)
+    }
+
+    /** Like Chrome's translate bar: an icon, "Page translated" with the languages, an Undo button, and the options with icons. */
+    private fun translatePopup(sub: String, orig: String, cur: String) {
+        var pw: android.widget.PopupWindow? = null
+        val soft = (accent and 0x00FFFFFF) or 0x33000000
+        val col = LinearLayout(context)
+        col.orientation = LinearLayout.VERTICAL
+        fun tv(t: String, sz: Float, c: Int, bold: Boolean = false) = android.widget.TextView(context).also { it.text = t; it.textSize = sz; it.setTextColor(c); if (bold) it.setTypeface(null, Typeface.BOLD) }
+        fun icon(res: Int, c: Int, pad: Int = 0) = ImageView(context).also { it.setImageResource(res); it.setColorFilter(c); it.setPadding(pad, pad, pad, pad) }
+        val head = LinearLayout(context)
+        head.orientation = LinearLayout.HORIZONTAL; head.gravity = Gravity.CENTER_VERTICAL; head.setPadding(dp(14), dp(14), dp(12), dp(14))
+        val tile = icon(R.drawable.ic_translate, accentInk, dp(9))
+        tile.background = GradientDrawable().also { it.cornerRadius = dp(12).toFloat(); it.setColor(soft) }
+        head.addView(tile, LinearLayout.LayoutParams(dp(42), dp(42)).also { it.rightMargin = dp(12) })
+        val tx = LinearLayout(context); tx.orientation = LinearLayout.VERTICAL
+        tx.addView(tv("Page translated", 16f, inkC, true)); tx.addView(tv(sub, 13f, mutedC))
+        head.addView(tx, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val undo = tv("Undo", 14f, accentInk, true)
+        undo.gravity = Gravity.CENTER; undo.setPadding(dp(14), dp(8), dp(14), dp(8))
+        undo.background = GradientDrawable().also { it.cornerRadius = dp(14).toFloat(); it.setColor(soft) }
+        undo.setOnClickListener { pw?.dismiss(); go(orig) }
+        head.addView(undo)
+        col.addView(head)
+        fun option(ic: Int, label: String, run: () -> Unit) {
+            col.addView(View(context).also { it.setBackgroundColor(lineC); it.alpha = 0.5f }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+            val r = LinearLayout(context)
+            r.orientation = LinearLayout.HORIZONTAL; r.gravity = Gravity.CENTER_VERTICAL; r.setPadding(dp(14), 0, dp(10), 0)
+            r.background = ripple(Color.TRANSPARENT)
+            r.addView(icon(ic, accentInk), LinearLayout.LayoutParams(dp(22), dp(22)).also { it.rightMargin = dp(14) })
+            r.addView(tv(label, 15f, inkC), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r.addView(icon(R.drawable.ic_chevron, mutedC), LinearLayout.LayoutParams(dp(22), dp(22)))
+            r.setOnClickListener { pw?.dismiss(); run() }
+            col.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        }
+        option(R.drawable.ic_eye, "Show original") { go(orig) }
+        option(R.drawable.ic_globe, "Translate to another language") { translateLanguages(orig, cur) }
+        val frame = FrameLayout(context)
+        frame.background = GradientDrawable().also { it.cornerRadius = dp(18).toFloat(); it.setColor(sheetC); it.setStroke(dp(1), lineC) }
+        frame.clipToOutline = true; frame.elevation = dp(10).toFloat()
+        frame.addView(col)
+        val sw = resources.displayMetrics.widthPixels
+        val w = minOf(dp(320), sw - dp(24))
+        frame.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val p = android.widget.PopupWindow(frame, w, frame.measuredHeight, true)
+        p.isOutsideTouchable = true; p.setBackgroundDrawable(null); p.elevation = dp(10).toFloat()
+        pw = p; transPw = p
+        val loc = IntArray(2); translateBtn.getLocationOnScreen(loc)
+        val x = (loc[0] + translateBtn.width - w).coerceIn(dp(8), sw - w - dp(8))
+        p.showAtLocation(act.window.decorView, Gravity.NO_GRAVITY, x, loc[1] + translateBtn.height + dp(6))
     }
 
     private fun translateLanguages(orig: String, cur: String) {
@@ -1821,7 +1893,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     private fun reloadOrStop() {
         val t = current ?: return
-        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if (t.errorShown && t.url.startsWith("http")) { t.errorShown = false; go(retryAddr(t)) } else if (t.loaded && t.web.url != null) {
+        if (progress.visibility == View.VISIBLE) t.web.stopLoading() else if ((t.errorShown || t.errGen != null) && t.url.startsWith("http")) { t.errorShown = false; t.errGen = null; go(retryAddr(t)) } else if (t.loaded && t.web.url != null) {
             // a real refresh: fetch the page and its pictures again, and show it happening
             reloadBtn.animate().rotationBy(360f).setDuration(450).start()
             progress.progress = 8; progress.visibility = View.VISIBLE
@@ -1868,6 +1940,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
 
     private fun updateNav() {
+        updateTopGap()
         val w = current?.web
         val blank = current != null && current!!.url.isEmpty() && w?.url == null
         val typing = address.hasFocus()
@@ -2233,7 +2306,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 else if (u.host == "external") { act.openExternal(t.url, false) }
                 else if (u.host == "log") { act.saveTextFile("KlickDock-error-log.txt", "KlickDock error log, " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.UK).format(java.util.Date()) + "\n\n" + t.errLog + (if (lastProbe.isNotEmpty()) "\n\n" + lastProbe else "")) }
                 else if (u.host == "sslok") { hostOf(t.url).let { if (it.isNotEmpty()) sslOk.add(it) }; view.post { t.web.loadUrl(t.url) } }
-                else if (u.host == "http") { Shield.allowHttp(hostOf(t.url)); t.httpOriginal = null; t.upgraded = null; view.post { t.web.loadUrl(t.url) } }
+                else if (u.host == "http") { Shield.allowHttp(hostOf(t.url)); t.httpTried = hostOf(t.url); t.httpOriginal = null; t.upgraded = null; view.post { t.web.loadUrl(t.url) } }
                 return true
             }
             if (scheme == "about" || scheme == "data" || scheme == "blob" || scheme == "javascript") return false
@@ -2293,7 +2366,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (!url.startsWith("data:") && !url.startsWith("about:")) {
                 // the tab keeps its name while a page on the same site loads, so the chip doesn't flick to the address and back
                 if (hostOf(url) != hostOf(t.url)) t.title = ""
-                t.url = url; t.errorShown = false
+                t.url = url; t.errorShown = false; t.errGen = null   // a new address is loading, so the old error page is gone
             }
             if (t === current) { showAddress(); updateNav() }
             redrawChips()
@@ -2311,7 +2384,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (t.popupShown) t.popupFrom = null
             if (adsOn) view.evaluateJavascript(AD_JS, null)
             if (url.contains(".translate.goog/")) view.evaluateJavascript(TRANSLATE_JS, null)
-            if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.retries = 0; t.errGen = null }
+            if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.retries = 0 }
             if (!t.priv && (url.startsWith("http://") || url.startsWith("https://"))) { suggest.visit(url, view.title ?: ""); saveVisitedSoon() }
             if (t === current) { showAddress(); updateNav() }
             saveTabs()
@@ -2330,7 +2403,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 val d = error.description?.toString() ?: ""
                 // a site with no working https answers nothing or hangs up. That is the same whether the name was typed, picked from the dropdown or opened from a saved link
                 val httpsOnly = error.errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE || d.contains("EMPTY_RESPONSE") || d.contains("CONNECTION_CLOSED") || d.contains("CONNECTION_RESET")
-                if (ru.startsWith("https://") && (httpsOnly || (typed && (error.errorCode == WebViewClient.ERROR_CONNECT || d.contains("CONNECTION_REFUSED"))))) {
+                if (ru.startsWith("https://") && hostOf(ru) != t.httpTried && (httpsOnly || (typed && (error.errorCode == WebViewClient.ERROR_CONNECT || d.contains("CONNECTION_REFUSED"))))) {
                     orig = if (typed) t.bareHttp else "http://" + ru.removePrefix("https://")
                     t.httpOriginal = orig; t.upgraded = ru
                 }
@@ -2341,6 +2414,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 return
             }
             t.url = request.url.toString()
+            val whyText = if (request.url.scheme == "https" && hostOf(t.url) == t.httpTried) "This site sends plain http visitors on to https, and its https doesn’t work, so it can’t be opened here." else why(error.errorCode, error.description?.toString() ?: "")
             // a dropped connection while opening a page is often a one-off, so the error page tries again by itself a few times, with a visible countdown
             val transient = error.errorCode == WebViewClient.ERROR_UNKNOWN || error.errorCode == WebViewClient.ERROR_IO || error.errorCode == WebViewClient.ERROR_CONNECT
             val det = AdProxy.noteFor(hostOf(t.url)) + "\nError: " + (error.description?.toString() ?: "") + " (code " + error.errorCode + ")" + (if (t.blocked > 0) "\n" + t.blocked + " blocked on this page" else "")
@@ -2349,12 +2423,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 val secs = intArrayOf(5, 6, 8)[t.retries]
                 t.retries++
                 t.errorShown = true
-                showError(view, t) { errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), auto = secs, details = det) }
+                showError(view, t) { errorPage(t.url, whyText, auto = secs, details = det) }
                 probeSite(view, t.url)
                 return
             }
             t.errorShown = true
-            showError(view, t) { errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), details = det) }
+            showError(view, t) { errorPage(t.url, whyText, details = det) }
             probeSite(view, t.url)
         }
 
