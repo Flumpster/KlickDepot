@@ -205,7 +205,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             }
             super.onDraw(canvas)
         }
-        override fun onSelectionChanged(selStart: Int, selEnd: Int) { super.onSelectionChanged(selStart, selEnd); try { syncAddrBtns() } catch (e: Exception) { }; try { removeCallbacks(editRefresh); if (editPw?.isShowing == true) postDelayed(editRefresh, 30) } catch (e: Exception) { } }
+        override fun onSelectionChanged(selStart: Int, selEnd: Int) { super.onSelectionChanged(selStart, selEnd); try { syncAddrBtns() } catch (e: Exception) { }; try { removeCallbacks(editRefresh); if (editPw?.isShowing == true) { hideEditMenuForDrag(); postDelayed(editRefresh, 260) } } catch (e: Exception) { } }
     }
     /** The mic shows while the box is empty or all of it is highlighted, the cross once there is text to clear. */
     private fun syncAddrBtns() {
@@ -2072,6 +2072,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             val x2 = base + lay.getPrimaryHorizontal(b).toInt()
             box = android.graphics.Rect(minOf(x1, x2), xy[1], maxOf(x1, x2), xy[1] + address.height)
         }
+        val sig = items.joinToString("|") { it.label + it.enabled }
+        editSig = sig
         // whatever edit menu is already up is taken away once the new one is showing, so two can never stack (the phone can ask for the menu again while a handle is dragged)
         val prev: android.widget.PopupWindow? = editPw
         showThemedMenu(address, false, items, null, false, true, box, true)
@@ -2086,11 +2088,23 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val old: android.widget.PopupWindow? = editPw
         if (old != null && old.isShowing && address.hasFocus()) {
             menuQuick = true
-            menuGlideFrom = editXY.clone()
             showEditMenu()
+            val np: android.widget.PopupWindow? = editPw
+            if (np != null && np !== old) {
+                // the menu slides back in under the new selection once the handle is let go
+                val v: View = np.contentView
+                v.alpha = 0f; v.translationY = -dp(8).toFloat()
+                v.animate().alpha(1f).translationY(0f).setDuration(180).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }
         }
     }
+    // while a handle is being dragged the menu tucks away, like Firefox, and comes back when the selection settles
+    private fun hideEditMenuForDrag(): Unit {
+        val v: View? = editPw?.contentView
+        if (v != null) v.animate().alpha(0f).translationY(-dp(8).toFloat()).setDuration(90).start()
+    }
     private val editXY = IntArray(2)
+    private var editSig = ""
     private val editRefresh: Runnable = Runnable { refreshEditMenu() }
 
     private fun showEngineMenu() {
