@@ -105,6 +105,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var upgraded: String? = null
         var bareHttps: String? = null   // the https address made from a name typed without a scheme, and its http twin: a site with no working https gets the same Continue over http page
         var bareHttp: String? = null
+        var icon: Bitmap? = null   // the page's own small icon, shown at the start of the address bar
+        var iconHost = ""
         var pageBg = 0   // the colour at the bottom left of the page, painted behind the side rail so the gap under its curve matches the page
         // the error page is a built-in page, so reload must load the real address again
         var errorShown = false
@@ -162,6 +164,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private lateinit var fwdBtn: ImageButton
     private lateinit var reloadBtn: ImageButton
     private val engBtn = android.widget.TextView(act)
+    private val siteIcon = ImageView(act)   // the page's icon (or a padlock) at the start of the address bar, like Chrome
     private val addrBox = FrameLayout(act)
     private var startView: WebView? = null
     private var startData = ""
@@ -265,6 +268,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         engBtn.setOnClickListener { showEngineMenu() }
         fx(engBtn, 14)
         addrBox.addView(engBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START).also { it.setMargins(dp(4), dp(4), 0, dp(4)) })
+        siteIcon.scaleType = ImageView.ScaleType.FIT_CENTER
+        siteIcon.setPadding(dp(11), dp(11), dp(11), dp(11))
+        siteIcon.contentDescription = "Site"
+        siteIcon.visibility = View.GONE
+        siteIcon.setOnClickListener { address.requestFocus(); showKeyboard() }
+        addrBox.addView(siteIcon, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
         shareBtn = icon(R.drawable.ic_share, "Share") { current?.let { t -> val u = t.web.url ?: t.url; if (u.startsWith("http")) act.shareText(u, t.title) } }
         // in the side layout this sits inside the address box and, like Firefox, only shows while typing, to clear the box
         closeBtn = icon(R.drawable.ic_close, "Clear") { address.setText(""); address.requestFocus(); showKeyboard() }
@@ -300,6 +309,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         address.textSize = 15f
         address.setPadding(dp(14), 0, dp(14), 0)
         addrBox.addView(address, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addrBox.bringChildToFront(siteIcon)
         addrBox.bringChildToFront(engBtn)   // it sits on top of the field, so taps reach it
         val editCb = object : android.view.ActionMode.Callback {
             // Returning false here makes Android collapse the selection to the end of the text, so the mode is kept alive with an empty menu
@@ -1455,21 +1465,55 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val col = LinearLayout(context)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(0, dp(4), 0, dp(4))
-        hits.forEach { h ->
+        hits.forEachIndexed { i, h ->
+            if (i > 0) col.addView(View(context).also { it.setBackgroundColor(lineC) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).also { it.leftMargin = dp(60) })
+            val host = hostOf(h.url)
             val row = LinearLayout(context)
-            row.orientation = LinearLayout.VERTICAL
-            row.setPadding(dp(16), dp(7), dp(16), dp(7))
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(dp(12), dp(8), dp(4), dp(8))
             row.background = ripple(Color.TRANSPARENT)
+            // a tile with the site's letter, in the colour the library gives that link
+            val tile = android.widget.TextView(context)
+            val hue = hueByUrl[h.url] ?: hueByHost[host] ?: (((host.hashCode() % 360) + 360) % 360f)
+            tile.text = (host.firstOrNull { it.isLetterOrDigit() } ?: 'K').uppercase()
+            tile.gravity = Gravity.CENTER; tile.textSize = 16f; tile.setTypeface(null, android.graphics.Typeface.BOLD); tile.setTextColor(Color.WHITE)
+            tile.background = GradientDrawable().also { it.cornerRadius = dp(10).toFloat(); it.setColor(Color.HSVToColor(floatArrayOf(hue, if (light) 0.71f else 0.60f, if (light) 0.59f else 0.75f))) }
+            row.addView(tile, LinearLayout.LayoutParams(dp(36), dp(36)).also { it.rightMargin = dp(12) })
+            val txt = LinearLayout(context)
+            txt.orientation = LinearLayout.VERTICAL
             val t1 = android.widget.TextView(context)
-            t1.text = if (h.title.isNotBlank()) h.title else h.url
+            t1.text = if (h.title.isNotBlank() && !h.title.startsWith("data:")) h.title else host
             t1.textSize = 15f; t1.setTextColor(inkC); t1.maxLines = 1; t1.ellipsize = TextUtils.TruncateAt.END
             val t2 = android.widget.TextView(context)
-            t2.text = h.url.removePrefix("https://").removePrefix("http://")
-            t2.textSize = 12.5f; t2.setTextColor(mutedC); t2.maxLines = 1; t2.ellipsize = TextUtils.TruncateAt.END
-            row.addView(t1); row.addView(t2)
+            t2.text = h.url.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+            t2.textSize = 12.5f; t2.setTextColor(accentInk); t2.maxLines = 1; t2.ellipsize = TextUtils.TruncateAt.END
+            txt.addView(t1); txt.addView(t2)
+            row.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            // the arrow puts the address in the bar to carry on typing, without opening it
+            val fill = ImageButton(context)
+            fill.setImageResource(R.drawable.ic_fill); fill.setColorFilter(mutedC); fill.background = ripple(0)
+            fill.contentDescription = "Use this address"
+            fill.setOnClickListener {
+                val u = h.url.removePrefix("https://").removePrefix("www.")
+                address.setText(u); address.setSelection(u.length)
+            }
+            row.addView(fill, LinearLayout.LayoutParams(dp(44), dp(44)))
             row.setOnClickListener { hideSuggest(); go(h.url) }
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        // like Chrome, the last row searches for what is typed
+        col.addView(View(context).also { it.setBackgroundColor(lineC) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).also { it.leftMargin = dp(60) })
+        val sr = LinearLayout(context)
+        sr.orientation = LinearLayout.HORIZONTAL; sr.gravity = Gravity.CENTER_VERTICAL
+        sr.setPadding(dp(12), dp(8), dp(16), dp(8)); sr.background = ripple(Color.TRANSPARENT)
+        val si = ImageView(context); si.setImageResource(R.drawable.ic_search); si.setColorFilter(mutedC)
+        sr.addView(si, LinearLayout.LayoutParams(dp(36), dp(36)).also { it.rightMargin = dp(12) }.also { si.setPadding(dp(7), dp(7), dp(7), dp(7)) })
+        val st = android.widget.TextView(context)
+        st.text = "Search for \u201c" + q.trim() + "\u201d"; st.textSize = 15f; st.setTextColor(inkC); st.maxLines = 1; st.ellipsize = TextUtils.TruncateAt.END
+        sr.addView(st, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        sr.setOnClickListener { hideSuggest(); go(act.searchUrl.replace("%s", Uri.encode(q.trim()))) }
+        col.addView(sr, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val frame = FrameLayout(context)
         val bg = GradientDrawable()
         bg.cornerRadius = dp(14).toFloat(); bg.setColor(barC); bg.setStroke(dp(1), lineC)
@@ -1787,6 +1831,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         starBtn.visibility = if (!typing && pageUrl.isNotEmpty()) View.VISIBLE else View.GONE
         translateBtn.visibility = if (!typing && pageUrl.isNotEmpty() && !hostOf(pageUrl).contains("translate.goog") && !hostOf(pageUrl).startsWith("translate.google")) View.VISIBLE else View.GONE
         if (pageUrl != starFor) { starFor = pageUrl; starSaved = false; starId = ""; paintStar(); refreshStar() }
+        siteIcon.visibility = if (!typing && pageUrl.isNotEmpty()) View.VISIBLE else View.GONE
+        val ic = current?.let { t -> t.icon?.takeIf { t.iconHost == hostOf(pageUrl) } }
+        if (ic != null) { siteIcon.clearColorFilter(); siteIcon.setImageBitmap(ic) }
+        else { siteIcon.setImageResource(R.drawable.ic_lock); siteIcon.setColorFilter(if (pageUrl.startsWith("https")) mutedC else 0xFFE5484D.toInt()) }
         val nav = if (blank || typing) View.GONE else View.VISIBLE
         backBtn.visibility = nav; fwdBtn.visibility = nav; reloadBtn.visibility = nav
         engBtn.visibility = if (blank || typing) View.VISIBLE else View.GONE
@@ -1796,7 +1844,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         engBtn.text = curEngine().name.take(1) + "  ▾"
         engBtn.setTextColor(accent)
         engBtn.background = GradientDrawable().also { it.cornerRadius = dp(14).toFloat(); it.setColor(if (light && !priv) 0xFFEFEBE0.toInt() else chipOnC); if (light) it.setStroke(dp(1), lineC) }
-        address.setPadding(if (blank || typing) dp(66) else dp(14), 0, if (typing) dp(76) else if (translateBtn.visibility == View.VISIBLE) dp(84) else if (starBtn.visibility == View.VISIBLE) dp(44) else dp(14), 0)
+        address.setPadding(if (blank || typing) dp(66) else if (siteIcon.visibility == View.VISIBLE) dp(40) else dp(14), 0, if (typing) dp(76) else if (translateBtn.visibility == View.VISIBLE) dp(84) else if (starBtn.visibility == View.VISIBLE) dp(44) else dp(14), 0)
         backBtn.alpha = if (w != null && w.canGoBack()) 1f else 0.35f
         fwdBtn.alpha = if (w != null && w.canGoForward()) 1f else 0.35f
         reloadBtn.setImageResource(if (progress.visibility == View.VISIBLE) R.drawable.ic_close else R.drawable.ic_reload)
@@ -2517,6 +2565,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             progress.progress = newProgress
             progress.visibility = if (newProgress in 1..99) View.VISIBLE else View.INVISIBLE
             updateNav()
+        }
+
+        override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
+            if (icon == null) return
+            t.icon = icon; t.iconHost = hostOf(view.url ?: t.url)
+            if (t === current) updateNav()
         }
 
         override fun onReceivedTitle(view: WebView, title: String?) {

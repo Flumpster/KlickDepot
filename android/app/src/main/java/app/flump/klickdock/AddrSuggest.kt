@@ -59,6 +59,7 @@ class AddrSuggest {
 
     fun visit(url: String, title: String) {
         val k = norm(url) ?: return
+        val title = if (title.startsWith("data:") || title.startsWith("about:")) "" else title   // an error page is named after its own data address
         synchronized(this) {
             val v = vis[k]
             val now = System.currentTimeMillis()
