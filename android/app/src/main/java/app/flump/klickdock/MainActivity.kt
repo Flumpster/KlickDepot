@@ -99,14 +99,25 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Reset.finishIfPending(this)   // after "Reset everything" the fresh start wipes the old data before anything is read
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bgDark
-        window.navigationBarColor = bgDark
+        // start in the look the app was last in, so a light start doesn't show black before the library draws
+        dark = getSharedPreferences("kd_native", 0).getBoolean("dark", true)
+        val startC = if (dark) bgDark else bgLight
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(startC))
+        window.statusBarColor = startC
+        window.navigationBarColor = startC
+        if (!dark) {
+            @Suppress("DEPRECATION") run {
+                var f = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                if (Build.VERSION.SDK_INT >= 26) f = f or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                window.decorView.systemUiVisibility = f
+            }
+        }
         updater = Updater(this)
 
         web = WebView(this)
         web.isVerticalScrollBarEnabled = false
         web.isHorizontalScrollBarEnabled = false
-        web.setBackgroundColor(bgDark)
+        web.setBackgroundColor(startC)
         val s = web.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
@@ -327,6 +338,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun applyTheme(isDark: Boolean) {
         dark = isDark
+        getSharedPreferences("kd_native", 0).edit().putBoolean("dark", isDark).apply()
         val c = barColour()
         window.statusBarColor = statusOverride ?: c
         window.navigationBarColor = navOverride ?: c

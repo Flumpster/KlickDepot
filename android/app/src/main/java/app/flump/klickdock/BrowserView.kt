@@ -111,6 +111,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var pageBg = 0   // the colour at the bottom left of the page, painted behind the side rail so the gap under its curve matches the page
         // the error page is a built-in page, so reload must load the real address again
         var errorShown = false
+        var trace = ""   // the addresses a page load went through, shown in the error details
         var httpTried = ""   // the site the person chose to continue to over http, so a redirect straight back to a broken https isn't offered again in a loop
         var errGen: (() -> String)? = null   // draws the error page again, so a theme change shows at once
         var retries = 0
@@ -307,6 +308,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         maskBtn = icon(R.drawable.ic_mask, "Private mode") { togglePrivate() }
 
         address.setSingleLine(true)
+        address.gravity = Gravity.CENTER_VERTICAL   // the text sits in the middle of the bar, in line with the icon and buttons
+        address.includeFontPadding = false
         address.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         address.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         address.textSize = 15f
@@ -444,7 +447,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railLine.setBackgroundColor(lineC)
         content.setBackgroundColor(bgC)
         listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, reloadBtn, moreBtn, shareBtn, addBtn, closeBtn, micBtn, closeTabBtn, starBtn, translateBtn).forEach {
-            it.setColorFilter(if (it === starBtn && starSaved) accent else inkC)
+            it.setColorFilter(if (it === starBtn && starSaved) starC else inkC)
             it.background = ripple(0)
         }
         // on phones Share and the private button live in the menu (the mask stays while private mode is on, as the way out and the reminder)
@@ -500,7 +503,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             saveToast?.let { removeView(it); saveToast = null }
         }
         if (changed && sugPw?.isShowing == true) lastSug?.let { showSuggest(it.first, it.second) }   // an open address dropdown is drawn again in the new colours
-        if (changed) tabs.forEach { t -> val g = t.errGen; if (g != null) t.web.loadDataWithBaseURL(null, g(), "text/html", "utf-8", null) }
+        if (changed) tabs.forEach { t -> val g = t.errGen; if (g != null) t.web.evaluateJavascript(errThemeJs(), null) }
         // a menu that is open when the look changes is drawn again in the new colours
         val again = menuAgain
         if (changed && again != null && menuPw?.isShowing == true) {
@@ -1721,9 +1724,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     // ---------- address bar ----------
 
+    /** The saved star: the accent, a little softer in light mode where the full amber is harsh. */
+    private val starC: Int get() = if (light && !priv) 0xFFE3A94A.toInt() else accent
+
     private fun paintStar() {
         starBtn.setImageResource(if (starSaved) R.drawable.ic_star_on else R.drawable.ic_star)
-        starBtn.setColorFilter(if (starSaved) accent else inkC)
+        starBtn.setColorFilter(if (starSaved) starC else inkC)
         starBtn.contentDescription = if (starSaved) "Edit this saved link" else "Save to KlickDock"
     }
 
@@ -2298,6 +2304,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                     val c = cleanUrl(t, u.toString())
                     if (c != u.toString() || t.googleId != idBefore) { view.post { view.loadUrl(c) }; return true }
                 }
+                if (request.isForMainFrame && request.isRedirect) t.trace = (if (t.trace.isEmpty()) t.firstUrl else t.trace) + "  ->  " + u
                 act.ensureLocalNet(u.toString())
                 return false
             }
@@ -2306,7 +2313,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 else if (u.host == "external") { act.openExternal(t.url, false) }
                 else if (u.host == "log") { act.saveTextFile("KlickDock-error-log.txt", "KlickDock error log, " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.UK).format(java.util.Date()) + "\n\n" + t.errLog + (if (lastProbe.isNotEmpty()) "\n\n" + lastProbe else "")) }
                 else if (u.host == "sslok") { hostOf(t.url).let { if (it.isNotEmpty()) sslOk.add(it) }; view.post { t.web.loadUrl(t.url) } }
-                else if (u.host == "http") { Shield.allowHttp(hostOf(t.url)); t.httpTried = hostOf(t.url); t.httpOriginal = null; t.upgraded = null; view.post { t.web.loadUrl(t.url) } }
+                else if (u.host == "http") { Shield.allowHttp(hostOf(t.url)); t.httpTried = hostOf(t.url); val plain = "http://" + t.url.substringAfter("://"); t.httpOriginal = null; t.upgraded = null; t.url = plain; view.post { t.web.loadUrl(plain) } }
                 return true
             }
             if (scheme == "about" || scheme == "data" || scheme == "blob" || scheme == "javascript") return false
@@ -2317,7 +2324,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.isForMainFrame) {
-                if (!request.isRedirect && request.url.scheme.let { it == "http" || it == "https" }) t.firstUrl = request.url.toString()
+                if (!request.isRedirect && request.url.scheme.let { it == "http" || it == "https" }) { t.firstUrl = request.url.toString(); t.trace = "" }
                 t.blocked = 0   // a new page starts here, ahead of every request it makes, so the page count can't be wiped late by the page-started callback
                 request.url.host?.let { AdProxy.page(it); if (adsOn && !t.priv) QueryLog.add(it.lowercase(), "", false) }   // opening a site as a page always works
                 if (t.popupFrom != null && popupCheck(t, request.url.toString())) return blockedResponse(request, true)
@@ -2417,9 +2424,9 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             val whyText = if (request.url.scheme == "https" && hostOf(t.url) == t.httpTried) "This site sends plain http visitors on to https, and its https doesn’t work, so it can’t be opened here." else why(error.errorCode, error.description?.toString() ?: "")
             // a dropped connection while opening a page is often a one-off, so the error page tries again by itself a few times, with a visible countdown
             val transient = error.errorCode == WebViewClient.ERROR_UNKNOWN || error.errorCode == WebViewClient.ERROR_IO || error.errorCode == WebViewClient.ERROR_CONNECT
-            val det = AdProxy.noteFor(hostOf(t.url)) + "\nError: " + (error.description?.toString() ?: "") + " (code " + error.errorCode + ")" + (if (t.blocked > 0) "\n" + t.blocked + " blocked on this page" else "")
+            val det = AdProxy.noteFor(hostOf(t.url)) + (if (t.trace.contains("->")) "\nRedirects: " + t.trace else "") + "\nError: " + (error.description?.toString() ?: "") + " (code " + error.errorCode + ")" + (if (t.blocked > 0) "\n" + t.blocked + " blocked on this page" else "")
             t.errLog = errReport(t, request, error, det)
-            if (transient && request.method == "GET" && t.retries < 3) {
+            if (transient && request.method == "GET" && t.retries < 3 && hostOf(t.url) != t.httpTried) {
                 val secs = intArrayOf(5, 6, 8)[t.retries]
                 t.retries++
                 t.errorShown = true
@@ -2629,15 +2636,22 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }.start()
     }
 
+    private fun errPal(): Map<String, String> = mapOf(
+        "ink" to (if (light) "#181a20" else "#eef1f6"),
+        "muted" to (if (light) "#5f6676" else "#98a1b3"),
+        "bg" to (if (light) "#f5f3ef" else "#0f1115"),
+        "card" to (if (light) "rgba(255,255,255,.86)" else "rgba(23,26,33,.84)"),
+        "line" to (if (light) "#d8d2c4" else "#2a2f3a"),
+        "edge" to (if (light) "#6f6753" else "#8a93a8"),
+        "acc" to (if (light) "#c27800" else "#ffb224"),
+        "orb" to (if (light) "0.45" else "0.5"))
+
+    /** Switches an open error page to the current theme in place, so the orbs keep floating and the colours fade. */
+    private fun errThemeJs() = "if(window.kdTheme)kdTheme({" + errPal().entries.joinToString(",") { "\"" + it.key + "\":\"" + it.value + "\"" } + "});"
+
     private fun errorPage(url: String, why: String, title: String = "Can\u2019t open this page", extra: String = "", auto: Int = 0, details: String = ""): String {
-        val ink = if (light) "#181a20" else "#eef1f6"
-        val muted = if (light) "#5f6676" else "#98a1b3"
-        val bg = if (light) "#f5f3ef" else "#0f1115"
-        val card = if (light) "rgba(255,255,255,.86)" else "rgba(23,26,33,.84)"
-        val line = if (light) "#d8d2c4" else "#2a2f3a"
-        val edge = if (light) "#6f6753" else "#8a93a8"   // button outlines, clearly visible
-        val acc = if (light) "#c27800" else "#ffb224"
-        val orb = if (light) 0.45 else 0.5
+        val pal = errPal()
+        val vars = pal.entries.joinToString(";") { "--" + it.key + ":" + it.value }
         val host = hostOf(url).removePrefix("www.").ifEmpty { url.take(40) }
         val letter = TextUtils.htmlEncode((host.firstOrNull { it.isLetterOrDigit() } ?: 'K').uppercase())
         val kicker = if (auto > 0) "Trying again" else if (title == "Can\u2019t open this page") "Couldn\u2019t open" else title
@@ -2648,27 +2662,29 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val script = if (auto > 0) "<script>var tm=setTimeout(function(){location.href='kd://retry'}," + (auto * 1000) + ");document.querySelector('details').addEventListener('toggle',function(){if(this.open){clearTimeout(tm);var b=document.querySelector('.bar');if(b)b.style.display='none';var k=document.querySelector('.k');if(k)k.textContent='Paused'}})</script>" else ""
         val bar = if (auto > 0) "<div class=\"bar\"><i style=\"animation-duration:" + auto + "s\"></i></div>" else ""
         return """<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+:root{$vars}
+body,.c,a,pre,p,.k,.bar,.o,details,summary{transition:color .35s,background-color .35s,border-color .35s,opacity .35s}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{overflow-x:hidden}body{margin:0;min-height:100vh;box-sizing:border-box;padding:20px;display:flex;font-family:sans-serif;color:$ink;background:$bg;overflow-x:hidden;overflow-y:auto}
-.o{position:fixed;inset:-20%;z-index:0;pointer-events:none;opacity:$orb;animation:d 9s ease-in-out infinite alternate;background:radial-gradient(40% 35% at 20% 25%,rgba(255,170,30,.70),transparent 70%),radial-gradient(35% 40% at 80% 70%,rgba(255,110,50,.52),transparent 70%)}
+html{overflow-x:hidden}body{margin:0;min-height:100vh;box-sizing:border-box;padding:20px;display:flex;font-family:sans-serif;color:var(--ink);background:var(--bg);overflow-x:hidden;overflow-y:auto}
+.o{position:fixed;inset:-20%;z-index:0;pointer-events:none;opacity:var(--orb);animation:d 9s ease-in-out infinite alternate;background:radial-gradient(40% 35% at 20% 25%,rgba(255,170,30,.70),transparent 70%),radial-gradient(35% 40% at 80% 70%,rgba(255,110,50,.52),transparent 70%)}
 .o.b{animation-duration:13s;animation-direction:alternate-reverse;background:radial-gradient(30% 30% at 60% 15%,rgba(160,90,255,.45),transparent 70%),radial-gradient(45% 30% at 30% 85%,rgba(255,200,70,.40),transparent 70%)}
 @keyframes d{from{transform:translate3d(-4%,-3%,0) scale(1)}to{transform:translate3d(4%,3%,0) scale(1.08)}}
-.c{position:relative;z-index:1;margin:auto;padding:26px 24px;max-width:430px;width:100%;border-radius:22px;border:1px solid $line;background:$card;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.c{position:relative;z-index:1;margin:auto;padding:26px 24px;max-width:430px;width:100%;border-radius:22px;border:1px solid var(--line);background:var(--card);box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .t{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;font-weight:800;font-size:24px;color:#1b1204;background:linear-gradient(135deg,#ffb224,#ff7a45);box-shadow:0 6px 18px rgba(255,140,40,.35)}
-.k{margin-top:14px;color:$acc;font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+.k{margin-top:14px;color:var(--acc);font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
 h1{font-size:1.6rem;margin:6px 0;overflow-wrap:anywhere}
-p{color:$muted;line-height:1.5;margin:6px 0}
-.bar{height:3px;border-radius:2px;background:$line;margin-top:16px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:$acc;animation:f linear forwards}
+p{color:var(--muted);line-height:1.5;margin:6px 0}
+.bar{height:3px;border-radius:2px;background:var(--line);margin-top:16px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);animation:f linear forwards}
 @keyframes f{to{width:100%}}
 .r{display:flex;gap:10px;margin-top:18px}
-a{display:block;text-align:center;padding:12px;border-radius:13px;font-weight:700;text-decoration:none;color:$ink;border:1.5px solid $edge}
+a{display:block;text-align:center;padding:12px;border-radius:13px;font-weight:700;text-decoration:none;color:var(--ink);border:1.5px solid var(--edge)}
 .r a{flex:1}
-.x a{color:$ink;border-color:$edge;font-weight:600}.x small{color:#e5484d;font-size:.75rem;font-weight:700;margin-left:8px;letter-spacing:.04em}
-a.p{background:rgba(255,178,36,.16);color:$acc;border-color:$acc}
+.x a{color:var(--ink);border-color:var(--edge);font-weight:600}.x small{color:#e5484d;font-size:.75rem;font-weight:700;margin-left:8px;letter-spacing:.04em}
+a.p{background:rgba(255,178,36,.16);color:var(--acc);border-color:var(--acc)}
 .x a{margin-top:10px}
-a.lg{display:inline-block;margin-top:12px;padding:9px 16px;border:1px solid $acc;border-radius:999px;color:$acc;font-size:.85rem;text-decoration:none}details{margin-top:14px;color:$muted;font-size:.85rem}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;border-radius:10px;border:1px solid $line;font:12px/1.5 monospace}
-</style></head><body><i class="o"></i><i class="o b"></i><script>(function(){var o=document.querySelectorAll(".o"),t=Date.now()/1000;o[0].style.animationDelay=-(t%18)+"s";o[1].style.animationDelay=-(t%26)+"s"})()</script><div class="c"><div class="t">$letter</div><div class="k">${TextUtils.htmlEncode(kicker)}</div><h1>${TextUtils.htmlEncode(host)}</h1><p>${TextUtils.htmlEncode(why)}</p>$bar
+a.lg{display:inline-block;margin-top:12px;padding:9px 16px;border:1px solid var(--acc);border-radius:999px;color:var(--acc);font-size:.85rem;text-decoration:none}details{margin-top:14px;color:var(--muted);font-size:.85rem}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;border-radius:10px;border:1px solid var(--line);font:12px/1.5 monospace}
+</style></head><body><i class="o"></i><i class="o b"></i><script>(function(){var o=document.querySelectorAll(".o"),t=Date.now()/1000;o[0].style.animationDelay=-(t%18)+"s";o[1].style.animationDelay=-(t%26)+"s"})();window.kdTheme=function(v){var s=document.documentElement.style;for(var k in v)s.setProperty("--"+k,v[k])}</script><div class="c"><div class="t">$letter</div><div class="k">${TextUtils.htmlEncode(kicker)}</div><h1>${TextUtils.htmlEncode(host)}</h1><p>${TextUtils.htmlEncode(why)}</p>$bar
 <div class="r"><a class="p" href="$retry">$primary</a><a href="kd://external">Browser</a></div><div class="x">$extra</div>
 <details><summary>Show details ›</summary><pre>$moreInfo</pre><pre id="kdx">$probeInfo</pre><a class="lg" href="kd://log">Download log</a></details></div>$script</body></html>"""
     }

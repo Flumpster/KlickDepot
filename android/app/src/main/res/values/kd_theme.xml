@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the colour the window shows before the app has drawn anything: light by day, dark by night, so there is no black flash on a light start -->
+    <style name="KDTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/kd_start_bg</item>
+    </style>
+    <color name="kd_start_bg">#FFE8E4DA</color>
+</resources>

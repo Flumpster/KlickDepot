@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="KDTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/kd_start_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/kd_start_bg</item>
+    </style>
+</resources>
