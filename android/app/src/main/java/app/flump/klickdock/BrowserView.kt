@@ -2521,6 +2521,67 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         return v
     }
 
+    private val LIST_COLORS = mapOf(
+        "EasyList" to 0xFF6EA8FF, "EasyPrivacy" to 0xFF4DD2C6, "HaGeZi Light" to 0xFFB48CFF, "uBlock Origin filters" to 0xFFFF8A5C,
+        "uBlock Origin privacy" to 0xFFE6E36A, "Peter Lowe's ad servers" to 0xFF7AD7FF, "HaGeZi Amazon trackers" to 0xFFFF7EB6,
+        "Anti-adblock filters" to 0xFFC0C6D4, "uBlock Origin badware" to 0xFFFF6B6B, "uBlock Origin unbreak" to 0xFF9FE870,
+        "uBlock Origin quick fixes" to 0xFFFFC9A0, "uBlock Origin annoyances" to 0xFFE36BFF, "uBlock Origin cookie notices" to 0xFF8C9BFF,
+        "HaGeZi Xiaomi trackers" to 0xFFFF9F43, "HaGeZi Apple trackers" to 0xFF9DB4D0, "HaGeZi Oppo and Realme trackers" to 0xFF2FBF8F,
+        "HaGeZi TikTok trackers" to 0xFFFF5C8A)
+    private val SPARE_COLORS = longArrayOf(0xFF6EA8FF, 0xFF4DD2C6, 0xFFB48CFF, 0xFFFF8A5C, 0xFF7AD7FF, 0xFFFF7EB6)
+    /** The colour of a list, the same everywhere: its bar and its chip. */
+    private fun listTone(name: String): Int {
+        if (name == "KlickDock") return accent
+        if (name == "Your custom rules" || name == "Your rules") return okC
+        if (name == "a general filter rule" || name == "General rule") return mutedC
+        val c = (LIST_COLORS[name] ?: SPARE_COLORS[(name.hashCode() and 0x7fffffff) % SPARE_COLORS.size]).toInt()
+        if (!light) return c
+        val r = ((c shr 16) and 0xFF) * 7 / 10; val g = ((c shr 8) and 0xFF) * 7 / 10; val b = (c and 0xFF) * 7 / 10
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+    /** "EasyList, HaGeZi Light +2" as its names and the "+2". */
+    private fun splitSrc(sn: String): Pair<List<String>, String> {
+        val m = Regex("^(.*?)( \\+\\d+)?$").find(sn)
+        val names = (m?.groupValues?.get(1) ?: sn).split(", ").filter { it.isNotEmpty() }
+        return Pair(names, (m?.groupValues?.get(2) ?: "").trim())
+    }
+    private fun tag(ctx: Context, label: String, color: Int): TextView {
+        val v = txt(ctx, "\u25CF  " + label, 11f, color, true)
+        v.background = roundBg(tint(color, 0x24), 14)
+        v.setPadding(dp(9), dp(3), dp(10), dp(3))
+        return v
+    }
+    private fun tagRow(ctx: Context, box: LinearLayout, tags: List<Pair<String, Int>>) {
+        box.removeAllViews()
+        tags.forEach { (l, c) -> box.addView(tag(ctx, l, c), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.rightMargin = dp(6) }) }
+        box.visibility = if (tags.isEmpty()) View.GONE else View.VISIBLE
+    }
+    private fun leftBar(ctx: Context): View { val v = View(ctx); return v }
+    private fun paintBar(v: View, color: Int) { v.background = GradientDrawable().also { it.setColor(color); val r = dp(4).toFloat(); it.cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f) } }
+    /** One flat card that rows are added to with a divider between them, clipped so the left bars follow its rounded corners. */
+    private fun listCard(ctx: Context): LinearLayout {
+        val c = LinearLayout(ctx); c.orientation = LinearLayout.VERTICAL
+        c.background = roundBg(cardC, 18, lineSoft())
+        c.clipToOutline = true
+        return c
+    }
+    /** A row with a colour bar on the left. Returns the row, the bar and the column for the text. */
+    private fun barRow(ctx: Context): Triple<LinearLayout, View, LinearLayout> {
+        val row = LinearLayout(ctx); row.orientation = LinearLayout.HORIZONTAL; row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(0, dp(12), dp(12), dp(12))
+        val bar = leftBar(ctx)
+        row.addView(bar, LinearLayout.LayoutParams(dp(4), ViewGroup.LayoutParams.MATCH_PARENT).also { it.rightMargin = dp(12) })
+        val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        return Triple(row, bar, col)
+    }
+    private fun toggleBox(ctx: Context, sw: Switch, lbl: TextView): LinearLayout {
+        lbl.gravity = Gravity.CENTER
+        val b = LinearLayout(ctx); b.orientation = LinearLayout.VERTICAL; b.gravity = Gravity.CENTER_HORIZONTAL
+        b.addView(sw); b.addView(lbl, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(2) })
+        return b
+    }
+
     private fun styleSwitch(sw: Switch) {
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         sw.thumbTintList = android.content.res.ColorStateList(states, intArrayOf(accent, if (light) 0xFFFFFFFF.toInt() else 0xFFB8BFCC.toInt()))
@@ -2712,24 +2773,20 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                     val e = txt(ctx, empty, 13.5f, mutedC); e.setPadding(0, dp(12), 0, dp(12)); c.addView(e)
                     target.addView(c, cardLp())
                 }
-                list.forEach { inf ->
-                    val row = LinearLayout(ctx)
-                    row.orientation = LinearLayout.HORIZONTAL
-                    row.gravity = Gravity.CENTER_VERTICAL
-                    row.background = roundBg(cardC, 18, lineSoft())
-                    row.setPadding(dp(12), dp(11), dp(12), dp(11))
-                    // the same tints as the Query log: amber for KlickDock, green for the person's own, red for the filter lists, grey when off
-                    val tone = if (!inf.on) mutedC else if (inf.def.id == "klickdock-lists") accent else if (!inf.def.builtin) okC else badC
-                    val av = avatar(ctx, initials(inf.def.title), tone)
-                    av.textSize = 16f
-                    row.addView(av)
-                    val col = LinearLayout(ctx)
-                    col.orientation = LinearLayout.VERTICAL
+                val lc = listCard(ctx)
+                list.forEachIndexed { idx, inf ->
+                    val (row, bar, col) = barRow(ctx)
+                    // the bar and chip use the list's own colour, grey while it is off
+                    val own = if (inf.def.id == "klickdock-lists") "KlickDock" else if (!inf.def.builtin) "Your custom rules" else inf.def.title
+                    val tone = if (!inf.on) mutedC else listTone(own)
+                    paintBar(bar, tone)
                     val t1 = txt(ctx, inf.def.title, 15.5f, inkC, true); t1.maxLines = 1; t1.ellipsize = TextUtils.TruncateAt.END
                     val meta = if (!inf.on) "off" else if (inf.failed && inf.updated == 0L) "couldn\u2019t download" else (if (inf.count > 0) String.format("%,d", inf.count) + " rules  \u00B7  " else "") + agoText(inf.updated)
                     val t3 = txt(ctx, meta, 12f, if (inf.failed) badC else mutedC)
-                    col.addView(t1); col.addView(t3)
-                    row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    val tags = LinearLayout(ctx); tags.orientation = LinearLayout.HORIZONTAL
+                    tagRow(ctx, tags, listOf(Pair(if (inf.def.id == "klickdock-lists") "KlickDock" else if (!inf.def.builtin) "Added by you" else "Filter list", tone)))
+                    col.addView(t1); col.addView(t3, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(2) })
+                    col.addView(tags, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(6) })
                     if (!inf.def.builtin) {
                         val rm = txt(ctx, "Remove", 13.5f, accentInk, true)
                         rm.setPadding(dp(10), dp(8), dp(10), dp(8))
@@ -2747,12 +2804,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                     styleSwitch(sw)
                     sw.isChecked = inf.on
                     sw.setOnCheckedChangeListener { _, on -> AdBlock.setOn(act, inf.def.id, on) { act.runOnUiThread { fill() } } }
-                    val swLbl = txt(ctx, if (inf.on) "On" else "Off", 10.5f, mutedC)
-                    val swBox = LinearLayout(ctx); swBox.orientation = LinearLayout.VERTICAL; swBox.gravity = Gravity.CENTER_HORIZONTAL
-                    swBox.addView(sw); swBox.addView(swLbl, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(2) })
-                    row.addView(swBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(6) })
-                    target.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(8) })
+                    row.addView(toggleBox(ctx, sw, txt(ctx, if (inf.on) "On" else "Off", 10.5f, mutedC)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(6) })
+                    lc.addView(row)
+                    if (idx < list.size - 1) lc.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
                 }
+                if (list.isNotEmpty()) target.addView(lc, cardLp())
             }
             builtBox.addView(section(ctx, "BUILT IN"))
             rows(builtBox, all.filter { it.def.builtin }.sortedBy { it.def.title.lowercase() }, "")
@@ -2868,6 +2924,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             listBox.removeAllViews()
             val lines = AdBlock.userRules(act).split('\n').map { it.trimEnd('\r') }
             var shownAny = false
+            val rulesCard = listCard(ctx)
             lines.forEach { raw ->
                 val l = raw.trim()
                 if (l.isEmpty() || l.startsWith("!") || l.startsWith("#")) return@forEach
@@ -2879,19 +2936,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 else if (hosts != null) { kind = 0; title = hosts.groupValues[2]; sub = "Blocked, this exact host only" }
                 shownAny = true
                 val tone = if (kind == 0) badC else if (kind == 1) okC else mutedC
-                val row = LinearLayout(ctx)
-                row.orientation = LinearLayout.HORIZONTAL
-                row.gravity = Gravity.CENTER_VERTICAL
-                row.background = roundBg(cardC, 18, lineSoft())
-                row.setPadding(dp(12), dp(11), dp(12), dp(11))
-                val av = avatar(ctx, if (kind == 0) "\u2715" else if (kind == 1) "\u2713" else "?", tone)
-                av.textSize = 16f
-                row.addView(av)
-                val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
+                val (row, bar, col) = barRow(ctx)
+                paintBar(bar, tone)
                 val t1 = txt(ctx, title, 15.5f, inkC, true); t1.maxLines = 1; t1.ellipsize = TextUtils.TruncateAt.END
                 if (kind == 2) t1.typeface = android.graphics.Typeface.MONOSPACE
-                col.addView(t1); col.addView(txt(ctx, sub, 12f, mutedC))
-                row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val tags = LinearLayout(ctx); tags.orientation = LinearLayout.HORIZONTAL
+                tagRow(ctx, tags, listOf(Pair(if (kind == 0) "Block rule" else if (kind == 1) "Allow rule" else "Rule", tone)))
+                col.addView(t1); col.addView(txt(ctx, sub, 12f, mutedC), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(2) })
+                col.addView(tags, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(6) })
                 val rm = txt(ctx, "Remove", 13.5f, accentInk, true)
                 rm.setPadding(dp(10), dp(8), dp(10), dp(8))
                 fx(rm, 10)
@@ -2902,8 +2954,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                     AdBlock.setUserRules(act, keep.joinToString("\n")) { act.runOnUiThread { drawCards(); flash("Rule removed") } }
                 }
                 row.addView(rm)
-                listBox.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(8) })
+                if (kind != 2) {
+                    val sw = Switch(ctx)
+                    styleSwitch(sw)
+                    sw.isChecked = kind == 0
+                    sw.setOnCheckedChangeListener { _, on -> AdBlock.userHost(act, title, on) { act.runOnUiThread { drawCards(); flash(if (on) title + " is blocked now" else title + " is allowed now") } } }
+                    row.addView(toggleBox(ctx, sw, txt(ctx, if (kind == 0) "Blocked" else "Allowed", 10.5f, mutedC)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(6) })
+                }
+                if (rulesCard.childCount > 0) rulesCard.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+                rulesCard.addView(row)
             }
+            if (rulesCard.childCount > 0) listBox.addView(rulesCard, cardLp())
             if (!shownAny) {
                 val c = card(ctx, 4)
                 c.addView(txt(ctx, "No rules yet. Add a host above, or use Edit as text for adblock rules.", 13.5f, mutedC).also { it.setPadding(0, dp(12), 0, dp(12)) })
@@ -2976,6 +3037,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         val ed = field(ctx, "ads.example.com", start)
         row.addView(ed, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val resBox = LinearLayout(ctx); resBox.orientation = LinearLayout.VERTICAL
+        var run2: () -> Unit = {}
         fun show(answer: String, host: String) {
             resBox.removeAllViews()
             val lines = answer.split('\n')
@@ -2997,11 +3059,23 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 val note = first.substringAfter(". ", "")
                 if (note.isNotEmpty()) rc.addView(txt(ctx, note, 13.5f, inkC).also { it.setPadding(0, dp(10), 0, 0) })
                 val detail = lines.drop(1).filter { it.isNotBlank() }
+                rc.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).also { it.topMargin = dp(12) })
                 if (detail.isNotEmpty()) {
                     val label = detail[0].trimEnd(':')
                     rc.addView(section(ctx, label.uppercase()))
-                    detail.drop(1).forEach { d -> rc.addView(txt(ctx, d.removePrefix("\u2022 "), 15f, inkC).also { it.setPadding(0, dp(3), 0, dp(3)) }) }
+                    detail.drop(1).forEach { d ->
+                        val parts = d.removePrefix("\u2022 ").split('\u0001')
+                        rc.addView(txt(ctx, parts[0], 15f, inkC).also { it.setPadding(0, dp(3), 0, 0) })
+                        if (parts.size > 1 && parts[1].isNotEmpty()) rc.addView(txt(ctx, parts[1], 12f, mutedC).also { it.typeface = android.graphics.Typeface.MONOSPACE; it.setPadding(0, 0, 0, dp(3)) })
+                    }
+                } else {
+                    rc.addView(section(ctx, "WHY"))
+                    rc.addView(txt(ctx, if (isBlocked) "A general filter pattern blocks it." else "No list has a rule for this host.", 14.5f, inkC).also { it.setPadding(0, dp(2), 0, 0) })
                 }
+                val hostOnly = host.substringBefore('?').substringBefore(':')
+                rc.addView(pill(ctx, if (isBlocked) "Unblock this host" else "Block this host", true) {
+                    AdBlock.userHost(act, hostOnly, !isBlocked) { act.runOnUiThread { flash(if (isBlocked) hostOnly + " is allowed now" else hostOnly + " is blocked now"); run2() } }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(12) })
                 rc.background = roundBg(cardC, 16, tint(col, 0x80))
             } else rc.addView(txt(ctx, answer, 15f, inkC))
             resBox.addView(rc, cardLp())
@@ -3012,6 +3086,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             resBox.addView(txt(ctx, "Checking\u2026", 14f, mutedC).also { it.setPadding(dp(4), dp(12), 0, 0) })
             AdBlock.check(act, h) { answer -> act.runOnUiThread { show(answer, h.lowercase().removePrefix("https://").removePrefix("http://").substringBefore('/')) } }
         }
+        run2 = { run() }
         row.addView(pill(ctx, "Check", true) { run() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(10) })
         c.addView(row)
         outer.addView(c, cardLp())
@@ -3055,42 +3130,47 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             }
             val shown = all.take(300)
             painters.clear()
-            shown.forEach { en ->
-                val row = LinearLayout(ctx)
-                row.orientation = LinearLayout.HORIZONTAL
-                row.gravity = Gravity.CENTER_VERTICAL
-                row.background = roundBg(cardC, 18, lineSoft())
-                row.setPadding(dp(12), dp(11), dp(12), dp(11))
-                val initial = try { AdEngine.registrable(en.host).firstOrNull()?.uppercase() } catch (x: Throwable) { null } ?: en.host.take(1).uppercase()
-                val av = avatar(ctx, initial, mutedC)
-                av.textSize = 16f
-                row.addView(av)
-                val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
+            val logCard = listCard(ctx)
+            shown.forEachIndexed { idx, en ->
+                val (row, bar, col) = barRow(ctx)
+                val line1 = LinearLayout(ctx); line1.orientation = LinearLayout.HORIZONTAL; line1.gravity = Gravity.CENTER_VERTICAL
                 val h = txt(ctx, en.host, 15.5f, inkC, true); h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
+                val badge = txt(ctx, "", 12f, badC, true)
+                badge.background = roundBg(tint(badC, 0x24), 14); badge.setPadding(dp(8), dp(2), dp(8), dp(2))
+                line1.addView(h, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                line1.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8); it.rightMargin = dp(8) })
                 val meta = txt(ctx, "", 12f, mutedC)
-                meta.maxLines = 2; meta.ellipsize = TextUtils.TruncateAt.END
-                col.addView(h); col.addView(meta)
+                meta.maxLines = 1; meta.ellipsize = TextUtils.TruncateAt.END
+                val tags = LinearLayout(ctx); tags.orientation = LinearLayout.HORIZONTAL
+                col.addView(line1)
+                col.addView(meta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(2) })
+                col.addView(tags, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(6) })
                 col.setOnClickListener { openCheck(en.host) }
                 fx(col, 8)
-                row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 val sw = Switch(ctx)
                 styleSwitch(sw)
                 val swLbl = txt(ctx, "", 10.5f, mutedC)
-                swLbl.gravity = Gravity.CENTER
-                val swBox = LinearLayout(ctx); swBox.orientation = LinearLayout.VERTICAL; swBox.gravity = Gravity.CENTER_HORIZONTAL
-                swBox.addView(sw); swBox.addView(swLbl, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(2) })
+                val swBox = toggleBox(ctx, sw, swLbl)
                 // Repaints this row from the entry, in place, so a tap shows at once and the list never jumps.
                 val paint = {
                     val sn = if (en.blocked) srcMap[en.host] else null
-                    val tone = if (!en.blocked) mutedC else if (sn == null) mutedC else if (sn == "KlickDock") accent else if (sn == "Your custom rules") okC else if (sn == "a general filter rule") mutedC else badC
-                    av.setTextColor(tone); av.background = roundBg(tint(tone, 0x2E), 10)
-                    val sb = android.text.SpannableStringBuilder(if (en.blocked) "Blocked" else "Processed")
-                    fun bold(t: String) { val st = sb.length; sb.append(t); sb.setSpan(android.text.style.ForegroundColorSpan(inkC), st, sb.length, 0); sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), st, sb.length, 0) }
-                    if (sn != null) { sb.append(" by "); bold(sn) }
-                    if (en.page.isNotEmpty() && en.page != en.host) { sb.append("  \u00B7  on "); bold(en.page.removePrefix("www.")) }
-                    if (en.count > 1) sb.append("  \u00B7  \u00D7" + en.count)
-                    sb.append("  \u00B7  " + fmt.format(java.util.Date(en.time)))
+                    val parts = if (sn != null) splitSrc(sn) else null
+                    val tone = if (parts != null && parts.first.isNotEmpty()) listTone(parts.first[0]) else mutedC
+                    paintBar(bar, tone)
+                    badge.text = "\u00D7" + en.count
+                    val sb = android.text.SpannableStringBuilder("\u21B3 ")
+                    val pg = if (en.page.isNotEmpty() && en.page != en.host) en.page.removePrefix("www.") else if (en.blocked) "" else "opened as a page"
+                    if (pg.isNotEmpty()) sb.append(pg + "  \u00B7  ")
+                    sb.append(fmt.format(java.util.Date(en.time)))
                     meta.text = sb
+                    val tl = ArrayList<Pair<String, Int>>()
+                    if (!en.blocked) tl.add(Pair("Processed", mutedC))
+                    else if (parts != null) {
+                        parts.first.take(2).forEach { n -> tl.add(Pair(if (n == "Your custom rules") "Your rules" else if (n == "a general filter rule") "General rule" else n, listTone(n))) }
+                        val more = (parts.first.size - 2).coerceAtLeast(0)
+                        if (parts.second.isNotEmpty()) tl.add(Pair(parts.second, mutedC)) else if (more > 0) tl.add(Pair("+$more", mutedC))
+                    }
+                    tagRow(ctx, tags, tl)
                     sw.setOnCheckedChangeListener(null)
                     sw.isChecked = en.blocked
                     swLbl.text = if (en.blocked) "Blocked" else "Allowed"
@@ -3106,8 +3186,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 paint()
                 painters.getOrPut(en.host) { ArrayList() }.add(paint)
                 row.addView(swBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.leftMargin = dp(8) })
-                listBox.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(8) })
+                logCard.addView(row)
+                if (idx < shown.size - 1) logCard.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
             }
+            if (shown.isNotEmpty()) listBox.addView(logCard, cardLp())
             val ask = shown.filter { it.blocked }.map { it.host }.distinct().filter { !srcMap.containsKey(it) }
             if (ask.isNotEmpty()) AdBlock.sourcesFor(act, ask) { m -> act.runOnUiThread { srcMap.putAll(m); painters.values.forEach { l -> l.forEach { it() } } } }
         }
@@ -3234,31 +3316,41 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 body.addView(c, cardLp())
             }
             val top = (rows.firstOrNull()?.second ?: 1).coerceAtLeast(1)
-            val subs = HashMap<String, TextView>()
-            rows.forEach { r ->
+            val subs = HashMap<String, Pair<View, LinearLayout>>()
+            val topCard = listCard(ctx)
+            rows.forEachIndexed { idx, r ->
                 val fr = FrameLayout(ctx)
-                fr.background = roundBg(cardC, 18, lineSoft())
-                val fill = View(ctx); fill.background = roundBg(tint(if (listMode == 0) accent else mutedC, 0x24), 18)
+                val fill = View(ctx); fill.setBackgroundColor(tint(if (listMode == 0) accent else mutedC, 0x1A))
                 fr.addView(fill, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
-                val row = LinearLayout(ctx); row.orientation = LinearLayout.HORIZONTAL; row.gravity = Gravity.CENTER_VERTICAL
-                row.setPadding(dp(12), dp(11), dp(12), dp(11))
-                val initial = try { AdEngine.registrable(r.first).firstOrNull()?.uppercase() } catch (x: Throwable) { null } ?: r.first.take(1).uppercase()
-                val av = avatar(ctx, initial, if (listMode == 0) badC else mutedC)
-                av.textSize = 16f
-                row.addView(av)
-                val col = LinearLayout(ctx); col.orientation = LinearLayout.VERTICAL
+                val (row, bar, col) = barRow(ctx)
+                paintBar(bar, mutedC)
                 val h = txt(ctx, r.first, 15.5f, inkC, true); h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
-                val sub = txt(ctx, if (listMode == 0) "blocked" else "requests", 12f, mutedC)
-                col.addView(h); col.addView(sub)
-                if (listMode == 0) subs[r.first] = sub
-                row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val tags = LinearLayout(ctx); tags.orientation = LinearLayout.HORIZONTAL
+                tags.visibility = View.GONE
+                col.addView(h)
+                col.addView(txt(ctx, if (listMode == 0) "blocked" else "requests", 12f, mutedC), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(2) })
+                col.addView(tags, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(6) })
+                if (listMode == 0) subs[r.first] = Pair(bar, tags)
                 row.addView(txt(ctx, num(r.second.toLong()), 15f, if (listMode == 0) accent else inkC, true))
                 fr.addView(row)
                 fr.post { val lpf = fill.layoutParams; lpf.width = (fr.width * r.second.toFloat() / top).toInt(); fill.layoutParams = lpf }
-                body.addView(fr, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(8) })
+                topCard.addView(fr)
+                if (idx < rows.size - 1) topCard.addView(divider(ctx), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
             }
+            if (rows.isNotEmpty()) body.addView(topCard, cardLp())
             if (listMode == 0 && rows.isNotEmpty()) AdBlock.sourcesFor(act, rows.map { it.first }) { m ->
-                act.runOnUiThread { m.forEach { (host, src) -> subs[host]?.text = "blocked by " + src } }
+                act.runOnUiThread {
+                    m.forEach { (host, src) ->
+                        val t = subs[host] ?: return@forEach
+                        val parts = splitSrc(src)
+                        if (parts.first.isNotEmpty()) paintBar(t.first, listTone(parts.first[0]))
+                        val tl = ArrayList<Pair<String, Int>>()
+                        parts.first.take(2).forEach { n -> tl.add(Pair(if (n == "Your custom rules") "Your rules" else if (n == "a general filter rule") "General rule" else n, listTone(n))) }
+                        val more = (parts.first.size - 2).coerceAtLeast(0)
+                        if (parts.second.isNotEmpty()) tl.add(Pair(parts.second, mutedC)) else if (more > 0) tl.add(Pair("+$more", mutedC))
+                        tagRow(ctx, t.second, tl)
+                    }
+                }
             }
         }
         draw()

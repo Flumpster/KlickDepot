@@ -355,6 +355,28 @@ object AdBlock {
         }
     }
 
+    /** The first rule in a list's text that names the host or one of its parent domains, so the Check page can show what matched. Empty when it is a general pattern. */
+    private fun ruleFor(text: String, host: String, allow: Boolean): String {
+        val names = ArrayList<String>()
+        var x = host
+        while (x.contains('.')) { names.add(x); x = x.substringAfter('.') }
+        for (n in names) {
+            var from = 0
+            while (true) {
+                val at = text.indexOf(n, from, ignoreCase = true)
+                if (at < 0) break
+                val a = text.lastIndexOf('\n', at) + 1
+                var b = text.indexOf('\n', at); if (b < 0) b = text.length
+                val line = text.substring(a, b).trim()
+                from = b + 1
+                if (line.isEmpty() || line[0] == '!' || line[0] == '[' || line[0] == '#') continue
+                if (line.startsWith("@@") != allow) continue
+                return if (line.length > 90) line.take(90) + "\u2026" else line
+            }
+        }
+        return ""
+    }
+
     /** Tells which lists block a host name, like "Check the filtering" in AdGuard Home. [done] gets the answer in plain words. */
     fun check(ctx: Context, input: String, done: (String) -> Unit) {
         val app = ctx.applicationContext
@@ -373,8 +395,8 @@ object AdBlock {
                 try {
                     val x = AdEngine(); x.addList(text, bare)
                     val v = x.inspect(url, page, AdEngine.T_ALL)
-                    if (v and AdEngine.R_BLOCKED != 0) blockers.add(name)
-                    else if (v and AdEngine.R_ALLOW != 0) excepters.add(name)
+                    if (v and AdEngine.R_BLOCKED != 0) blockers.add(name + "\u0001" + ruleFor(text, h, false))
+                    else if (v and AdEngine.R_ALLOW != 0) excepters.add(name + "\u0001" + ruleFor(text, h, true))
                 } catch (x: Throwable) { }
             }
             try {
