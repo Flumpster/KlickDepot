@@ -38,6 +38,7 @@ window.KD = {
     const l = quickSave(url, title, null, later); return l ? (later ? "later:" : "added:") + l.id : "bad";
   },
   isSaved(url){ return !!findByUrl(url); },
+  saveInfo(url){ const l = findByUrl(url); return !l ? "none:" : (l.later ? "later:" : "saved:") + l.id; },
   saveState(url){ const l = findByUrl(url); return !l ? "none" : l.later ? "later" : "saved"; },
   removeLater(url){ const l = findByUrl(url); if (!l) return "bad"; l.later = false; persist(); render(); return "ok"; },
   // A link saved from a private tab goes into the private folder, even while that folder is locked.

@@ -105,6 +105,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var upgraded: String? = null
         var bareHttps: String? = null   // the https address made from a name typed without a scheme, and its http twin: a site with no working https gets the same Continue over http page
         var bareHttp: String? = null
+        var pageBg = 0   // the colour at the bottom left of the page, painted behind the side rail so the gap under its curve matches the page
         // the error page is a built-in page, so reload must load the real address again
         var errorShown = false
         var retries = 0
@@ -145,6 +146,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     private val railLine = View(act)
     private lateinit var closeBtn: ImageButton
     private lateinit var micBtn: ImageButton
+    private lateinit var starBtn: ImageButton
+    private lateinit var translateBtn: ImageButton
+    private var starSaved = false
+    private var starId = ""
+    private var starFor = ""
     private lateinit var closeTabBtn: ImageButton
     private var sideTabs = false
     private val address = EditText(act)
@@ -268,6 +274,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         // voice search, shown while the address bar is active, like Firefox
         micBtn = icon(R.drawable.ic_mic, "Search by voice") { act.listen() }
         micBtn.visibility = View.GONE
+        // the star at the end of the address bar: outline saves the page, solid opens its edit window. It gives way to Clear and the mic while typing.
+        starBtn = icon(R.drawable.ic_star, "Save to KlickDock") { starTap() }
+        starBtn.visibility = View.GONE
+        // Translate sits beside the star. It opens the page through Google Translate in the same tab, so nothing is added to the app.
+        translateBtn = icon(R.drawable.ic_translate, "Translate this page") { translateTap() }
+        translateBtn.visibility = View.GONE
         closeBtn.setPadding(dp(7), dp(7), dp(7), dp(7))
         layoutBtn = icon(R.drawable.ic_layout_top, "Tabs on top") {
             sideTabs = !sideTabs
@@ -415,8 +427,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railDiv.setBackgroundColor(lineC)
         railLine.setBackgroundColor(lineC)
         content.setBackgroundColor(bgC)
-        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, reloadBtn, moreBtn, shareBtn, addBtn, closeBtn, micBtn, closeTabBtn).forEach {
-            it.setColorFilter(inkC)
+        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, reloadBtn, moreBtn, shareBtn, addBtn, closeBtn, micBtn, closeTabBtn, starBtn, translateBtn).forEach {
+            it.setColorFilter(if (it === starBtn && starSaved) accent else inkC)
             it.background = ripple(0)
         }
         // on phones Share and the private button live in the menu (the mask stays while private mode is on, as the way out and the reminder)
@@ -836,6 +848,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         if (isOpen) loadIfNeeded(t)
         t.web.onResume()
         t.web.requestFocus()
+        shell.setBackgroundColor(t.pageBg)
+        refreshStar()
         progress.visibility = View.INVISIBLE
         showAddress()
         updateNav()
@@ -1319,7 +1333,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val side = sideMode()
         syncNavBar()
         (row.parent as? ViewGroup)?.removeView(row)
-        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, addrBox, reloadBtn, moreBtn, shareBtn, closeBtn, micBtn, closeTabBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        listOf(downBtn, layoutBtn, maskBtn, backBtn, fwdBtn, addrBox, reloadBtn, moreBtn, shareBtn, closeBtn, micBtn, starBtn, translateBtn, closeTabBtn, rail, railDiv).forEach { (it.parent as? ViewGroup)?.removeView(it) }
         bar.removeAllViews()
         railBox.removeAllViews()
         // phones: Share and Private move into the menu (see applyColors and openMenu) and under 400dp the buttons are slimmer, so the address gets room
@@ -1337,7 +1351,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         railLine.visibility = View.GONE
         if (side) {
             bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(reloadBtn, btn())
-            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(micBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(36) })
+            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(micBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(36) }); addrBox.addView(starBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(translateBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(40) })
             bar.addView(shareBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(moreBtn, btn())
             railBox.setPadding(0, dp(12), 0, dp(12))
             row.orientation = LinearLayout.VERTICAL
@@ -1358,7 +1372,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         } else {
             railBox.setPadding(0, 0, 0, 0)
             bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(reloadBtn, btn())
-            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(micBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(36) })
+            bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(micBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(36) }); addrBox.addView(starBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(translateBtn, FrameLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(40) })
             bar.addView(shareBtn, btn()); if (wide) bar.addView(layoutBtn, btn()); bar.addView(moreBtn, btn())
             topRow.addView(downBtn, 0, LinearLayout.LayoutParams(dp(44), dp(42)).also { it.setMargins(dp(2), 0, dp(2), 0) })
             row.orientation = LinearLayout.HORIZONTAL
@@ -1633,6 +1647,42 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     // ---------- address bar ----------
 
+    private fun paintStar() {
+        starBtn.setImageResource(if (starSaved) R.drawable.ic_star_on else R.drawable.ic_star)
+        starBtn.setColorFilter(if (starSaved) accent else inkC)
+        starBtn.contentDescription = if (starSaved) "Edit this saved link" else "Save to KlickDock"
+    }
+
+    /** Asks the library whether this page is saved, and shows the star filled or not. */
+    private fun refreshStar() {
+        val url = starFor
+        if (url.isEmpty() || priv) return
+        act.saveInfo(url) { st, id ->
+            if (url != starFor) return@saveInfo
+            val on = st != "none"
+            if (on != starSaved || id != starId) { starSaved = on; starId = id; paintStar() }
+        }
+    }
+
+    private fun translateTap() {
+        val t = current ?: return
+        val url = starFor.ifEmpty { return }
+        val lang = java.util.Locale.getDefault().language.ifEmpty { "en" }
+        act.toast("Translating with Google Translate")
+        go("https://translate.google.com/translate?sl=auto&tl=" + lang + "&u=" + Uri.encode(url))
+    }
+
+    private fun starTap() {
+        val t = current ?: return
+        val url = starFor.ifEmpty { return }
+        if (priv) { act.savePrivateLink(url, t.title); return }
+        if (starSaved && starId.isNotEmpty()) { act.editLinkFromBrowser(starId); return }
+        act.saveToDock(url, t.title)
+        // the save is answered a moment later, so look again after it has landed
+        starBtn.postDelayed({ refreshStar() }, 600)
+        starBtn.postDelayed({ refreshStar() }, 1500)
+    }
+
     private fun showAddress() {
         if (address.hasFocus()) return
         val u = current?.url ?: ""
@@ -1733,6 +1783,10 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val typing = address.hasFocus()
         closeBtn.visibility = if (typing && address.text.isNotEmpty()) View.VISIBLE else View.GONE
         micBtn.visibility = if (typing) View.VISIBLE else View.GONE
+        val pageUrl = current?.let { t -> listOf(t.web.url, t.url).firstOrNull { it != null && it.startsWith("http") } } ?: ""
+        starBtn.visibility = if (!typing && pageUrl.isNotEmpty()) View.VISIBLE else View.GONE
+        translateBtn.visibility = if (!typing && pageUrl.isNotEmpty() && !hostOf(pageUrl).contains("translate.goog") && !hostOf(pageUrl).startsWith("translate.google")) View.VISIBLE else View.GONE
+        if (pageUrl != starFor) { starFor = pageUrl; starSaved = false; starId = ""; paintStar(); refreshStar() }
         val nav = if (blank || typing) View.GONE else View.VISIBLE
         backBtn.visibility = nav; fwdBtn.visibility = nav; reloadBtn.visibility = nav
         engBtn.visibility = if (blank || typing) View.VISIBLE else View.GONE
@@ -1742,7 +1796,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         engBtn.text = curEngine().name.take(1) + "  ▾"
         engBtn.setTextColor(accent)
         engBtn.background = GradientDrawable().also { it.cornerRadius = dp(14).toFloat(); it.setColor(if (light && !priv) 0xFFEFEBE0.toInt() else chipOnC); if (light) it.setStroke(dp(1), lineC) }
-        address.setPadding(if (blank || typing) dp(66) else dp(14), 0, if (typing) dp(76) else dp(14), 0)
+        address.setPadding(if (blank || typing) dp(66) else dp(14), 0, if (typing) dp(76) else if (translateBtn.visibility == View.VISIBLE) dp(84) else if (starBtn.visibility == View.VISIBLE) dp(44) else dp(14), 0)
         backBtn.alpha = if (w != null && w.canGoBack()) 1f else 0.35f
         fwdBtn.alpha = if (w != null && w.canGoForward()) 1f else 0.35f
         reloadBtn.setImageResource(if (progress.visibility == View.VISIBLE) R.drawable.ic_close else R.drawable.ic_reload)
@@ -2125,6 +2179,16 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         override fun onPageCommitVisible(view: WebView, url: String) {
             t.painted = true; view.setBackgroundColor(Color.WHITE)
             if (adsOn) view.evaluateJavascript(AD_JS, null)
+            view.postDelayed({
+                view.evaluateJavascript("(function(){var e=document.elementFromPoint(4,innerHeight-4);while(e){var c=getComputedStyle(e).backgroundColor;if(c&&c.indexOf('rgba(0, 0, 0, 0)')<0&&c!=='transparent')return c;e=e.parentElement}return ''})()") { res ->
+                    val m = Regex("(\\d+)[ ,]+(\\d+)[ ,]+(\\d+)").find(res ?: "")
+                    if (m != null) {
+                        val c = Color.rgb(m.groupValues[1].toInt().coerceIn(0, 255), m.groupValues[2].toInt().coerceIn(0, 255), m.groupValues[3].toInt().coerceIn(0, 255))
+                        t.pageBg = c
+                        if (t === current) shell.setBackgroundColor(c)
+                    }
+                }
+            }, 500)
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
@@ -4134,6 +4198,7 @@ else setv(ae,c);
         customCb?.onCustomViewHidden()
         customCb = null
         shell.visibility = View.VISIBLE
+        refreshStar()   // the link may have been changed or deleted in the library meanwhile
         act.setFullscreen(false)
     }
 

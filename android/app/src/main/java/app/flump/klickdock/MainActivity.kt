@@ -196,6 +196,14 @@ class MainActivity : Activity() {
         web.evaluateJavascript("(function(){try{return KD.saveState(" + JSONObject.quote(url) + ")}catch(e){return 'none'}})()") { r -> cb(r?.trim('"') ?: "none") }
     }
 
+    /** Whether an address is saved, and the id of its link when it is. */
+    fun saveInfo(url: String, cb: (String, String) -> Unit) {
+        web.evaluateJavascript("(function(){try{return KD.saveInfo(" + JSONObject.quote(url) + ")}catch(e){return 'none:'}})()") { r ->
+            val v = r?.trim('"') ?: "none:"
+            cb(v.substringBefore(":"), v.substringAfter(":", ""))
+        }
+    }
+
     fun removeLater(url: String) {
         web.evaluateJavascript("(function(){try{return KD.removeLater(" + JSONObject.quote(url) + ")}catch(e){return 'bad'}})()") { r ->
             toast(if (r?.trim('"') == "ok") "Removed from your reading list" else "Couldn’t change that link")
