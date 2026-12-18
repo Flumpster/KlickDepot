@@ -2507,6 +2507,28 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
     /** The system dialogs (sign-in, page alerts) in the app's colours instead of Android's blue. */
     val dialogThemeRes: Int get() = if (light) android.R.style.Theme_DeviceDefault_Light_Dialog_Alert else android.R.style.Theme_DeviceDefault_Dialog_Alert
 
+    /** The Shield windows come up from the bottom edge of the screen: rounded on top, square at the bottom where they meet the edge. */
+    private fun dockWindow(w: android.view.Window?, fill: Int, width: Int, height: Int) {
+        if (w == null) return
+        val r = dp(22).toFloat()
+        val g = GradientDrawable()
+        g.setColor(fill); g.setStroke(dp(1), lineC)
+        g.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        w.setBackgroundDrawable(g)
+        w.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        w.setWindowAnimations(R.style.ShieldWindowOut)   // closing slides it back down
+        w.setLayout(width, height)
+        w.attributes = w.attributes.also { it.y = 0 }
+    }
+
+    /** The window rises from the bottom edge, quick at first and settling gently. */
+    private fun slideIn(w: android.view.Window?) {
+        val v = w?.decorView ?: return
+        val far = (resources.displayMetrics.heightPixels * 0.9f)
+        v.translationY = far
+        v.post { v.animate().translationY(0f).setDuration(300).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start() }
+    }
+
     fun themeDialog(d: AlertDialog) {
         val bg = android.graphics.drawable.GradientDrawable().also { it.setColor(barC); it.cornerRadius = dp(22).toFloat(); it.setStroke(dp(1), lineC) }
         d.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(bg, dp(8)))
@@ -2811,7 +2833,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         // a Done bar so the window can always be closed
         val doneRow = LinearLayout(ctx)
         doneRow.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        doneRow.setPadding(dp(20), dp(4), dp(20), dp(16))
+        doneRow.setPadding(dp(20), dp(4), dp(20), dp(32))
         doneRow.addView(pill(ctx, "Done", true) { dlg.dismiss() })
         root.addView(doneRow)
         // message strip at the bottom
@@ -2845,13 +2867,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         followScreen(dlg) {
             val dm = resources.displayMetrics
             val winDp = (maxOf(dm.widthPixels, 1) / dm.density).toInt()
-            val w = if (winDp >= 600) dp(minOf(winDp - 48, 620)) else dm.widthPixels - dp(16)   // the same width as the Shield panel on a tablet
             val hgt = minOf((dm.heightPixels * 0.9f).toInt(), dp(840))
-            dlg.window?.setLayout(w, hgt)
+            dockWindow(dlg.window, sheetC, if (winDp >= 600) dp(minOf(winDp - 48, 520)) else dm.widthPixels, hgt)
         }
         val keepOnDismiss = resizers.last()
         dlg.setOnDismissListener { resizers.remove(keepOnDismiss); flashFn = null; onClosed() }
-        dlg.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(roundBg(sheetC, 22, lineC), dp(4)))
+        dockWindow(dlg.window, sheetC, if ((maxOf(resources.displayMetrics.widthPixels, 1) / resources.displayMetrics.density) >= 600) dp(520) else resources.displayMetrics.widthPixels, minOf((resources.displayMetrics.heightPixels * 0.9f).toInt(), dp(840)))
     }
 
     /** A small window over the Shield filters window, in the same cards-and-pills look. [onPrimary] gets the window and decides when to close it. */
@@ -3714,14 +3735,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             .create().also {
                 shieldDlg = it
                 it.show(); themeDialog(it)
-                // on a tablet this panel and the filters window are the same width
-                run { val dm0 = act.resources.displayMetrics; val wd = (maxOf(dm0.widthPixels, 1) / dm0.density).toInt(); if (wd >= 600) it.window?.setLayout(dp(minOf(wd - 48, 620)), ViewGroup.LayoutParams.WRAP_CONTENT) }
+                run { val dm0 = act.resources.displayMetrics; val wd = (maxOf(dm0.widthPixels, 1) / dm0.density).toInt(); dockWindow(it.window, barC, if (wd >= 600) dp(520) else dm0.widthPixels, ViewGroup.LayoutParams.WRAP_CONTENT); slideIn(it.window) }
                 // the columns depend on the screen shape, so a rotation builds the panel again
-                val sz = { if (flashFn == null) { resizers.clear(); it.dismiss(); showShield(t) } }
+                val sz = { if (flashFn == null) { resizers.clear(); it.window?.setWindowAnimations(0); it.dismiss(); showShield(t) } }
                 resizers.add(sz)
                 it.setOnDismissListener { resizers.remove(sz) }
                 // the same pill buttons as the filters window, lifted off the bottom edge like on the other pages
-                (it.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.parent as? View)?.setPadding(dp(14), dp(4), dp(14), dp(14))
+                (it.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.parent as? View)?.setPadding(dp(14), dp(4), dp(14), dp(30))
                 for ((which, filled) in listOf(Pair(android.content.DialogInterface.BUTTON_POSITIVE, true), Pair(android.content.DialogInterface.BUTTON_NEUTRAL, false))) {
                     val b = it.getButton(which) ?: continue
                     b.isAllCaps = false; b.textSize = 15f; b.minHeight = 0; b.minimumHeight = 0

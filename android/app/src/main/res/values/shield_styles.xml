@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="ShieldWindowOut">
+        <item name="android:windowExitAnimation">@anim/shield_out</item>
+    </style>
+</resources>
