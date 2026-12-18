@@ -690,7 +690,9 @@ function initReorder(){
       cancelAnimationFrame(raf); c.style.scrollBehavior = "";
       try { c.releasePointerCapture(e.pointerId); } catch (x) {}
       const idsOf = b => b ? [...b.children].filter(k => k.dataset && k.dataset.id).map(k => k.dataset.id) : [];
-      if (cross) {
+      // dropped on a folder: the link is only being filed, so it keeps the pin it had even if the finger crossed the other section on the way
+      if (dropEl) {}
+      else if (cross) {
         const nowPin = box === strip;
         l0.pin = nowPin;
         applyOrder(idsOf(strip)); applyOrder(idsOf(items));

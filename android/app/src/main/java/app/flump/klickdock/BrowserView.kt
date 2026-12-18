@@ -1140,7 +1140,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         priv = on
         tabs = if (on) privateTabs else normalTabs
         row.removeAllViews()
-        tabs.forEach { t -> t.chip?.let { row.addView(it, chipParams(sideMode())) } }
+        tabs.forEach { t -> t.chip?.let { row.addView(it, chipParams(sideMode())); sizeChip(t, sideMode()) } }
         if (current == null || !tabs.contains(current)) current = tabs.lastOrNull()
         act.setSecure(on)
         applyColors()
@@ -1485,7 +1485,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             row.setPadding(dp(6), 0, dp(6), 0)
             strip.addView(row, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
-        tabs.forEach { t ->
+        // both sets of tabs, so the ones in the other mode (normal or private) are not left half in the old layout
+        (normalTabs + privateTabs).forEach { t ->
             t.chip?.layoutParams = chipParams(side)
             sizeChip(t, side)
         }
@@ -1571,7 +1572,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         addrBox.addOnLayoutChangeListener { _, l, _, r, _, ol, _, oldR, _ ->
             if (r - l != oldR - ol) {
                 val pw = sugPw
-                if (pw != null && pw.isShowing) { val (a, w, ox) = sugGeom(); try { pw.update(a, ox, 0, w, ViewGroup.LayoutParams.WRAP_CONTENT) } catch (e: Exception) { } }
+                if (pw != null && pw.isShowing) { val (a, w, ox) = sugGeom(); try { pw.update(a, ox, dp(8), w, ViewGroup.LayoutParams.WRAP_CONTENT) } catch (e: Exception) { } }
             }
         }
     }
@@ -1642,7 +1643,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         col.addView(sr, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val frame = FrameLayout(context)
         val bg = GradientDrawable()
-        bg.cornerRadius = dp(14).toFloat(); bg.setColor(sheetC); bg.setStroke(dp(1), lineC)
+        bg.cornerRadius = dp(14).toFloat(); bg.setColor(if (!priv) chipC else sheetC); bg.setStroke(dp(1), lineC)   // the address bar's own colour
         frame.background = bg
         frame.clipToOutline = true
         frame.elevation = dp(8).toFloat()
@@ -1652,17 +1653,17 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         holder.addView(frame)
         watchSuggestWidth()
         val (anchor, w, ox) = sugGeom()
-        val pw = sugPw
-        if (pw != null && pw.isShowing) {
-            pw.contentView = holder
-            pw.update(anchor, ox, 0, w, ViewGroup.LayoutParams.WRAP_CONTENT)
-        } else {
+        // an open dropdown is replaced by a new one (swapping the content of a showing popup left the old rows up when a selected address was typed over)
+        try { sugPw?.dismiss() } catch (e: Exception) { }
+        sugPw = null
+        run {
             val np = android.widget.PopupWindow(holder, w, ViewGroup.LayoutParams.WRAP_CONTENT, false)   // not focusable, so the keyboard and typing stay put
             np.setBackgroundDrawable(null)
+            np.animationStyle = 0
             np.isOutsideTouchable = false
             np.inputMethodMode = android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED
             sugPw = np
-            try { np.showAsDropDown(anchor, ox, 0) } catch (e: Exception) { sugPw = null }
+            try { np.showAsDropDown(anchor, ox, dp(8))   // a small gap under the bar } catch (e: Exception) { sugPw = null }
         }
     }
 
@@ -2802,7 +2803,7 @@ a.lg{display:inline-block;margin-top:12px;padding:9px 16px;border:1px solid var(
 pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;border-radius:10px;border:1px solid var(--line);font:12px/1.5 monospace}
 </style></head><body><i class="o"></i><i class="o b"></i><script>(function(){var o=document.querySelectorAll(".o"),t=Date.now()/1000;o[0].style.animationDelay=-(t%18)+"s";o[1].style.animationDelay=-(t%26)+"s"})();window.kdTheme=function(v){var s=document.documentElement.style;for(var k in v)s.setProperty("--"+k,v[k])}</script><div class="c"><div class="t">$letter</div><div class="k">${TextUtils.htmlEncode(kicker)}</div><h1>${TextUtils.htmlEncode(host)}</h1><p>${TextUtils.htmlEncode(why)}</p>$bar
 <div class="r"><a class="p" href="$retry">$primary</a><a href="kd://external">Browser</a></div><div class="x">$extra</div>
-<details><summary>Show details ›</summary><pre>$moreInfo</pre><pre id="kdx">$probeInfo</pre><a class="lg" href="kd://log">Download log</a></details></div>$script</body></html>"""
+<details ontoggle="this.firstChild.textContent=this.open?'Hide details ‹':'Show details ›'"><summary>Show details ›</summary><pre>$moreInfo</pre><pre id="kdx">$probeInfo</pre><a class="lg" href="kd://log">Download log</a></details></div>$script</body></html>"""
     }
 
     private fun openOtherApp(url: String) {
