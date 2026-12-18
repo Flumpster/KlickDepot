@@ -74,11 +74,11 @@ async function readClip(){
 }
 function openEditor(link, pre){
   const isNew = !link;
-  const d = link ? { ...link, tags: [...link.tags] } : { url: (pre && pre.url) || "", title: (pre && pre.title) || "", note: "", tags: [], folder: (pre && pre.folder !== undefined ? pre.folder : view.t === "folder" ? view.id : null), pin: view.t === "pinned", later: view.t === "later", openIn: "default", hue: randomHue(), pic: "" };
+  const d = link ? { ...link, tags: [...link.tags], xf: [...(link.xf || [])] } : { url: (pre && pre.url) || "", title: (pre && pre.title) || "", note: "", tags: [], folder: (pre && pre.folder !== undefined ? pre.folder : view.t === "folder" ? view.id : null), xf: [], pin: view.t === "pinned", later: view.t === "later", openIn: "default", hue: randomHue(), pic: "" };
   const html =
     '<div class="fld"><label for="eUrl">Address</label><div class="inline"><input class="field" id="eUrl" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="example.com/page" value="' + esc(d.url) + '">' + clipBtns("eUrl") + '</div><span class="err" id="eErr" hidden></span></div>' +
     '<div class="fld"><label for="eTitle">Title</label><div class="inline"><input class="field" id="eTitle" autocomplete="off" placeholder="Filled in from the page when left empty" value="' + esc(d.title) + '">' + clipBtns("eTitle") + '</div></div>' +
-    '<div class="fld"><label for="eFolder">Folder</label><select class="field" id="eFolder">' + folderOptions(d.folder, true) + '<option value="__new">New folder…</option></select></div>' +
+    '<div class="fld"><span class="lbl">Folders</span><div id="eFolders"></div></div>' +
     '<div class="fld"><label for="eTag">Tags</label><div class="tagwrap"><div class="chips" id="eChips"><input id="eTag" placeholder="Add a tag" autocomplete="off" autocapitalize="off" enterkeyhint="done"></div><div class="sugs" id="eSugs" hidden></div></div></div>' +
     '<div class="fld"><label for="eNote">Note</label><div class="inline top"><textarea class="field" id="eNote" placeholder="Why you saved it, a login hint, anything">' + esc(d.note) + '</textarea>' + clipBtns("eNote") + '</div></div>' +
     '<div class="fld"><span class="lbl">Open with</span><div class="seg full" id="eOpen">' + [["default", "Default"], ["internal", "KlickDock"], ["external", "External"], ["ask", "Ask"]].map(([k, n]) => '<button type="button" data-v="' + k + '" class="' + (d.openIn === k ? "on" : "") + '">' + n + '</button>').join("") + '</div><span class="hint" id="eOpenHint"></span></div>' +
@@ -89,7 +89,7 @@ function openEditor(link, pre){
     toggleHtml("eLater", "Reading list", "Keep it to read later", d.later);
   const m = modal({ title: isNew ? "Add a link" : "Edit link", body: html, wide: false, focus: !isNew, actions: [{ label: "Cancel" }, { label: isNew ? "Save" : "Save changes", cls: "pri", fn: save }] });
   const q = s => m.body.querySelector(s);
-  const urlIn = q("#eUrl"), titleIn = q("#eTitle"), chips = q("#eChips"), tagIn = q("#eTag"), err = q("#eErr"), folderSel = q("#eFolder");
+  const urlIn = q("#eUrl"), titleIn = q("#eTitle"), chips = q("#eChips"), tagIn = q("#eTag"), err = q("#eErr");
   let openIn = d.openIn, fetched = "";
   const hint = () => { q("#eOpenHint").textContent = openIn === "default" ? "Uses your setting: " + ({ internal: "KlickDock’s browser", external: "the external browser", ask: "ask each time" }[db.settings.openMode]) : ""; };
   hint();
@@ -213,12 +213,7 @@ function openEditor(link, pre){
   tagIn.addEventListener("blur", () => { sugs.hidden = true; });
   tagIn.addEventListener("change", takeTags);
   tagIn.addEventListener("blur", takeTags);
-  folderSel.addEventListener("change", async () => {
-    if (folderSel.value !== "__new") return;
-    const name = await promptBox("New folder", "Folder name", "", "Create");
-    if (name) { const f = { id: uid(), name: name.slice(0, 80), parent: null }; db.folders.push(f); persist(); folderSel.innerHTML = folderOptions(f.id, true) + '<option value="__new">New folder…</option>'; }
-    else folderSel.value = d.folder || "";
-  });
+  const fsel = new Set(fids(d)); bindFChecks(q("#eFolders"), fsel);
   bindToggle(m.body, "ePin", on => { d.pin = on; });
   bindToggle(m.body, "eLater", on => { d.later = on; });
   m.body.addEventListener("click", async e => {
@@ -246,8 +241,8 @@ function openEditor(link, pre){
     if (!u) { err.textContent = "That doesn’t look like a web address."; err.hidden = false; return false; }
     const dup = findByUrl(u);
     if (dup && (!link || dup.id !== link.id)) { err.textContent = "Already saved as “" + (dup.title || domain(dup.url)) + "”."; err.hidden = false; return false; }
-    const fid = folderSel.value && folderSel.value !== "__new" ? folderSel.value : null;
-    const fields = { url: u, title: titleIn.value.trim(), note: q("#eNote").value.trim(), tags: d.tags, folder: fid, pin: d.pin, later: d.later, openIn, hue: d.hue, pic: d.pic, ico: d.ico || "" };
+    const fl = [...fsel], fid = fl[0] || null;
+    const fields = { url: u, title: titleIn.value.trim(), note: q("#eNote").value.trim(), tags: d.tags, folder: fid, xf: fl.slice(1), pin: d.pin, later: d.later, openIn, hue: d.hue, pic: d.pic, ico: d.ico || "" };
     if (link) {
       const urlChanged = normKey(link.url) !== normKey(u), wasLater = link.later;
       Object.assign(link, fields);
@@ -267,6 +262,36 @@ function openEditor(link, pre){
 
 // ---- folder helpers ----
 // Resolves to a folder id, null for "no folder", or undefined when cancelled.
+// A list of folders with tick boxes. A link can be in several at once. The Private folder (when it is open) can't be mixed with the others.
+function fchecksHtml(sel){
+  return '<div class="fchecks">' + folderTree().map(({ f, depth }) => '<button type="button" class="fck' + (sel.has(f.id) ? " on" : "") + '" data-f="' + esc(f.id) + '" role="checkbox" aria-checked="' + sel.has(f.id) + '" style="padding-left:' + (10 + depth * 18) + 'px"><i>' + IC.check + '</i>' + (f.id === PRIV ? IC.lock : IC.folder) + '<span class="nm">' + esc(f.id === PRIV ? "Private folder" : f.name) + '</span></button>').join("") +
+    '<button type="button" class="fck new" data-new="1"><i>+</i><span class="nm">New folder…</span></button></div>' +
+    '<div class="hint">' + (sel.size ? "In " + plural(sel.size, "folder") + ". The first one ticked is its main folder." : "Nothing ticked means no folder.") + '</div>';
+}
+function bindFChecks(root, sel){
+  const draw = () => { root.innerHTML = fchecksHtml(sel); };
+  draw();
+  root.addEventListener("click", async e => {
+    const b = e.target.closest(".fck"); if (!b) return;
+    if (b.dataset.new) {
+      const name = await promptBox("New folder", "Folder name", "", "Create");
+      if (name) { const f = { id: uid(), name: name.slice(0, 80), parent: null }; db.folders.push(f); persist(); sel.delete(PRIV); sel.add(f.id); draw(); }
+      return;
+    }
+    const id = b.dataset.f;
+    if (sel.has(id)) sel.delete(id);
+    else { if (id === PRIV) sel.clear(); else sel.delete(PRIV); sel.add(id); }
+    draw();
+  });
+}
+function pickFolders(title, current){
+  return new Promise(res => {
+    const sel = new Set(current || []); let out;
+    const m = modal({ title, body: '<div id="pfChecks"></div>', onClose: () => res(out),
+      actions: [{ label: "Cancel" }, { label: "Save", cls: "pri", fn: () => { out = [...sel]; } }] });
+    bindFChecks(m.body.querySelector("#pfChecks"), sel);
+  });
+}
 function pickFolder(title, current){
   return new Promise(res => {
     let out;
@@ -300,10 +325,10 @@ async function folderAct(f, what){
   }
   else if (what === "ren") { const n = await promptBox("Rename folder", "Folder name", f.name, "Save"); if (n) { f.name = n.slice(0, 80); persist(); render(); } }
   else if (what === "del") {
-    const n = db.links.filter(l => l.folder === f.id).length;
+    const n = db.links.filter(l => fids(l).includes(f.id)).length;
     if (!(await confirmBox("Delete “" + f.name + "”?", n ? "Its " + plural(n, "link") + " will stay in your library, moved up one level." : "The folder is empty.", "Delete folder", true))) return;
     db.folders.forEach(x => { if (x.parent === f.id) x.parent = f.parent; });
-    db.links.forEach(l => { if (l.folder === f.id) l.folder = f.parent; });
+    db.links.forEach(l => { if (fids(l).includes(f.id)) setFolders(l, fids(l).map(i => i === f.id ? f.parent : i)); });
     db.folders = db.folders.filter(x => x.id !== f.id);
     if (view.t === "folder" && view.id === f.id) view = { t: "all", id: "" };
     persist(); render();

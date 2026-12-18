@@ -18,7 +18,7 @@ const INTRO_SLIDES = [
     art: '<div class="ia a3"><div class="fo f1">' + IC.folder + '<span>Dev</span></div><div class="fo f2">' + IC.folder + '<span>Tools</span></div>' +
       '<div class="tags"><em>code</em><em>reference</em><em>android</em></div>' +
       '<div class="pinw"><div class="pt"><div class="pp">G</div><b>GitHub</b></div><div class="pn">' + IC.pin + '</div><i class="ringp"></i><small>Pinned</small></div></div>' },
-  { title: 'Drag to reorder', text: 'Tap Reorder, then hold a card and drag it where you like. Drop it on the Pinned row to pin it.',
+  { title: 'Drag to reorder', text: 'Tap Reorder, then hold a card and drag it where you like. Drop it on the Pinned row to pin it, or on a folder to file it.',
     art: '<div class="ia a6"><div class="dg"><div class="dc cA"><div class="til" style="--g:#3b6cf4,#8a4bd8">A</div><b>Arch Linux</b></div><div class="dc cB"><div class="til" style="--g:#ef5b5b,#ffb224">D</div><b>Debian</b></div><div class="dc cC"><div class="til" style="--g:#4cd6a0,#3b6cf4">R</div><b>Rust Programming</b></div></div><div class="fing"><i></i></div></div>' },
   { title: 'Nest folders by dragging', text: 'In the sidebar, drag a folder onto another to put it inside. Drag it to the bar at the bottom to bring it back out.',
     art: '<div class="ia a7"><div class="fg"><div class="fr rA">' + IC.folder + '<span>Dev</span></div><div class="fr rB">' + IC.folder + '<span>Tools</span></div><div class="fr rC">' + IC.folder + '<span>Home lab</span></div></div><div class="topbar">Drop here for top level</div><div class="fing"><i></i></div></div>' },
@@ -135,7 +135,7 @@ function startTour(){
       { sel: "#side", title: "Your library", text: "Folders, Pinned, Reading list, Dead links and Trash live here. You can drag folders into each other." }]),
     { sel: ".seg", title: "Change the layout", text: "Switch between cards, a compact list and a launcher grid. KlickDock remembers your choice." },
     { sel: '[data-act="select"]', title: "Select links", text: "Tap here, tick several links, then move, tag, pin, open or delete them together." },
-    { sel: ".reorderbtn", title: "Drag to arrange", text: "Tap this, then hold a card and drag it where you like. Drop it on the Pinned row to pin it." },
+    { sel: ".reorderbtn", title: "Drag to arrange", text: "Tap this, then hold a card and drag it where you like. Drop it on the Pinned row to pin it, or on a folder to file it." },
     { sel: "#toolsBtn", title: "The menu", text: "Check for dead links, find duplicates, back up and open Settings. You can replay this tour from here at any time." }
   ];
   const usable = () => all.filter(s => { const t = document.querySelector(s.sel); if (!t) return false; const r = t.getBoundingClientRect(); return r.width > 4 && r.height > 4; });

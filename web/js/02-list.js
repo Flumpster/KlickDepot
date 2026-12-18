@@ -30,14 +30,14 @@ function inView(l){
     case "dead": return isDead(l);
     case "moved": return isMoved(l);
     case "inbox": return !l.folder;
-    case "folder": return view.set.has(l.folder);
+    case "folder": return inFolders(l, view.set);
     case "tag": return hasTag(l, view.id);
     default: return true;
   }
 }
 function matches(l, terms){
   if (!terms.length) return true;
-  const hay = (l.title + " " + l.url + " " + l.desc + " " + l.note + " " + l.tags.join(" ") + " " + (l.folder ? folderPath(l.folder) : "")).toLowerCase();
+  const hay = (l.title + " " + l.url + " " + l.desc + " " + l.note + " " + l.tags.join(" ") + " " + fids(l).map(folderPath).join(" ")).toLowerCase();
   return terms.every(t => hay.includes(t));
 }
 function visibleLinks(){
@@ -92,7 +92,7 @@ function renderSide(){
   if (!tree.length && !showP) h += '<div class="muted" style="padding:2px 12px 6px;font-size:13.5px">No folders yet</div>';
   tree.forEach(({ f, depth }) => {
     const ids = folderIds(f.id);
-    const n = L.filter(l => ids.has(l.folder)).length;
+    const n = L.filter(l => inFolders(l, ids)).length;
     h += sideItem("folder", f.id, IC.folder, f.name, n).replace('class="side-item', 'data-depth="' + depth + '" data-par="' + esc(f.parent || "") + '" style="padding-left:' + (10 + depth * 18) + 'px" class="side-item').replace(/<\/button>$/, (folderReordering ? '<span class="grip fgrip" aria-label="Drag to move">' + GRIP + '</span>' : "") + '</button>');
   });
   if (showP) h += privHtml();
@@ -120,9 +120,15 @@ function flagsHtml(l){
   else if (isMoved(l)) f += '<span class="flag moved">' + IC.link + 'Moved</span>';
   return f;
 }
+// the main folder, and a +n button for the others
+function foldHtml(l){
+  if (!l.folder) return "";
+  const n = (l.xf || []).length;
+  return '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' + (n ? '<span class="foldx" role="button" tabindex="0" data-fx="' + esc(l.id) + '" aria-label="' + n + ' more folders">+' + n + '</span>' : "");
+}
 function cardHtml(l){
   const d = domain(l.url), h = linkHue(l);
-  const fold = l.folder ? '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' : "";
+  const fold = foldHtml(l);
   const st = isDead(l) || isMoved(l) ? "" : (l.st ? '<span class="dotst ok" title="Working"></span>' : "");
   return '<article class="card' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '">' +
     '<div class="prev" style="--h:' + h + '"><div class="ph"><span>' + esc(letter(l)) + '</span></div>' +
@@ -142,7 +148,7 @@ function rowHtml(l){
   return '<div class="row' + (sel.has(l.id) ? " sel" : "") + '" data-id="' + l.id + '" style="--h:' + h + '">' +
     '<div class="ric"><b>' + esc(letter(l)) + '</b>' + (l.icon ? '<img class="fb" decoding="sync" src="' + esc(l.icon) + '" alt="" referrerpolicy="no-referrer" style="position:absolute">' : "") + '</div>' +
     '<div class="rb"><div class="ttl">' + (st || '<span class="dotst none" title="Not checked yet"></span>') + esc(l.title || d) + '</div><div class="meta"><span class="dm">' + esc(d) + '</span>' +
-    (l.folder ? '<span class="dot"></span><span class="fold">' + IC.folder + esc(folderName(l.folder)) + '</span>' : "") +
+    foldHtml(l) +
     (l.tags.length ? '<span class="dot"></span><span class="dm">' + esc(l.tags.slice(0, 3).join(", ")) + '</span>' : "") + '</div></div>' +
     '<div class="rt">' + (l.pin ? '<span style="color:var(--accent)">' + IC.pin.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + (l.later && !l.read ? '<span style="color:var(--accent)">' + IC.later.replace('<svg', '<svg width="17" height="17"') + '</span>' : "") + '</div>' +
     '<button class="more" data-act="menu" aria-label="More">' + IC.dots + '</button></div>';
@@ -177,10 +183,10 @@ async function trashAct(a, id){
   const T = db.trash || [];
   if (a === "restore") {
     const i = T.findIndex(x => x.l.id === id); if (i < 0) return;
-    const l = T[i].l; if (l.folder && !folderById(l.folder)) l.folder = null;
+    const l = T[i].l; setFolders(l, fids(l).filter(folderById));
     db.links.push(l); T.splice(i, 1); toast("Restored");
   } else if (a === "restoreAll") {
-    T.forEach(x => { if (x.l.folder && !folderById(x.l.folder)) x.l.folder = null; db.links.push(x.l); });
+    T.forEach(x => { setFolders(x.l, fids(x.l).filter(folderById)); db.links.push(x.l); });
     toast("Restored " + plural(T.length, "link")); db.trash = [];
   } else if (a === "del") {
     if (!(await confirmBox("Delete this link for good?", "It can’t be restored after this.", "Delete", true))) return;
@@ -275,9 +281,9 @@ async function selAction(a){
     await openMany(L);
     clearSel(); render();
   } else if (a === "move") {
-    const fid = await pickFolder("Move " + plural(L.length, "link"), null);
-    if (fid === undefined) return;
-    withUndo("Moved " + plural(L.length, "link"), () => L.forEach(l => { l.folder = fid; })); clearSel(); render();
+    const ids = await pickFolders("Move " + plural(L.length, "link"), []);
+    if (ids === undefined) return;
+    withUndo("Moved " + plural(L.length, "link"), () => L.forEach(l => { setFolders(l, ids); })); clearSel(); render();
   } else if (a === "tag") {
     const t = await promptBox("Add a tag", "Tag for " + plural(L.length, "link"), "", "Add");
     if (t) { const tag = canonTag(t); L.forEach(l => { if (!hasTag(l, tag)) l.tags.push(tag); }); persist(); clearSel(); render(); toast("Tagged " + plural(L.length, "link")); }
@@ -338,7 +344,7 @@ function linkMenu(l){
     { icon: IC.pin, label: l.pin ? "Unpin" : "Pin", fn: () => { l.pin = !l.pin; persist(); render(); toast(l.pin ? "Pinned" : "Unpinned"); } },
     { icon: IC.later, label: l.later ? "Remove from reading list" : "Add to reading list", fn: () => { l.later = !l.later; if (l.later) l.read = false; persist(); render(); toast(l.later ? "Added to the reading list" : "Removed from the reading list"); } },
     l.later ? { icon: IC.check, label: l.read ? "Mark as unread" : "Mark as read", fn: () => { l.read = !l.read; persist(); render(); } } : null,
-    { icon: IC.folder, label: "Move to folder", small: l.folder ? folderName(l.folder) : "", fn: async () => { const f = await pickFolder("Move to folder", l.folder); if (f !== undefined) { l.folder = f; persist(); render(); toast("Moved"); } } },
+    { icon: IC.folder, label: "Folders", small: l.folder ? folderName(l.folder) + ((l.xf || []).length ? " +" + l.xf.length : "") : "", fn: async () => { const ids = await pickFolders("Folders", fids(l)); if (ids !== undefined) { setFolders(l, ids); persist(); render(); toast("Saved"); } } },
     "-",
     { icon: IC.copy, label: "Copy link", fn: () => copyText(l.url, "Link copied") },
     { icon: IC.share, label: "Share", fn: () => shareLink(l) },
@@ -600,6 +606,14 @@ function initReorder(){
     }
     document.body.appendChild(chip);
     el.classList.add("slot");
+    // Folders to drop on. With the sidebar showing (tablet, PC) its folders take the card. On a narrow screen the sidebar is tucked away, so a tray of folders slides up from the bottom.
+    let dropEl = null, tray = null;
+    if ($("side").getBoundingClientRect().right < 8 && db.folders.some(f => f.id !== PRIV)) {
+      const cur = new Set(fids(l0)), mk = (view, id, ic, nm) => (view === "folder" ? cur.has(id) : !cur.size) ? "" : '<button class="ftray-i" data-view="' + view + '" data-id="' + esc(id) + '">' + ic + '<span class="nm">' + esc(nm) + '</span></button>';
+      tray = document.createElement("div"); tray.className = "ftray";
+      tray.innerHTML = '<div class="ftray-t">Drop on a folder</div><div class="ftray-s">' + mk("inbox", "", IC.inbox, "No folder") + folderTree().filter(x => x.f.id !== PRIV).map(x => mk("folder", x.f.id, IC.folder, x.f.name)).join("") + '</div>';
+      document.body.appendChild(tray);
+    }
     const place = () => { if (pill) { chip.style.transform = "translate(" + (x - 26) + "px," + (y - 22) + "px)"; return; } chip.style.transform = "translate(" + (x - cw * S / 2) + "px," + (y - chh * S / 2) + "px) scale(" + S + ")"; };
     // everything else slides to its new place
     const flip = (mutate) => {
@@ -642,7 +656,7 @@ function initReorder(){
     let lastT = 0;
     const step = () => {
       raf = 0;
-      const r = c.getBoundingClientRect(), Z = 90, edge = y < r.top + Z || y > r.bottom - Z;
+      const r = c.getBoundingClientRect(), Z = 90, overTray = tray && y > tray.getBoundingClientRect().top, edge = !overTray && (y < r.top + Z || y > r.bottom - Z);
       c.style.scrollBehavior = "auto";   // the page has smooth scrolling, which made every small step of this crawl
       // the closer the finger is to the edge, the faster the page scrolls (gentle at the edge of the zone, about the old speed at the very edge)
       const nowT = performance.now(), dt = Math.min(48, nowT - (lastT || nowT - 16.7)); lastT = nowT;
@@ -655,8 +669,18 @@ function initReorder(){
         const under = document.elementFromPoint(x, y);
         chip.style.visibility = "";
         const t = under && under.closest("[data-id]"), cont = cross && under && under.closest("#pinStrip, #items");
-        if (cont && cont !== box) moveTo(cont, t && t.parentElement === cont ? t : null);
+        // over a folder (sidebar or tray): the card waits to be dropped in it, and the list stays as it is
+        let want = under && under.closest('#side [data-view="folder"], #side [data-view="inbox"], .ftray-i');
+        if (want && (want.dataset.id === PRIV || (want.dataset.view === "folder" ? fids(l0).includes(want.dataset.id) : !l0.folder))) want = null;
+        if (want !== dropEl) { if (dropEl) dropEl.classList.remove("dropin"); dropEl = want; if (dropEl) dropEl.classList.add("dropin"); chip.classList.toggle("tofolder", !!dropEl); }
+        if (dropEl) {}
+        else if (cont && cont !== box) moveTo(cont, t && t.parentElement === cont ? t : null);
         else if (t && t !== el && t.parentElement === box) reorder(t);
+      }
+      if (performance.now() < lock && !raf) raf = requestAnimationFrame(step);   // a finger held still right after a swap is looked at again once the swap has settled
+      if (tray && overTray) {
+        const sc = tray.querySelector(".ftray-s"), sr = sc.getBoundingClientRect();
+        if (x < sr.left + 50) { sc.scrollLeft -= 9; raf = requestAnimationFrame(step); } else if (x > sr.right - 50) { sc.scrollLeft += 9; raf = requestAnimationFrame(step); }
       }
       if (edge) raf = requestAnimationFrame(step);
     };
@@ -672,6 +696,21 @@ function initReorder(){
         applyOrder(idsOf(strip)); applyOrder(idsOf(items));
       } else applyOrder(idsOf(box));
       persist();
+      if (tray) { tray.remove(); }
+      if (dropEl) {
+        // dropped on a folder: the card shrinks into it and the link is filed there
+        const d = dropEl, fid = d.dataset.view === "inbox" ? null : d.dataset.id, dr = d.getBoundingClientRect();
+        d.classList.remove("dropin");
+        chip.style.transition = "transform .2s cubic-bezier(.3,.7,.2,1), opacity .2s ease";
+        chip.style.opacity = "0";
+        chip.style.transform = "translate(" + (dr.left + dr.width / 2 - 20) + "px," + (dr.top + dr.height / 2 - 20) + "px) scale(.12)";
+        setTimeout(() => chip.remove(), 230);
+        el.classList.remove("slot");
+        // a link that is in no folder yet is simply filed. One that is already in folders asks whether to move it or add the folder.
+        if (!fid || !l0.folder) withUndo(fid ? "Moved to " + folderName(fid) : "Moved to No folder", () => { setFolders(l0, [fid]); });
+        else dropChoice(l0, fid);
+        return;
+      }
       // the chip drops into the slot and the real item shows up in it
       const r = el.getBoundingClientRect();
       chip.style.transition = "transform .2s cubic-bezier(.3,.7,.2,1), opacity .2s ease";
@@ -824,3 +863,29 @@ document.addEventListener("click", e => {
   box.querySelectorAll(".flag.fit-hide").forEach(f => { const c = f.cloneNode(true); c.classList.remove("fit-hide"); if (!c.textContent.trim() && c.title) c.appendChild(document.createTextNode(c.title === "In the reading list" ? "Read" : c.title === "Has a note" ? "Note" : c.title)); pop.appendChild(c); });
   card.appendChild(pop); const over = pop.offsetLeft + pop.offsetWidth - (card.clientWidth - 8); if (over > 0) pop.style.left = Math.max(8, pop.offsetLeft - over) + "px"; fitObs.takeRecords();
 }, true);
+
+// ---- a link in several folders: the +n button lists the other folders ----
+document.addEventListener("click", e => {
+  const had = document.querySelector(".fxpop"), x = e.target.closest && e.target.closest(".foldx");
+  if (had) had.remove();
+  if (!x) return;
+  e.stopPropagation(); e.preventDefault();
+  if (had && had.dataset.for === x.dataset.fx) return;
+  const l = byId(x.dataset.fx); if (!l) return;
+  const pop = document.createElement("div");
+  pop.className = "fxpop"; pop.dataset.for = l.id;
+  pop.innerHTML = '<div class="fxp-t">Also in</div>' + (l.xf || []).filter(folderById).map(id => '<button type="button" data-f="' + esc(id) + '">' + IC.folder + '<span class="nm">' + esc(folderPath(id)) + '</span></button>').join("");
+  document.body.appendChild(pop);
+  const r = x.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, r.left + r.width / 2 - pw / 2)) + "px";
+  pop.style.top = (r.bottom + 6 + ph > innerHeight - 8 ? Math.max(8, r.top - ph - 6) : r.bottom + 6) + "px";
+  pop.addEventListener("click", ev => { const b = ev.target.closest("button[data-f]"); if (!b) return; ev.stopPropagation(); pop.remove(); setView("folder", b.dataset.f); });
+}, true);
+// dropping a card on a folder while the link is already in other folders
+function dropChoice(l, fid){
+  const name = folderName(fid);
+  modal({ title: "“" + (l.title || domain(l.url)) + "”", body: '<div class="muted">Put it in <b>' + esc(name) + '</b>. Move takes it out of its other folders, Add keeps it in them too.</div>',
+    actions: [{ label: "Cancel" },
+      { label: "Add to " + name.slice(0, 24), fn: () => { withUndo("Added to " + name, () => { setFolders(l, fids(l).concat(fid)); }); } },
+      { label: "Move here", cls: "pri", fn: () => { withUndo("Moved to " + name, () => { setFolders(l, [fid]); }); } }] });
+}

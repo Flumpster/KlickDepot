@@ -1218,3 +1218,35 @@ button.vsyncb { background: var(--accent-soft); box-shadow: none; min-height: 0;
 .vtile.vtb, .row .ric.vbr { background: #fff; border: 1px solid var(--line); }
 .row .ric.vbr .vbrand svg { width: 80%; }
 .prev .ph .vbrand.big { width: 96px; height: 62px; border-radius: 12px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+
+/* dropping a card on a folder while arranging */
+.ftray { position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; padding: 10px 10px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(0,0,0,.35); animation: trayIn .18s ease-out; }
+.ftray-t { font-size: 12.5px; font-weight: 700; color: var(--muted); margin: 0 4px 8px; }
+.ftray-s { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.ftray-s::-webkit-scrollbar { display: none; }
+.ftray-i { flex: none; min-height: 46px; max-width: 220px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 8px; background: var(--surface2); border: 1.5px dashed var(--accent); color: var(--ink); font-weight: 600; font-size: 14px; }
+.ftray-i svg { flex: none; width: 18px; height: 18px; color: var(--accent); }
+.ftray-i .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ftray-i.dropin { background: var(--accent-soft); border-style: solid; outline: 3px solid var(--accent); outline-offset: 1px; }
+.dragchip.tofolder { opacity: .7; }
+@keyframes trayIn { from { transform: translateY(100%); } to { transform: none; } }
+
+/* a link in several folders */
+.meta .foldx { flex: none; padding: 1px 7px; border-radius: 9px; font-size: 11.5px; font-weight: 700; color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); cursor: pointer; margin-left: 2px; }
+.fxpop { position: fixed; z-index: 95; min-width: 160px; max-width: min(280px, 90vw); padding: 6px; border-radius: 14px; background: var(--surface2); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0,0,0,.4); }
+.fxp-t { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); padding: 4px 8px 6px; }
+.fxpop button { width: 100%; min-height: 42px; padding: 0 10px; display: flex; align-items: center; gap: 10px; border-radius: 10px; color: var(--ink); font-weight: 600; font-size: 14px; text-align: left; }
+.fxpop button svg { flex: none; width: 18px; height: 18px; color: var(--accent); }
+.fxpop .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .fxpop button:hover { background: var(--accent-soft); } }
+.fchecks { display: flex; flex-direction: column; gap: 4px; max-height: 46vh; overflow-y: auto; }
+.fck { width: 100%; min-height: 44px; padding: 0 10px; border-radius: 12px; display: flex; align-items: center; gap: 10px; text-align: left; color: var(--ink); font-weight: 500; background: var(--surface2); }
+.fck > svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.fck i { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font-style: normal; font-weight: 800; color: transparent; box-shadow: inset 0 0 0 2px var(--faint); }
+.fck i svg { width: 16px; height: 16px; }
+.fck.on { background: var(--accent-soft); }
+.fck.on i { background: var(--accent); color: #1a1a1a; box-shadow: none; }
+.fck.on > svg { color: var(--accent); }
+.fck.new { background: transparent; color: var(--accent); font-weight: 600; }
+.fck.new i { color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.fck .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

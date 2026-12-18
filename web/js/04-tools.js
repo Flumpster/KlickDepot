@@ -25,7 +25,7 @@ function exportHtml(){
   const out = ["<!DOCTYPE NETSCAPE-Bookmark-file-1>", '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">', "<TITLE>Bookmarks</TITLE>", "<H1>Bookmarks</H1>", "<DL><p>"];
   const one = (l, pad) => out.push(pad + '<DT><A HREF="' + esc(l.url) + '" ADD_DATE="' + Math.floor(l.added / 1000) + '"' + (l.tags.length ? ' TAGS="' + esc(l.tags.join(",")) + '"' : "") + ">" + esc(l.title || domain(l.url)) + "</A>");
   (function walk(pid, pad){
-    childrenOf(pid).filter(f => f.id !== PRIV).forEach(f => { out.push(pad + "<DT><H3>" + esc(f.name) + "</H3>", pad + "<DL><p>"); walk(f.id, pad + "    "); db.links.filter(l => l.folder === f.id).forEach(l => one(l, pad + "    ")); out.push(pad + "</DL><p>"); });
+    childrenOf(pid).filter(f => f.id !== PRIV).forEach(f => { out.push(pad + "<DT><H3>" + esc(f.name) + "</H3>", pad + "<DL><p>"); walk(f.id, pad + "    "); db.links.filter(l => fids(l).includes(f.id)).forEach(l => one(l, pad + "    ")); out.push(pad + "</DL><p>"); });
   })(null, "    ");
   db.links.filter(l => !l.folder).forEach(l => one(l, "    "));
   out.push("</DL><p>");
@@ -133,7 +133,7 @@ function mergeImport(data, replace){
     if (seen.has(k)) { skipped++; return; }
     seen.add(k);
     l.id = uid();
-    l.folder = l.folder ? mapFolder(l.folder) : null;
+    setFolders(l, fids(l).map(mapFolder));
     db.links.push(l); added++;
   });
   if (replace && data.own && data.settings) db.settings = { ...DEFAULTS, ...data.settings };
@@ -383,7 +383,7 @@ function mergeGroup(g){
     if (!keep.title && o.title) keep.title = o.title;
     if (!keep.img && o.img) keep.img = o.img;
     if (!keep.icon && o.icon) keep.icon = o.icon;
-    if (!keep.folder && o.folder) keep.folder = o.folder;
+    setFolders(keep, fids(keep).concat(fids(o)));
     keep.pin = keep.pin || o.pin; keep.later = keep.later || o.later; keep.read = keep.later ? (keep.read && (o.later ? o.read : true)) : false;
     keep.n += o.n; keep.opened = Math.max(keep.opened, o.opened);
     db.links = db.links.filter(x => x.id !== o.id);

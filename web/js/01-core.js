@@ -108,6 +108,10 @@ const plural = (n, a, b) => n + " " + (n === 1 ? a : (b || a + "s"));
 const KEY = "kd1";
 const DEFAULTS = { lockWhen: "away", theme: "system", openMode: "internal", chooser: false, clip: true, showPriv: true, pinCards: true, adblock: true, privPins: false, fullscreen: false, view: "cards", sort: "new", engine: "ddg", lastBackup: 0, splash: "on", splashUntil: 0 };
 let db = { v: 1, links: [], folders: [], settings: { ...DEFAULTS }, trash: [] };
+// A link has one main folder (folder) and any number of extra ones (xf). It shows up in every one of them.
+const fids = l => l.folder ? [l.folder].concat(l.xf || []) : [];
+const inFolders = (l, set) => fids(l).some(i => set.has(i));
+function setFolders(l, ids){ ids = [...new Set(ids.filter(Boolean))]; l.folder = ids[0] || null; l.xf = ids.slice(1); }
 function fixLink(l){
   if (!l || typeof l !== "object") return null;
   const url = cleanUrl(l.url); if (!url) return null;
@@ -115,6 +119,7 @@ function fixLink(l){
   return {
     id: String(l.id || uid()), url, title: String(l.title || "").slice(0, 300), desc: String(l.desc || "").slice(0, 600),
     img: String(l.img || ""), icon: String(l.icon || ""), folder: l.folder ? String(l.folder) : null,
+    xf: l.folder && l.folder !== PRIV && Array.isArray(l.xf) ? [...new Set(l.xf.map(String).filter(x => x && x !== String(l.folder) && x !== PRIV))].slice(0, 60) : [],
     tags: [...new Set((Array.isArray(l.tags) ? l.tags : []).map(t => String(t).trim()).filter(Boolean))].slice(0, 30),
     pin: !!l.pin, later: !!l.later, read: !!l.read, note: String(l.note || "").slice(0, 4000),
     ico: typeof l.ico === "string" && l.ico.startsWith("data:image/") && l.ico.length < 100000 ? l.ico : "",
@@ -129,7 +134,7 @@ function fixData(j){
   const ids = new Set(folders.map(f => f.id));
   folders.forEach(f => { if (f.parent && (!ids.has(f.parent) || f.parent === f.id)) f.parent = null; });
   const links = (Array.isArray(j.links) ? j.links : []).map(fixLink).filter(Boolean);
-  links.forEach(l => { if (l.folder && !ids.has(l.folder)) l.folder = null; });
+  links.forEach(l => { if (l.folder && !ids.has(l.folder)) setFolders(l, fids(l).filter(i => ids.has(i))); else l.xf = l.xf.filter(i => ids.has(i)); });
   return { links, folders };
 }
 // Safety net for the saved links. BAK holds the last good copy, and nothing is ever written over data that could not be read.

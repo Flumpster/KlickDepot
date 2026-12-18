@@ -362,7 +362,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         column.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         // the side rail runs the full height on the left, the address bar and page sit to its right
         shell.orientation = LinearLayout.HORIZONTAL
-        shell.addView(railBox, LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.MATCH_PARENT))
+        shell.addView(railBox, LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.MATCH_PARENT).also { it.bottomMargin = dp(8) })   // lifted a little so the rounded bottom corner and its edge line show fully
         shell.addView(railLine, LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT))
         shell.addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         addView(shell, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -551,6 +551,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             while (true) { n.remove(x); val d = x.indexOf('.'); if (d < 0) break; x = x.substring(d + 1) }
         } else n.add(h)
         if (isPriv) privAdsOff = n else { adsOff = n; prefs.edit().putStringSet("adoff", n).apply() }
+        AdProxy.clearMarks()   // hosts the proxy was already dropping would stay dropped for minutes, so the page would still look blocked
     }
     private fun reqType(r: WebResourceRequest): Int {
         val ext = (r.url.path ?: "").lowercase().substringAfterLast('.', "")
@@ -2384,7 +2385,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val line = if (light) "#d8d2c4" else "#2a2f3a"
         val edge = if (light) "#6f6753" else "#8a93a8"   // button outlines, clearly visible
         val acc = if (light) "#c27800" else "#ffb224"
-        val orb = if (light) 0.55 else 1.0
+        val orb = if (light) 1.0 else 1.0
         val host = hostOf(url).removePrefix("www.").ifEmpty { url.take(40) }
         val letter = TextUtils.htmlEncode((host.firstOrNull { it.isLetterOrDigit() } ?: 'K').uppercase())
         val kicker = if (auto > 0) "Trying again" else if (title == "Can\u2019t open this page") "Couldn\u2019t open" else title
@@ -2397,8 +2398,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         return """<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{overflow-x:hidden}body{margin:0;min-height:100vh;box-sizing:border-box;padding:20px;display:flex;font-family:sans-serif;color:$ink;background:$bg;overflow-x:hidden;overflow-y:auto}
-.o{position:fixed;inset:-20%;z-index:0;pointer-events:none;opacity:$orb;animation:d 9s ease-in-out infinite alternate;background:radial-gradient(40% 35% at 20% 25%,rgba(255,178,36,.38),transparent 70%),radial-gradient(35% 40% at 80% 70%,rgba(255,120,60,.26),transparent 70%)}
-.o.b{animation-duration:13s;animation-direction:alternate-reverse;background:radial-gradient(30% 30% at 60% 15%,rgba(160,90,255,.20),transparent 70%),radial-gradient(45% 30% at 30% 85%,rgba(255,200,80,.18),transparent 70%)}
+.o{position:fixed;inset:-20%;z-index:0;pointer-events:none;opacity:$orb;animation:d 9s ease-in-out infinite alternate;background:radial-gradient(40% 35% at 20% 25%,rgba(255,170,30,.70),transparent 70%),radial-gradient(35% 40% at 80% 70%,rgba(255,110,50,.52),transparent 70%)}
+.o.b{animation-duration:13s;animation-direction:alternate-reverse;background:radial-gradient(30% 30% at 60% 15%,rgba(160,90,255,.45),transparent 70%),radial-gradient(45% 30% at 30% 85%,rgba(255,200,70,.40),transparent 70%)}
 @keyframes d{from{transform:translate3d(-9%,-6%,0) scale(1)}to{transform:translate3d(10%,8%,0) scale(1.25)}}
 .c{position:relative;z-index:1;margin:auto;padding:26px 24px;max-width:430px;width:100%;border-radius:22px;border:1px solid $line;background:$card;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .t{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;font-weight:800;font-size:24px;color:#1b1204;background:linear-gradient(135deg,#ffb224,#ff7a45);box-shadow:0 6px 18px rgba(255,140,40,.35)}
