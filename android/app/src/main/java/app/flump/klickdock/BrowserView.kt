@@ -110,6 +110,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var pageBg = 0   // the colour at the bottom left of the page, painted behind the side rail so the gap under its curve matches the page
         // the error page is a built-in page, so reload must load the real address again
         var errorShown = false
+        var errGen: (() -> String)? = null   // draws the error page again, so a theme change shows at once
         var retries = 0
         @Volatile var errLog = ""
         var googleId = false
@@ -470,10 +471,16 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         updateNav()
     }
 
+    private fun showError(view: WebView, t: Tab, gen: () -> String) {
+        t.errGen = gen
+        view.loadDataWithBaseURL(null, gen(), "text/html", "utf-8", null)
+    }
+
     fun setLight(on: Boolean) {
         val changed = light != on
         light = on
         applyColors()
+        if (changed) tabs.forEach { t -> val g = t.errGen; if (g != null) t.web.loadDataWithBaseURL(null, g(), "text/html", "utf-8", null) }
         // a menu that is open when the look changes is drawn again in the new colours
         val again = menuAgain
         if (changed && again != null && menuPw?.isShowing == true) {
@@ -1708,12 +1715,51 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         }
     }
 
+    /** Google's translated pages refuse every form, which breaks cookie buttons. The click still reaches the site's own code, but the form itself is not sent, so Google's "can't support this form" box never opens. */
+    private val TRANSLATE_JS = "(function(){if(window.__kdTr)return;window.__kdTr=1;" +
+        "var st=document.createElement('style');st.textContent='#gt-nvframe,iframe[id^=gt-nvframe],.goog-te-banner-frame,#goog-gt-tt{display:none!important;visibility:hidden!important;height:0!important}html,body{top:0!important;margin-top:0!important}';(document.head||document.documentElement).appendChild(st);" +
+        "var rm=function(){var f=document.getElementById('gt-nvframe');if(f)f.remove();var h=document.documentElement;if(h.style.marginTop&&h.style.marginTop!=='0px')h.style.setProperty('margin-top','0','important');var b=document.body;if(b&&b.style.top&&b.style.top!=='0px')b.style.setProperty('top','0','important');};rm();" +
+        "new MutationObserver(rm).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});" +
+        "window.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button,input[type=submit],input[type=button]');" +
+        "if(!b||!b.form)return;var ty=(b.getAttribute('type')||'submit').toLowerCase();if(ty!=='submit')return;e.preventDefault();},true);})();"
+
+    /** The page's real address, worked out from a translated one (proza-ru.translate.goog becomes proza.ru), or null if the page isn't translated. */
+    private fun untranslated(u: String): String? {
+        val uri = try { Uri.parse(u) } catch (e: Exception) { return null }
+        val h = uri.host ?: return null
+        if (!h.endsWith(".translate.goog")) return null
+        val orig = h.removeSuffix(".translate.goog").replace("--", "\u0000").replace("-", ".").replace("\u0000", "-")
+        val q = (uri.queryParameterNames ?: emptySet()).filter { !it.startsWith("_x_tr_") && it != "googsrc" }
+            .joinToString("&") { k -> (uri.getQueryParameters(k)).joinToString("&") { v -> Uri.encode(k) + "=" + Uri.encode(v) } }
+        return "https://" + orig + (uri.encodedPath ?: "/") + (if (q.isNotEmpty()) "?$q" else "")
+    }
+
+    private fun translateTo(url: String, lang: String) {
+        act.toast("Translating with Google Translate")
+        go("https://translate.google.com/translate?sl=auto&tl=" + lang + "&u=" + Uri.encode(url))
+    }
+
     private fun translateTap() {
         val t = current ?: return
         val url = starFor.ifEmpty { return }
         val lang = java.util.Locale.getDefault().language.ifEmpty { "en" }
-        act.toast("Translating with Google Translate")
-        go("https://translate.google.com/translate?sl=auto&tl=" + lang + "&u=" + Uri.encode(url))
+        val orig = untranslated(url)
+        if (orig == null) { translateTo(url, lang); return }
+        // already translated: the same options as Chrome's translate bar
+        val cur = try { Uri.parse(url).getQueryParameter("_x_tr_tl") } catch (e: Exception) { null } ?: lang
+        val name = java.util.Locale(cur).getDisplayLanguage(java.util.Locale.ENGLISH).ifEmpty { cur }
+        showThemedMenu(translateBtn, true, listOf(
+            MItem("Show original", sub = "Page translated to $name") { go(orig) },
+            MItem("Translate to another language") { translateLanguages(orig, cur) }
+        ), "Page translated")
+    }
+
+    private fun translateLanguages(orig: String, cur: String) {
+        val codes = listOf("en", "es", "fr", "de", "it", "pt", "nl", "pl", "ru", "uk", "tr", "ar", "hi", "zh-CN", "ja", "ko")
+        showThemedMenu(translateBtn, true, codes.map { c ->
+            val n = java.util.Locale.forLanguageTag(c).getDisplayLanguage(java.util.Locale.ENGLISH).ifEmpty { c }
+            MItem(n, c == cur) { translateTo(orig, c) }
+        }, "Translate to")
     }
 
     private fun starTap() {
@@ -1829,7 +1875,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         micBtn.visibility = if (typing) View.VISIBLE else View.GONE
         val pageUrl = current?.let { t -> listOf(t.web.url, t.url).firstOrNull { it != null && it.startsWith("http") } } ?: ""
         starBtn.visibility = if (!typing && pageUrl.isNotEmpty()) View.VISIBLE else View.GONE
-        translateBtn.visibility = if (!typing && pageUrl.isNotEmpty() && !hostOf(pageUrl).contains("translate.goog") && !hostOf(pageUrl).startsWith("translate.google")) View.VISIBLE else View.GONE
+        translateBtn.visibility = if (!typing && pageUrl.isNotEmpty() && !hostOf(pageUrl).startsWith("translate.google")) View.VISIBLE else View.GONE
+        translateBtn.setColorFilter(if (hostOf(pageUrl).endsWith(".translate.goog")) accent else inkC)
         if (pageUrl != starFor) { starFor = pageUrl; starSaved = false; starId = ""; paintStar(); refreshStar() }
         siteIcon.visibility = if (!typing && pageUrl.isNotEmpty()) View.VISIBLE else View.GONE
         val ic = current?.let { t -> t.icon?.takeIf { t.iconHost == hostOf(pageUrl) } }
@@ -2263,7 +2310,8 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (view.settings.cacheMode == android.webkit.WebSettings.LOAD_NO_CACHE) view.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
             if (t.popupShown) t.popupFrom = null
             if (adsOn) view.evaluateJavascript(AD_JS, null)
-            if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.retries = 0 }
+            if (url.contains(".translate.goog/")) view.evaluateJavascript(TRANSLATE_JS, null)
+            if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.retries = 0; t.errGen = null }
             if (!t.priv && (url.startsWith("http://") || url.startsWith("https://"))) { suggest.visit(url, view.title ?: ""); saveVisitedSoon() }
             if (t === current) { showAddress(); updateNav() }
             saveTabs()
@@ -2276,15 +2324,20 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
             var orig = t.httpOriginal
-            if (orig == null && t.bareHttp != null && request.url.toString() == t.bareHttps) {
+            if (orig == null) {
+                val ru = request.url.toString()
+                val typed = t.bareHttp != null && ru == t.bareHttps
                 val d = error.description?.toString() ?: ""
-                if (error.errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE || error.errorCode == WebViewClient.ERROR_CONNECT || d.contains("EMPTY_RESPONSE") || d.contains("CONNECTION_CLOSED") || d.contains("CONNECTION_RESET") || d.contains("CONNECTION_REFUSED")) {
-                    orig = t.bareHttp; t.httpOriginal = orig; t.upgraded = t.bareHttps
+                // a site with no working https answers nothing or hangs up. That is the same whether the name was typed, picked from the dropdown or opened from a saved link
+                val httpsOnly = error.errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE || d.contains("EMPTY_RESPONSE") || d.contains("CONNECTION_CLOSED") || d.contains("CONNECTION_RESET")
+                if (ru.startsWith("https://") && (httpsOnly || (typed && (error.errorCode == WebViewClient.ERROR_CONNECT || d.contains("CONNECTION_REFUSED"))))) {
+                    orig = if (typed) t.bareHttp else "http://" + ru.removePrefix("https://")
+                    t.httpOriginal = orig; t.upgraded = ru
                 }
             }
             if (orig != null && request.url.toString() == t.upgraded) {
                 t.url = orig
-                view.loadDataWithBaseURL(null, errorPage(orig, "KlickDock opens sites over a secure connection first, and this one didn’t answer securely.", "No secure connection", "<a href=\"kd://http\">Continue over http</a>"), "text/html", "utf-8", null)
+                showError(view, t) { errorPage(orig, "KlickDock opens sites over a secure connection first, and this one didn’t answer securely.", "No secure connection", "<a href=\"kd://http\">Continue over http</a>") }
                 return
             }
             t.url = request.url.toString()
@@ -2296,12 +2349,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 val secs = intArrayOf(5, 6, 8)[t.retries]
                 t.retries++
                 t.errorShown = true
-                view.loadDataWithBaseURL(null, errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), auto = secs, details = det), "text/html", "utf-8", null)
+                showError(view, t) { errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), auto = secs, details = det) }
                 probeSite(view, t.url)
                 return
             }
             t.errorShown = true
-            view.loadDataWithBaseURL(null, errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), details = det), "text/html", "utf-8", null)
+            showError(view, t) { errorPage(t.url, why(error.errorCode, error.description?.toString() ?: ""), details = det) }
             probeSite(view, t.url)
         }
 
@@ -2313,7 +2366,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (bad.isNotEmpty() && sslOk.contains(bad)) { handler.proceed(); return }
             handler.cancel()
             t.url = error.url ?: t.url
-            view.loadDataWithBaseURL(null, errorPage(t.url, "The site’s security certificate can’t be trusted, so the page wasn’t opened.", "Connection not secure", "<a href=\"kd://sslok\">Continue anyway<small>NOT SAFE</small></a>"), "text/html", "utf-8", null)
+            showError(view, t) { errorPage(t.url, "The site’s security certificate can’t be trusted, so the page wasn’t opened.", "Connection not secure", "<a href=\"kd://sslok\">Continue anyway<small>NOT SAFE</small></a>") }
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
@@ -2510,7 +2563,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val line = if (light) "#d8d2c4" else "#2a2f3a"
         val edge = if (light) "#6f6753" else "#8a93a8"   // button outlines, clearly visible
         val acc = if (light) "#c27800" else "#ffb224"
-        val orb = if (light) 1.0 else 0.5
+        val orb = if (light) 0.45 else 0.5
         val host = hostOf(url).removePrefix("www.").ifEmpty { url.take(40) }
         val letter = TextUtils.htmlEncode((host.firstOrNull { it.isLetterOrDigit() } ?: 'K').uppercase())
         val kicker = if (auto > 0) "Trying again" else if (title == "Can\u2019t open this page") "Couldn\u2019t open" else title

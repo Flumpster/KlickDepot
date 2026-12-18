@@ -72,7 +72,8 @@ function boot(){
   applyTheme(); pushEngine(); pushHues(); nat("setLock", db.settings.lockWhen || "away");
   bindList();
   checkSafety();
-  if (!window.__DEMO) { if ((db.settings.introDone || db.links.length) && splashWanted()) showSplash(); maybeIntro(); }   // a first run goes straight to the welcome slides, with no flash of the empty library
+  if (!window.__DEMO) { if ((db.settings.introDone || db.links.length) && splashWanted()) showSplash(); maybeIntro(); }
+  document.documentElement.classList.remove("pre");   // a first run goes straight to the welcome slides, with no flash of the empty library
   render();
   getAppVersion().then(v => { appVersion = v; setTimeout(atStart, 1000); });
   setTimeout(() => { window.__shared(); checkClipboard(); }, 400);
