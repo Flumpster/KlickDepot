@@ -428,6 +428,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 } else {
                     w.postDelayed({ if (t.painted && !address.hasFocus() && w.tag != Color.WHITE) { w.tag = Color.WHITE; w.setBackgroundColor(Color.WHITE) } }, 600)
                 }
+                Unit
             }
             if (focused) {
                 noMenuUntil = android.os.SystemClock.uptimeMillis() + 150   // no copy/paste menu over the keyboard on the first tap (short, so a double tap shows its menu at once)
