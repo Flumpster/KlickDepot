@@ -2547,7 +2547,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         w.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         w.setWindowAnimations(R.style.ShieldWindowOut)   // closing slides it back down
         w.setLayout(width, height)
-        w.attributes = w.attributes.also { it.y = 0 }
+        // the window is placed above the system bar, so it is pushed down by the bar's height and its colour reaches the screen edge
+        val inset = if (android.os.Build.VERSION.SDK_INT >= 30) (act.window.decorView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0) else 0
+        w.attributes = w.attributes.also { it.y = -(if (inset > 0) inset else navH()) }
     }
 
     /** The window rises from the bottom edge, quick at first and settling gently. */
@@ -3634,8 +3636,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         // big number and the week as seven bars
         val hero = LinearLayout(ctx)
         hero.orientation = LinearLayout.HORIZONTAL
-        hero.gravity = Gravity.BOTTOM
-        hero.setPadding(0, dp(16), 0, dp(12))
+        hero.gravity = Gravity.TOP
+        hero.setPadding(0, dp(16), 0, dp(4))
         val numCol = LinearLayout(ctx); numCol.orientation = LinearLayout.VERTICAL
         numCol.addView(text(Shield.week().toString(), 44f, accent, true))
         numCol.addView(text("blocked this week", 14f, mutedC))
@@ -3651,7 +3653,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             bar.background = rounded(if (k == 6) accent else lineC, 2)
             bars.addView(bar, LinearLayout.LayoutParams(dp(8), h).also { it.leftMargin = dp(4) })
         }
-        hero.addView(bars)
+        // the graph sits level with the big number and Show stats level with the line under it
+        val bshow = text("Show stats  ▾", 13f, accent, true)
+        val rightCol = LinearLayout(ctx); rightCol.orientation = LinearLayout.VERTICAL; rightCol.gravity = Gravity.END
+        rightCol.addView(bars, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(58)).also { it.gravity = Gravity.END })
+        bshow.gravity = Gravity.END; bshow.setPadding(dp(8), dp(4), 0, dp(4))
+        rightCol.addView(bshow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.gravity = Gravity.END })
+        hero.addView(rightCol)
         box.addView(hero)
         // what was blocked, each with its own colour dot
         val cats = listOf(
@@ -3668,19 +3676,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         val bh = text("BLOCKED", 11f, mutedC)
         bh.letterSpacing = 0.08f
         bhead.addView(bh, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val bshow = text("Show stats  ▾", 13f, accent, true)
-        bshow.setPadding(dp(8), dp(8), 0, dp(8))
-        bhead.addView(bshow)
         box.addView(bhead)
         val blockedBox = LinearLayout(ctx)
         blockedBox.orientation = LinearLayout.VERTICAL
         blockedBox.visibility = View.GONE
         box.addView(blockedBox)
-        bhead.setOnClickListener {
+        val toggleStats = View.OnClickListener {
             val open = blockedBox.visibility != View.VISIBLE
             blockedBox.visibility = if (open) View.VISIBLE else View.GONE
             bshow.text = if (open) "Hide stats  ▴" else "Show stats  ▾"
         }
+        bhead.setOnClickListener(toggleStats)
+        bshow.setOnClickListener(toggleStats)
         fun row(label: String, value: String, dot: Int) {
             val r = LinearLayout(ctx)
             r.orientation = LinearLayout.HORIZONTAL
