@@ -423,8 +423,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             // so while the address is being typed in the page's own bottom colour is used there instead
             current?.let { t ->
                 val w = t.web
-                if (focused) { if (t.pageBg != 0 && t.painted) { w.tag = t.pageBg; w.setBackgroundColor(t.pageBg) } }
-                else w.postDelayed({ if (t.painted && !address.hasFocus() && w.tag != Color.WHITE) { w.tag = Color.WHITE; w.setBackgroundColor(Color.WHITE) } }, 600)
+                if (focused) {
+                    if (t.pageBg != 0 && t.painted) { w.tag = t.pageBg; w.setBackgroundColor(t.pageBg) }
+                } else {
+                    w.postDelayed({ if (t.painted && !address.hasFocus() && w.tag != Color.WHITE) { w.tag = Color.WHITE; w.setBackgroundColor(Color.WHITE) } }, 600)
+                }
             }
             if (focused) {
                 noMenuUntil = android.os.SystemClock.uptimeMillis() + 150   // no copy/paste menu over the keyboard on the first tap (short, so a double tap shows its menu at once)
