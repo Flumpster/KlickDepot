@@ -33,22 +33,28 @@ object PrivBox {
     }
 
     /** The text locked, as "k1.iv.data". An empty answer means it couldn't be done and the caller keeps the plain text. */
-    fun seal(plain: String): String = try {
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.ENCRYPT_MODE, key(true) ?: return "")
-        val ct = c.doFinal(plain.toByteArray(Charsets.UTF_8))
-        TAG + Base64.encodeToString(c.iv, Base64.NO_WRAP) + "." + Base64.encodeToString(ct, Base64.NO_WRAP)
-    } catch (e: Exception) { "" }
+    fun seal(plain: String): String {
+        return try {
+            val k = key(true) ?: return ""
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.ENCRYPT_MODE, k)
+            val ct = c.doFinal(plain.toByteArray(Charsets.UTF_8))
+            TAG + Base64.encodeToString(c.iv, Base64.NO_WRAP) + "." + Base64.encodeToString(ct, Base64.NO_WRAP)
+        } catch (e: Exception) { "" }
+    }
 
     /** The text unlocked again. An empty answer means this phone's key can't open it (restored from a cloud backup, say). */
-    fun open(blob: String): String = try {
-        if (!blob.startsWith(TAG)) return ""
-        val p = blob.removePrefix(TAG).split(".")
-        if (p.size != 2) return ""
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, key(false) ?: return "", GCMParameterSpec(128, Base64.decode(p[0], Base64.NO_WRAP)))
-        String(c.doFinal(Base64.decode(p[1], Base64.NO_WRAP)), Charsets.UTF_8)
-    } catch (e: Exception) { "" }
+    fun open(blob: String): String {
+        return try {
+            if (!blob.startsWith(TAG)) return ""
+            val p = blob.removePrefix(TAG).split(".")
+            if (p.size != 2) return ""
+            val k = key(false) ?: return ""
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(128, Base64.decode(p[0], Base64.NO_WRAP)))
+            String(c.doFinal(Base64.decode(p[1], Base64.NO_WRAP)), Charsets.UTF_8)
+        } catch (e: Exception) { "" }
+    }
 
     fun drop() { try { val ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null); ks.deleteEntry(ALIAS) } catch (e: Exception) { } }
 }
