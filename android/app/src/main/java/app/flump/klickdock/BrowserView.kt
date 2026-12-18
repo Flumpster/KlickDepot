@@ -1863,8 +1863,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         "var st=document.createElement('style');st.textContent='#gt-nvframe,iframe[id^=gt-nvframe],.goog-te-banner-frame,#goog-gt-tt{display:none!important;visibility:hidden!important;height:0!important}html,body{top:0!important;margin-top:0!important}';(document.head||document.documentElement).appendChild(st);" +
         "var rm=function(){var f=document.getElementById('gt-nvframe');if(f)f.remove();var h=document.documentElement;if(h.style.marginTop&&h.style.marginTop!=='0px')h.style.setProperty('margin-top','0','important');var b=document.body;if(b&&b.style.top&&b.style.top!=='0px')b.style.setProperty('top','0','important');};rm();" +
         "new MutationObserver(rm).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});" +
-        "window.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button,input[type=submit],input[type=button]');" +
-        "if(!b||!b.form)return;var ty=(b.getAttribute('type')||'submit').toLowerCase();if(ty!=='submit')return;e.preventDefault();},true);})();"
+        "window.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button,input[type=submit],input[type=button],input[type=image]');" +
+        "if(!b||!b.form)return;var ty=(b.getAttribute('type')||'submit').toLowerCase();if(ty!=='submit')return;e.preventDefault();},true);" +
+        // whatever way a form is sent (Enter, an image button, a script), it is stopped before Google's own handler can see it and open its box
+        "var nop=function(e){e.preventDefault();e.stopImmediatePropagation()};window.addEventListener('submit',nop,true);document.addEventListener('submit',nop,true);" +
+        "try{HTMLFormElement.prototype.submit=function(){};HTMLFormElement.prototype.requestSubmit=function(){};}catch(x){}})();"
 
     /** The page's real address, worked out from a translated one (proza-ru.translate.goog becomes proza.ru), or null if the page isn't translated. */
     private fun untranslated(u: String): String? {
