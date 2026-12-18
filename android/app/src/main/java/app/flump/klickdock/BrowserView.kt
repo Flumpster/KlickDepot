@@ -1116,7 +1116,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             val c = chips()
             val g = gap()
             // like Chrome: a neighbour slides across once the dragged tab's front edge reaches the middle of it
-            val lead = start(chip) + travel()
+            // the dragged tab can't leave the row: it stops at the first and last places
+            val all = chips()
+            val firstV = all.firstOrNull { it != null }; val lastV = all.lastOrNull { it != null }
+            val tr = if (firstV != null && lastV != null) travel().coerceIn((start(firstV) - start(chip)).toFloat(), (start(lastV) + size(lastV) - start(chip) - size(chip)).toFloat()) else travel()
+            val lead = start(chip) + tr
             val trail = lead + size(chip)
             var target = from
             var j = from + 1
@@ -1126,7 +1130,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                 while (j >= 0) { val v = c[j]; if (v != null && lead < start(v) + size(v) / 2f) { target = j; j-- } else break }
             }
             to = target
-            axisProp().set(chip, travel())
+            axisProp().set(chip, tr)
             val shift = (size(chip) + g).toFloat()
             c.forEachIndexed { j, v ->
                 if (v == null || j == from) return@forEachIndexed
@@ -2859,21 +2863,20 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         val scroll = object : android.widget.ScrollView(ctx) { override fun getTopFadingEdgeStrength(): Float = 0f }
         scroll.isVerticalScrollBarEnabled = false
         scroll.isVerticalFadingEdgeEnabled = true
-        scroll.setFadingEdgeLength(dp(110))
+        scroll.setFadingEdgeLength(dp(100))
         // the list runs down to the bottom of the window and fades out behind the Done button, with room left at its end so the last card can be scrolled clear
-        scroll.clipToPadding = false
-        scroll.setPadding(0, 0, 0, dp(84) + navH())
         val holder = FrameLayout(ctx)
+        holder.setPadding(0, 0, 0, dp(70))   // padding on the scrolling content, not the scroll view, so the fade reaches the true bottom
         scroll.addView(holder)
         // the content fades out above the Done button instead of ending on a hard line
         val scrollBox = FrameLayout(ctx)
         scrollBox.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         attachHandle(ctx, scrollBox, scroll, 6)
-        root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(scrollBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).also { it.bottomMargin = dp(16) + navH() })   // the list ends level with the bottom of the Done button
         // a Done bar so the window can always be closed
         val doneRow = LinearLayout(ctx)
         doneRow.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        doneRow.setPadding(dp(20), dp(4), dp(20), dp(16) + navH())
+        doneRow.setPadding(dp(20), dp(4), dp(20), 0)
         doneRow.addView(pill(ctx, "Done", true) { dlg.dismiss() })
         scrollBox.addView(doneRow, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
         // message strip at the bottom
@@ -3659,9 +3662,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         // the graph sits level with the big number and Show stats level with the line under it
         val bshow = text("Show stats  ▾", 13f, accent, true)
         val rightCol = LinearLayout(ctx); rightCol.orientation = LinearLayout.VERTICAL; rightCol.gravity = Gravity.END
-        rightCol.addView(bars, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(58)).also { it.gravity = Gravity.END })
+        rightCol.addView(bars, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).also { it.gravity = Gravity.END })
         bshow.gravity = Gravity.END; bshow.setPadding(dp(8), dp(4), 0, dp(4))
-        rightCol.addView(bshow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.gravity = Gravity.END })
+        rightCol.addView(bshow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.gravity = Gravity.END; it.topMargin = dp(10) })
         hero.addView(rightCol)
         box.addView(hero)
         // what was blocked, each with its own colour dot
