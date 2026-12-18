@@ -84,6 +84,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var url: String = ""
         var title: String = ""
         var loaded = false
+        var shot: Bitmap? = null   // a small picture of the page, taken when the tab is left, used by the drag card
         var painted = false   // the page has drawn something: until then the view shows the app colour, not a stark white
         var desktop = false
         var chip: LinearLayout? = null
@@ -801,8 +802,22 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         return x
     }
 
+    /** A small picture of the page as it looks now, kept for the tab drag card (a hidden tab can't be drawn later). */
+    private fun snap(t: Tab) {
+        try {
+            if (t.web.width > 0 && t.web.height > 0 && t.web.visibility == View.VISIBLE && t.painted) {
+                val sc = dp(200).toFloat() / t.web.width
+                val bmp = Bitmap.createBitmap(dp(200), (t.web.height * sc).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                val cv = Canvas(bmp); cv.scale(sc, sc); t.web.draw(cv)
+                t.shot = bmp
+            }
+        } catch (e: Throwable) { }
+    }
+
     private fun select(t: Tab) {
         hideAf()
+        current?.let { if (it !== t) snap(it) }
+        t.shot?.recycle(); t.shot = null   // the tab you are on is drawn live, its saved picture isn't needed
         current = t
         tabs.forEach { it.web.visibility = if (it === t) View.VISIBLE else View.GONE }
         if (isOpen) loadIfNeeded(t)
@@ -1038,26 +1053,34 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var from = 0; var to = 0
         // pulling a tab out of the strip towards the page turns it into a preview card, dropped on the page it opens that site here
         var card: View? = null
-        fun cardW() = dp(150)
-        fun cardH() = dp(190)
+        var cardHeight = dp(190)
+        fun cardW() = dp(170)
+        fun cardH() = cardHeight
         fun showCard() {
             val decor = act.window.decorView as ViewGroup
             val box = LinearLayout(act); box.orientation = LinearLayout.VERTICAL
             box.background = roundBg(sheetC, 16, accent)
             box.elevation = dp(14).toFloat()
             box.setPadding(dp(6), dp(6), dp(6), dp(8))
+            // the picture has the same shape as the page area, so it looks like the page shrunk down
+            val ref = current?.web?.takeIf { it.width > 0 && it.height > 0 }
+            val ratio = if (ref != null) ref.height.toFloat() / ref.width else if (width > 0 && height > 0) height.toFloat() / width else 1.4f
+            val imgW = cardW() - dp(12)
+            val imgH = (imgW * ratio).toInt().coerceIn(dp(60), dp(320))
+            cardHeight = imgH + dp(6) + dp(8) + dp(30)
             val img = ImageView(act); img.scaleType = ImageView.ScaleType.CENTER_CROP
             img.background = roundBg(bgC, 12)
             img.clipToOutline = true
             try {
-                if (t.web.width > 0 && t.web.height > 0) {
-                    val sc = cardW().toFloat() / t.web.width
-                    val bmp = Bitmap.createBitmap(cardW(), (t.web.height * sc).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                var bmp: Bitmap? = null
+                if (t === current && t.web.width > 0 && t.web.height > 0) {
+                    val sc = dp(200).toFloat() / t.web.width
+                    bmp = Bitmap.createBitmap(dp(200), (t.web.height * sc).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                     val cv = Canvas(bmp); cv.scale(sc, sc); t.web.draw(cv)
-                    img.setImageBitmap(bmp)
-                }
+                } else bmp = t.shot
+                if (bmp != null) img.setImageBitmap(bmp)
             } catch (e: Throwable) { }
-            box.addView(img, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            box.addView(img, LinearLayout.LayoutParams(imgW, imgH))
             val ttl = t.title.ifEmpty { hostOf(t.url).ifEmpty { "New tab" } }
             val tv = txt(act, ttl, 12.5f, inkC, true); tv.maxLines = 1; tv.ellipsize = TextUtils.TruncateAt.END
             tv.setPadding(dp(4), dp(6), dp(4), 0)
@@ -2185,6 +2208,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
 
     private fun closeTabQuiet(t: Tab) {
         tabs.remove(t)
+        t.shot?.recycle(); t.shot = null
         content.removeView(t.web)
         t.web.destroy()
         t.chip?.let { row.removeView(it) }
@@ -2515,6 +2539,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         g.setColor(fill); g.setStroke(dp(1), lineC)
         g.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         w.setBackgroundDrawable(g)
+        // the panel's colour runs on under the gesture bar, to the very bottom of the screen
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        w.navigationBarColor = fill
+        if (android.os.Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
         w.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         w.setWindowAnimations(R.style.ShieldWindowOut)   // closing slides it back down
         w.setLayout(width, height)
@@ -2522,6 +2550,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
     }
 
     /** The window rises from the bottom edge, quick at first and settling gently. */
+    /** Height of the system gesture or button bar, so buttons sit above it while the panel colour runs under it. */
+    private fun navH(): Int {
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
+    }
+
     private fun slideIn(w: android.view.Window?) {
         val v = w?.decorView ?: return
         val far = (resources.displayMetrics.heightPixels * 0.9f)
@@ -2833,7 +2867,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
         // a Done bar so the window can always be closed
         val doneRow = LinearLayout(ctx)
         doneRow.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        doneRow.setPadding(dp(20), dp(4), dp(20), dp(32))
+        doneRow.setPadding(dp(20), dp(4), dp(20), dp(16) + navH())
         doneRow.addView(pill(ctx, "Done", true) { dlg.dismiss() })
         root.addView(doneRow)
         // message strip at the bottom
@@ -3741,7 +3775,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                 resizers.add(sz)
                 it.setOnDismissListener { resizers.remove(sz) }
                 // the same pill buttons as the filters window, lifted off the bottom edge like on the other pages
-                (it.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.parent as? View)?.setPadding(dp(14), dp(4), dp(14), dp(30))
+                (it.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.parent as? View)?.setPadding(dp(14), dp(4), dp(14), dp(14) + navH())
                 for ((which, filled) in listOf(Pair(android.content.DialogInterface.BUTTON_POSITIVE, true), Pair(android.content.DialogInterface.BUTTON_NEUTRAL, false))) {
                     val b = it.getButton(which) ?: continue
                     b.isAllCaps = false; b.textSize = 15f; b.minHeight = 0; b.minimumHeight = 0
