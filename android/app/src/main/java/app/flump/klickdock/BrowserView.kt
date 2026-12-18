@@ -2695,8 +2695,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
     private fun styleChip(v: TextView, selected: Boolean) {
         v.background = if (selected) roundBg(accent, 20) else roundBg(cardC, 20, lineSoft())
         v.setTextColor(if (selected) onAccent else inkC)
-        v.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-        v.textSize = if (selected) 14.5f else 13.5f
+        // the same size for every chip, the text in the orange one is extra bold so it reads clearly, the others stay as they were
+        if (selected) { if (android.os.Build.VERSION.SDK_INT >= 28) v.typeface = android.graphics.Typeface.create(null, 800, false) else v.setTypeface(null, android.graphics.Typeface.BOLD) }
+        else v.setTypeface(null, android.graphics.Typeface.NORMAL)
+        v.textSize = 13.5f
     }
 
     private fun field(ctx: Context, hint: String, text: String = ""): EditText {
