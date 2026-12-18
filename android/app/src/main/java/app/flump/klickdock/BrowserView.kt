@@ -181,7 +181,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     /** Cards and chips in the Shield windows: light beige in the light theme, like the cards in the app's pages. */
     private val cardC: Int get() = if (priv) chipC else if (light) 0xFFF7F5F0.toInt() else chipC
     /** The Shield windows themselves: the same beige as the dialogs in the app's pages. */
-    private val sheetC: Int get() = if (priv) (if (light) 0xFFF2EFE8.toInt() else barC) else if (light) 0xFFF2EFE8.toInt() else barC
+    private val sheetC: Int get() = if (priv) (if (light) 0xFFF0ECFA.toInt() else barC) else if (light) 0xFFF2EFE8.toInt() else barC
     private val chipOnC: Int get() = if (priv) (if (light) 0xFFDDD3F2.toInt() else 0xFF4A3D6E.toInt()) else if (light) 0xFFEDE8DC.toInt() else 0xFF2B303C.toInt()
     private val inkC: Int get() = if (priv) (if (light) 0xFF1E1633.toInt() else 0xFFEAE6F7.toInt()) else if (light) 0xFF14161C.toInt() else 0xFFEEF1F6.toInt()
     private val mutedC: Int get() = if (priv) (if (light) 0xFF6A5F8C.toInt() else 0xFFB9AEDB.toInt()) else if (light) 0xFF3A4050.toInt() else 0xFF98A1B3.toInt()
@@ -385,7 +385,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         return RippleDrawable(android.content.res.ColorStateList.valueOf(if (light) 0x22000000 else 0x33FFFFFF), shape, mask)
     }
 
-    private fun syncNavBar() { act.setStatusBar(if (isOpen) barC else null); act.setNavBar(if (isOpen && sideMode()) barC else null) }
+    private fun syncNavBar() { act.setStatusBar(if (isOpen) barC else null) }
 
     private fun applyColors() {
         act.setPrivateBars(priv)
@@ -396,7 +396,17 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         bar.setBackgroundColor(barC)
         strip.setBackgroundColor(barC)
         topRow.setBackgroundColor(barC)
-        railBox.setBackgroundColor(barC)
+        // the rail's bottom corner is rounded, with a fine edge line that follows the curve (the line is drawn off view on the other sides)
+        run {
+            val r = dp(22).toFloat()
+            val g = GradientDrawable()
+            g.setColor(barC); g.setStroke(dp(1), lineC)
+            g.cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, 0f, 0f)
+            val ld = android.graphics.drawable.LayerDrawable(arrayOf(g))
+            ld.setLayerInset(0, -dp(3), -dp(3), 0, 0)
+            railBox.background = ld
+            railLine.visibility = View.GONE
+        }
         syncNavBar()
         railDiv.setBackgroundColor(lineC)
         railLine.setBackgroundColor(lineC)
@@ -1185,7 +1195,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val addr = LinearLayout.LayoutParams(0, dp(40), 1f).also { it.setMargins(dp(4), 0, dp(4), 0) }
         topRow.visibility = if (side) View.GONE else View.VISIBLE
         railBox.visibility = if (side) View.VISIBLE else View.GONE
-        railLine.visibility = railBox.visibility
+        railLine.visibility = View.GONE
         if (side) {
             bar.addView(backBtn, btn()); bar.addView(fwdBtn, btn()); bar.addView(maskBtn, btn()); bar.addView(reloadBtn, btn())
             bar.addView(addrBox, addr); addrBox.addView(closeBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)); addrBox.addView(micBtn, FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).also { it.rightMargin = dp(36) })
@@ -2440,7 +2450,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
     private fun attachHandle(ctx: Context, box: FrameLayout, sc: android.widget.ScrollView, edge: Int = 8) {
         val pillW = dp(10).toFloat(); val pillH = dp(54).toFloat(); val gap = dp(6)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = accent }
-        val grip = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = 0xFF140E00.toInt() }
+        val grip = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = onAccent }
         val h = object : View(ctx) {
             override fun onDraw(c: Canvas) {
                 val r = width.toFloat(); val l = r - pillW
@@ -2476,6 +2486,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
     private fun divider(ctx: Context): View { val v = View(ctx); v.setBackgroundColor(tint(lineC, 0x66)); return v }
 
     /** The accent colour for small text and outlines. In the light theme it is a deeper shade so it can be read on white. */
+    /** Text and marks that sit on a filled accent colour: white on the violet of the private light look, near black on the others. */
+    private val onAccent: Int get() = if (priv && light) 0xFFFFFFFF.toInt() else 0xFF140E00.toInt()
     private val accentInk: Int get() = if (light) (if (priv) 0xFF5B34D6.toInt() else 0xFFC27800.toInt()) else accent
 
     private fun pill(ctx: Context, label: String, filled: Boolean, small: Boolean = false, onClick: () -> Unit): TextView {
@@ -2487,7 +2499,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             it.cornerRadius = dp(22).toFloat()
             if (filled) it.setColor(accent) else { it.setColor(Color.TRANSPARENT); it.setStroke(dp(1), tint(accent, 0x8C)) }
         }
-        v.setTextColor(if (filled) 0xFF140E00.toInt() else accentInk)
+        v.setTextColor(if (filled) onAccent else accentInk)
         v.setOnClickListener { onClick() }
         fx(v, 22)
         return v
@@ -2505,7 +2517,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
     }
     private fun styleChip(v: TextView, selected: Boolean) {
         v.background = if (selected) roundBg(accent, 20) else roundBg(cardC, 20, lineSoft())
-        v.setTextColor(if (selected) 0xFF140E00.toInt() else inkC)
+        v.setTextColor(if (selected) onAccent else inkC)
         v.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
     }
 
@@ -2605,7 +2617,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
             box.set(0f, 0f, w, h)
             c.drawRoundRect(box, h / 2, h / 2, paint)
             val r = h / 2 - dp(4)
-            paint.color = if (checked) (if (light) 0xFFFFFFFF.toInt() else 0xFF140E00.toInt()) else (if (light) 0xFFFFFFFF.toInt() else 0xFFB8BFCC.toInt())
+            paint.color = if (checked) (if (light) 0xFFFFFFFF.toInt() else onAccent) else (if (light) 0xFFFFFFFF.toInt() else 0xFFB8BFCC.toInt())
             c.drawCircle(if (checked) w - h / 2 else h / 2, h / 2, r, paint)
         }
     }
@@ -3608,7 +3620,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;bord
                     b.setTypeface(null, android.graphics.Typeface.BOLD)
                     b.setPadding(dp(18), dp(10), dp(18), dp(10))
                     b.background = GradientDrawable().also { g -> g.cornerRadius = dp(22).toFloat(); if (filled) g.setColor(accent) else { g.setColor(Color.TRANSPARENT); g.setStroke(dp(1), tint(accent, 0x8C)) } }
-                    b.setTextColor(if (filled) 0xFF140E00.toInt() else accentInk)
+                    b.setTextColor(if (filled) onAccent else accentInk)
                 }
             }
     }
