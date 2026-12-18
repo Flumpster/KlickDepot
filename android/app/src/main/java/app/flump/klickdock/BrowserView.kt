@@ -205,7 +205,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             }
             super.onDraw(canvas)
         }
-        override fun onSelectionChanged(selStart: Int, selEnd: Int) { super.onSelectionChanged(selStart, selEnd); try { syncAddrBtns() } catch (e: Exception) { }; try { removeCallbacks(editRefresh); if (editPw?.isShowing == true) postDelayed(editRefresh, 60) } catch (e: Exception) { } }
+        override fun onSelectionChanged(selStart: Int, selEnd: Int) { super.onSelectionChanged(selStart, selEnd); try { syncAddrBtns() } catch (e: Exception) { }; try { removeCallbacks(editRefresh); if (editPw?.isShowing == true) postDelayed(editRefresh, 30) } catch (e: Exception) { } }
     }
     /** The mic shows while the box is empty or all of it is highlighted, the cross once there is text to clear. */
     private fun syncAddrBtns() {
@@ -419,6 +419,13 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             }
         })
         address.setOnFocusChangeListener { _, focused ->
+            // the page shrinks and grows as the keyboard comes and goes, and the new strip it uncovers shows the white page background for a frame,
+            // so while the address is being typed in the page's own bottom colour is used there instead
+            current?.let { t ->
+                val w = t.web
+                if (focused) { if (t.pageBg != 0 && t.painted) { w.tag = t.pageBg; w.setBackgroundColor(t.pageBg) } }
+                else w.postDelayed({ if (t.painted && !address.hasFocus() && w.tag != Color.WHITE) { w.tag = Color.WHITE; w.setBackgroundColor(Color.WHITE) } }, 600)
+            }
             if (focused) {
                 noMenuUntil = android.os.SystemClock.uptimeMillis() + 150   // no copy/paste menu over the keyboard on the first tap (short, so a double tap shows its menu at once)
                 address.setText(current?.url ?: "")
@@ -1882,7 +1889,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
     }
     /** Reads the page's language (html lang, then the content-language meta, then og:locale) once it has loaded and refreshes the button. */
     private fun readPageLang(t: Tab, view: WebView, url: String) {
-        view.evaluateJavascript("(function(){try{var d=document.documentElement,l=d&&d.getAttribute('lang');if(!l){var m=document.querySelector('meta[http-equiv=\"content-language\" i]');l=m&&m.content}if(!l){var o=document.querySelector('meta[property=\"og:locale\"]');l=o&&o.content}return (l||'')+''}catch(e){return ''}})()") { r ->
+        view.evaluateJavascript("(function(){try{var d=document.documentElement,l=d&&d.getAttribute('lang');if(!l){var m=document.querySelector('meta[http-equiv=\"content-language\" i]');l=m&&m.content}if(!l){var o=document.querySelector('meta[property=\"og:locale\"]');l=o&&o.content}var s=(document.body&&document.body.innerText||'').slice(0,3000),L=(s.match(/[A-Za-z\\u00C0-\\u024F]/g)||[]).length,T=[['ja',/[\\u3040-\\u30FF]/g],['zh',/[\\u4E00-\\u9FFF]/g],['ru',/[\\u0400-\\u04FF]/g],['ko',/[\\uAC00-\\uD7AF]/g],['ar',/[\\u0600-\\u06FF]/g],['he',/[\\u0590-\\u05FF]/g],['th',/[\\u0E00-\\u0E7F]/g],['el',/[\\u0370-\\u03FF]/g],['hi',/[\\u0900-\\u097F]/g]],b='',n=0;for(var i=0;i<T.length;i++){var c=(s.match(T[i][1])||[]).length;if(T[i][0]=='ja'&&c>=5){b='ja';n=c;break}if(c>n){n=c;b=T[i][0]}}if(n>=20&&n>L&&(!l||/^en/i.test(l)))return b;return (l||'')+''}catch(e){return ''}})()") { r ->
             val v = (r ?: "").trim().trim('"').trim()
             t.pageLang = v.ifEmpty { null }; t.langUrl = url
             if (t === current) updateNav()
@@ -2058,8 +2065,12 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             val x2 = base + lay.getPrimaryHorizontal(b).toInt()
             box = android.graphics.Rect(minOf(x1, x2), xy[1], maxOf(x1, x2), xy[1] + address.height)
         }
+        // whatever edit menu is already up is taken away once the new one is showing, so two can never stack (the phone can ask for the menu again while a handle is dragged)
+        val prev: android.widget.PopupWindow? = editPw
         showThemedMenu(address, false, items, null, false, true, box, true)
         editPw = menuPw
+        editXY[0] = menuLastXY[0]; editXY[1] = menuLastXY[1]
+        if (prev != null && prev !== menuPw) { try { prev.animationStyle = 0; prev.update(); prev.dismiss() } catch (e: Exception) { } }
     }
 
     // the cut and copy menu follows the selection while the handles are dragged: it is drawn again under the new selection, with the items that fit it
@@ -2068,10 +2079,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         val old: android.widget.PopupWindow? = editPw
         if (old != null && old.isShowing && address.hasFocus()) {
             menuQuick = true
+            menuGlideFrom = editXY.clone()
             showEditMenu()
-            try { old.animationStyle = 0; old.dismiss() } catch (e: Exception) { }
         }
     }
+    private val editXY = IntArray(2)
     private val editRefresh: Runnable = Runnable { refreshEditMenu() }
 
     private fun showEngineMenu() {
@@ -2286,9 +2298,23 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             x = x.coerceIn(dp(8), sw - w - dp(8))
             var y = loc[1] + ah + dp(4)
             if (y + h > sh - dp(8)) y = (loc[1] - h - dp(4)).coerceAtLeast(dp(8))
-            p.showAtLocation(host, Gravity.NO_GRAVITY, x, y)
+            menuLastXY[0] = x; menuLastXY[1] = y
+            val from = menuGlideFrom; menuGlideFrom = null
+            if (from != null) {
+                // the menu slid from where the old one was, instead of snapping to the new spot
+                p.showAtLocation(host, Gravity.NO_GRAVITY, from[0], from[1])
+                val fx0 = from[0]; val fy0 = from[1]
+                android.animation.ValueAnimator.ofFloat(0f, 1f).also { va ->
+                    va.duration = 150
+                    va.interpolator = android.view.animation.DecelerateInterpolator()
+                    va.addUpdateListener { a -> val t = a.animatedValue as Float; try { if (p.isShowing) p.update((fx0 + (x - fx0) * t).toInt(), (fy0 + (y - fy0) * t).toInt(), -1, -1) } catch (e: Exception) { } }
+                    va.start()
+                }
+            } else p.showAtLocation(host, Gravity.NO_GRAVITY, x, y)
         }
     }
+    private val menuLastXY = IntArray(2)
+    private var menuGlideFrom: IntArray? = null
 
     private var saveToast: View? = null
     /** A pill toast in the app's colours: a green tick, the message, and an Edit button inside a thin ring that counts down over 8 seconds. */
@@ -2528,6 +2554,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             if (adsOn) view.evaluateJavascript(AD_JS, null)
             if (url.contains(".translate.goog/")) view.evaluateJavascript(TRANSLATE_JS, null)
             if (url.startsWith("http")) readPageLang(t, view, url)
+            if (url.startsWith("http")) view.postDelayed({ if (t.pageLang == null && t.url.isNotEmpty()) readPageLang(t, view, url) }, 2500)   // pages that fill in their text late
             if (!url.startsWith("data:") && !url.startsWith("about:")) { t.url = url; t.retries = 0 }
             if (!t.priv && (url.startsWith("http://") || url.startsWith("https://"))) { suggest.visit(url, view.title ?: ""); saveVisitedSoon() }
             if (t === current) { showAddress(); updateNav(); refreshStar() }   // the star is checked again once the page has loaded
@@ -2554,7 +2581,11 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             }
             if (orig != null && request.url.toString() == t.upgraded) {
                 t.url = orig
-                showError(view, t) { errorPage(orig, "KlickDock opens sites over a secure connection first, and this one didn’t answer securely.", "No secure connection", "<a href=\"kd://http\">Continue over http</a>") }
+                // this page gets the same details and log as every other error page, it had neither so its check never finished
+                val det0 = "Secure connection to " + hostOf(request.url.toString()) + " failed.\nError: " + (error.description?.toString() ?: "") + " (code " + error.errorCode + ")"
+                t.errLog = errReport(t, request, error, det0)
+                showError(view, t) { errorPage(orig, "KlickDock opens sites over a secure connection first, and this one didn’t answer securely.", "No secure connection", "<a href=\"kd://http\">Continue over http</a>", details = det0) }
+                probeSite(view, orig)
                 return
             }
             t.url = request.url.toString()
