@@ -1036,6 +1036,45 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         var dragging = false
         var scrollAtLift = 0
         var from = 0; var to = 0
+        // pulling a tab out of the strip towards the page turns it into a preview card, dropped on the page it opens that site here
+        var card: View? = null
+        fun cardW() = dp(150)
+        fun cardH() = dp(190)
+        fun showCard() {
+            val decor = act.window.decorView as ViewGroup
+            val box = LinearLayout(act); box.orientation = LinearLayout.VERTICAL
+            box.background = roundBg(sheetC, 16, accent)
+            box.elevation = dp(14).toFloat()
+            box.setPadding(dp(6), dp(6), dp(6), dp(8))
+            val img = ImageView(act); img.scaleType = ImageView.ScaleType.CENTER_CROP
+            img.background = roundBg(bgC, 12)
+            img.clipToOutline = true
+            try {
+                if (t.web.width > 0 && t.web.height > 0) {
+                    val sc = cardW().toFloat() / t.web.width
+                    val bmp = Bitmap.createBitmap(cardW(), (t.web.height * sc).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                    val cv = Canvas(bmp); cv.scale(sc, sc); t.web.draw(cv)
+                    img.setImageBitmap(bmp)
+                }
+            } catch (e: Throwable) { }
+            box.addView(img, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            val ttl = t.title.ifEmpty { hostOf(t.url).ifEmpty { "New tab" } }
+            val tv = txt(act, ttl, 12.5f, inkC, true); tv.maxLines = 1; tv.ellipsize = TextUtils.TruncateAt.END
+            tv.setPadding(dp(4), dp(6), dp(4), 0)
+            box.addView(tv)
+            box.scaleX = 0.6f; box.scaleY = 0.6f; box.alpha = 0f
+            box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140).start()
+            decor.addView(box, FrameLayout.LayoutParams(cardW(), cardH()))
+            card = box
+        }
+        fun moveCard(rx: Float, ry: Float) {
+            val c = card ?: return
+            val loc = IntArray(2); (act.window.decorView).getLocationOnScreen(loc)
+            c.x = rx - loc[0] - cardW() / 2f
+            c.y = ry - loc[1] - cardH() / 2f
+        }
+        fun dropCard() { val c = card ?: return; card = null; c.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(120).withEndAction { (c.parent as? ViewGroup)?.removeView(c) }.start() }
+        val wanted = HashMap<View, Float>()   // where each neighbour was last sent, so a slide is only started when its target really changes
         fun axisProp() = if (sideMode()) View.TRANSLATION_Y else View.TRANSLATION_X
         fun start(x: View) = if (sideMode()) x.top else x.left
         fun size(x: View) = if (sideMode()) x.height else x.width
@@ -1053,16 +1092,24 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
         fun update(animate: Boolean) {
             val c = chips()
             val g = gap()
-            val centre = start(chip) + size(chip) / 2f + travel()
-            var target = 0
-            c.forEachIndexed { j, v -> if (v != null && j != from && start(v) + size(v) / 2f < centre) target++ }
+            // like Chrome: a neighbour slides across once the dragged tab's front edge reaches the middle of it
+            val lead = start(chip) + travel()
+            val trail = lead + size(chip)
+            var target = from
+            var j = from + 1
+            while (j < c.size) { val v = c[j]; if (v != null && trail > start(v) + size(v) / 2f) { target = j; j++ } else break }
+            if (target == from) {
+                j = from - 1
+                while (j >= 0) { val v = c[j]; if (v != null && lead < start(v) + size(v) / 2f) { target = j; j-- } else break }
+            }
             to = target
             axisProp().set(chip, travel())
             val shift = (size(chip) + g).toFloat()
             c.forEachIndexed { j, v ->
                 if (v == null || j == from) return@forEachIndexed
                 val want = if (j > from && j <= to) -shift else if (j < from && j >= to) shift else 0f
-                if (axisProp().get(v) != want) {
+                if ((wanted[v] ?: 0f) != want) {
+                    wanted[v] = want
                     if (animate) v.animate().setDuration(120).let { an -> if (sideMode()) an.translationY(want) else an.translationX(want) }.start()
                     else axisProp().set(v, want)
                 }
@@ -1094,6 +1141,7 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
             from = tabs.indexOf(t)
             if (from < 0) return@Runnable
             to = from
+            wanted.clear()
             dragging = true
             scrollAtLift = scrollNow()
             chip.isPressed = false
@@ -1121,13 +1169,46 @@ class BrowserView(private val act: MainActivity) : FrameLayout(act) {
                         false
                     } else {
                         curRaw = raw
-                        update(true)
+                        val away = (if (sd) e.rawX else e.rawY) - downRawOther
+                        val thr = dp(if (sd) 90 else 64).toFloat()
+                        if (card == null && away > thr) {
+                            // out of the strip: the others settle back, the tab becomes a card
+                            to = from
+                            wanted.clear()
+                            tabs.forEachIndexed { j, x -> if (j != from) x.chip?.animate()?.setDuration(120)?.let { an -> if (sd) an.translationY(0f) else an.translationX(0f) }?.start() }
+                            chip.animate().alpha(0f).setDuration(100).start()
+                            showCard()
+                        } else if (card != null && away < thr * 0.55f) {
+                            dropCard()
+                            chip.animate().alpha(1f).setDuration(100).start()
+                        }
+                        if (card != null) moveCard(e.rawX, e.rawY) else update(true)
                         true
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.removeCallbacks(lift)
-                    if (dragging) {
+                    if (dragging && card != null) {
+                        // dropped on the page: that tab's site opens in the tab you are on, and the card flings back into the tab's place like Chrome does
+                        dragging = false
+                        v.removeCallbacks(scroller)
+                        val drop = e.actionMasked == MotionEvent.ACTION_UP
+                        tabs.forEach { x -> if (x.chip !== chip) x.chip?.let { cv -> cv.animate().cancel(); cv.translationX = 0f; cv.translationY = 0f } }
+                        chip.animate().cancel(); chip.translationX = 0f; chip.translationY = 0f; chip.scaleX = 1f; chip.scaleY = 1f; chip.translationZ = 0f
+                        val c = card
+                        card = null
+                        if (c != null) {
+                            val dl = IntArray(2); (act.window.decorView).getLocationOnScreen(dl)
+                            val cl = IntArray(2); chip.getLocationOnScreen(cl)
+                            val tx = cl[0] - dl[0] + chip.width / 2f - cardW() / 2f
+                            val ty = cl[1] - dl[1] + chip.height / 2f - cardH() / 2f
+                            c.animate().x(tx).y(ty).scaleX(chip.width.toFloat() / cardW()).scaleY(chip.height.toFloat() / cardH())
+                                .setDuration(230).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                                .alpha(0.35f).withEndAction { chip.alpha = 1f; (c.parent as? ViewGroup)?.removeView(c) }.start()
+                        } else chip.alpha = 1f
+                        if (drop && t !== current && t.url.startsWith("http")) go(t.url)
+                        true
+                    } else if (dragging) {
                         dragging = false
                         v.removeCallbacks(scroller)
                         // the tab settles into its new slot, then the order is changed for real and the row is drawn again
